@@ -12,7 +12,7 @@ from sqlalchemy import Engine, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
-from app.catalog.models import SOURCE_STATUSES, Source
+from app.catalog.models import SOURCE_STATUSES, STATUS_TRANSITIONS, Source, SourceLoad
 from app.sources.generic.factory import create_source
 
 
@@ -33,6 +33,20 @@ class SourceRecord:
     updated_at: datetime
 
 
+LOAD_OUTCOMES = ("ok", "error")
+
+
+@dataclass(frozen=True)
+class LoadRecord:
+    id: int
+    source_id: str
+    started_at: datetime
+    finished_at: datetime | None
+    outcome: str | None
+    message: str | None
+    from_cache: bool
+
+
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -49,13 +63,15 @@ def _overlaps(first: str, second: str) -> bool:
 class SourceCatalog:
 
     def __init__(
-        self,
-        engine: Engine,
-        reserved_prefixes: Iterable[str] = (),
-        clock: Callable[[], datetime] = _utc_now,
+            self,
+            engine: Engine,
+            reserved_prefixes: Iterable[str] = (),
+            reserved_ids: Iterable[str] = (),
+            clock: Callable[[], datetime] = _utc_now,
     ):
         self._sessions = sessionmaker(engine, expire_on_commit=False)
         self._reserved = list(reserved_prefixes)
+        self._reserved_ids = set(reserved_ids)
         self._clock = clock
 
     def add(self, entry: Mapping, license: str | None = None) -> SourceRecord:
@@ -63,6 +79,8 @@ class SourceCatalog:
         source = create_source(entry, _no_fetch)  # raises ValueError if invalid
         source_id = source.config.id
         prefixes = [source.config.prefix, *getattr(source.config, "import_prefixes", {}).values()]
+        if source_id in self._reserved_ids:
+            raise CatalogConflictError(f"Source ID is reserved: {source_id}")
 
         try:
             with self._sessions.begin() as session:
@@ -115,11 +133,54 @@ class SourceCatalog:
             row = session.get(Source, source_id)
             if row is None:
                 raise ValueError(f"Unknown source ID: {source_id}")
+            if status not in STATUS_TRANSITIONS[row.status]:
+                raise ValueError(
+                    f"Status change not allowed for {source_id}: {row.status} -> {status}"
+                )
             row.status = status
             row.status_reason = reason
             row.updated_at = self._clock()
             record = _to_record(row)
         return record
+
+    def record_load(
+        self,
+        source_id: str,
+        started_at: datetime,
+        finished_at: datetime,
+        outcome: str,
+        message: str,
+        from_cache: bool,
+    ) -> LoadRecord:
+        """Store the result of one load attempt."""
+        if outcome not in LOAD_OUTCOMES:
+            raise ValueError(f"Unknown load outcome: {outcome}")
+        with self._sessions.begin() as session:
+            # Checked explicitly: SQLite does not enforce foreign keys by default.
+            if session.get(Source, source_id) is None:
+                raise ValueError(f"Unknown source ID: {source_id}")
+            row = SourceLoad(
+                source_id=source_id,
+                started_at=started_at,
+                finished_at=finished_at,
+                outcome=outcome,
+                message=message,
+                from_cache=from_cache,
+            )
+            session.add(row)
+            session.flush()  # assigns the ID
+            record = _to_load_record(row)
+        return record
+
+    def list_loads(self, source_id: str) -> list[LoadRecord]:
+        """Load attempts of a source, newest first."""
+        with self._sessions() as session:
+            rows = session.scalars(
+                select(SourceLoad)
+                .where(SourceLoad.source_id == source_id)
+                .order_by(SourceLoad.started_at.desc(), SourceLoad.id.desc())
+            )
+            return [_to_load_record(row) for row in rows]
 
 
 def _aware(value: datetime) -> datetime:
@@ -138,4 +199,15 @@ def _to_record(row: Source) -> SourceRecord:
         license=row.license,
         created_at=_aware(row.created_at),
         updated_at=_aware(row.updated_at),
+    )
+
+def _to_load_record(row: SourceLoad) -> LoadRecord:
+    return LoadRecord(
+        id=row.id,
+        source_id=row.source_id,
+        started_at=_aware(row.started_at),
+        finished_at=_aware(row.finished_at) if row.finished_at is not None else None,
+        outcome=row.outcome,
+        message=row.message,
+        from_cache=row.from_cache,
     )

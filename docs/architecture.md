@@ -228,6 +228,10 @@ The catalog in `app/catalog/` holds the generic sources with their configuration
 - Status values: `proposed`, `approved`, `loading`, `active`, `error`, `rejected`, `disabled`.
 - `SourceCatalog.add` validates an entry `{"type": ..., "config": {...}}` with the source factory without loading it and stores it as `proposed`. A source ID that already exists, or a prefix that equals, starts with or is the start of an existing or reserved prefix (e.g. `qudt:` and `qudt:unit:`), raises `CatalogConflictError`.
 - Seed list (`seed.json`): sources shipped as an offer. `activate_seed` copies one into the catalog as `approved` once its license is confirmed; `preselect_seed` activates the sources listed in `SEMANTIC_HUB_SEED_SOURCES` at the first start. Nothing is activated automatically otherwise.
+- Status changes follow a fixed table: `proposed` → `approved` or `rejected`; `approved` → `loading` or `disabled`; `loading` → `active` or `error`; `active` and `error` → `loading` or `disabled`; `disabled` → `approved`. `rejected` is final. Other changes raise `ValueError`.
+- Source IDs and prefixes of the built-in sources (`mock`, `kbl`, `vec`, `qudt`, `dppo`; `kbl:`, `vec:`, `qudt:unit:`, `dppo:`) are reserved.
+
+The **source worker** (`worker.py`) loads catalog sources into the registry in a background thread. At start, all sources with status `approved`, `active`, `error` or `loading` are queued. A queued source is registered at once as a placeholder (`app/sources/unavailable.py`) that answers its terms with 503. Loading reads through the file cache (network only if nothing is cached, or always when reloading) and records each attempt in `source_loads`, including whether it came from the cache. On success the source replaces the placeholder and becomes `active`. A failed first load sets `error` and keeps the placeholder; a failed reload of an active source keeps the previous version active and notes the failure in the status reason. The worker runs in the API process; several API processes would have separate registries.
 
 ## Project structure
 
@@ -244,11 +248,13 @@ Semantic-Hub/
 │   │       └── semantic.py         # REST endpoints (resolve, suggest)
 │   ├── catalog/
 │   │   ├── migrations/             # Alembic migrations, run from code
-│   │   ├── db.py                   # database setup and upgrade to the latest migration
-│   │   ├── models.py               # tables sources and source_loads
-│   │   ├── repository.py           # source catalog with prefix conflict check
+│   │   ├── db.py                   # database setup, upgrade and downgrade
+│   │   ├── models.py               # tables sources and source_loads, status transitions
+│   │   ├── repository.py           # source catalog with prefix conflict check and load records
+│   │   ├── runtime.py              # catalog and worker at application start
 │   │   ├── seed.json               # shipped seed sources (empty for now)
-│   │   └── seed.py                 # seed list: load, activate, preselect
+│   │   ├── seed.py                 # seed list: load, activate, preselect
+│   │   └── worker.py               # background loading of catalog sources into the registry
 │   │
 │   ├── fetch/
 │   │   ├── cache.py                # file cache for raw source data (latest state per source and location)
@@ -274,6 +280,7 @@ Semantic-Hub/
 │   │   ├── base.py                 # common semantic source interface
 │   │   ├── mock.py                 # mock source (development / testing)
 │   │   ├── ranking.py              # ranking of suggestions (exact, prefix, substring)
+│   │   ├── unavailable.py          # placeholder answering 503 for catalog sources that are not loaded
 │   │   ├── kbl/
 │   │   │   ├── client.py           # loading of the KBL XSD
 │   │   │   ├── parser.py           # XSD parsing

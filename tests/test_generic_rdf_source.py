@@ -309,3 +309,13 @@ def test_language_order_merged_treats_languages_equally():
     source = make_source(FakeFetch(LANGUAGE_TTL), language_order="merged")
 
     assert source.resolve("ex:Metre").name == "Metre"
+
+def test_load_fetches_immediately_and_returns_concept_count():
+    fetch = FakeFetch(SUGGEST_TTL)
+    source = make_source(fetch)
+
+    assert source.load() == 3  # Kilogram, Gram, Metre; Thing has another type
+    assert fetch.calls == [(LOCATION, "turtle")]
+
+    source.load()
+    assert len(fetch.calls) == 1

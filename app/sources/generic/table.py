@@ -73,6 +73,10 @@ class GenericTableSource(SemanticSource):
         }
         return rank_matches(query, candidates)
 
+    def load(self) -> int:
+        """Load the table now (if not loaded yet); return the number of rows with an identifier."""
+        return len(self._get_rows())
+
     def equivalents(self) -> dict[str, set[str]]:
         """Entries of the equivalence column per semantic ID."""
         return {

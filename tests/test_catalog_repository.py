@@ -158,3 +158,97 @@ def test_set_status_rejects_unknown_status_or_source(engine, source_id, status):
 
     with pytest.raises(ValueError):
         catalog.set_status(source_id, status)
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ["approved", "loading", "active"],
+        ["approved", "loading", "error", "loading", "active"],
+        ["approved", "loading", "active", "loading", "active", "disabled"],
+        ["approved", "disabled", "approved"],
+        ["rejected"],
+    ],
+)
+def test_allowed_status_transitions(engine, path):
+    catalog = make_catalog(engine)
+    catalog.add(rdf_entry())
+
+    for status in path:
+        catalog.set_status("example", status)
+
+    assert catalog.get("example").status == path[-1]
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ["active"],
+        ["loading"],
+        ["approved", "active"],
+        ["approved", "approved"],
+        ["rejected", "approved"],
+    ],
+)
+def test_disallowed_status_transition_is_rejected(engine, path):
+    catalog = make_catalog(engine)
+    catalog.add(rdf_entry())
+    for status in path[:-1]:
+        catalog.set_status("example", status)
+    before = catalog.get("example").status
+
+    with pytest.raises(ValueError):
+        catalog.set_status("example", path[-1])
+    assert catalog.get("example").status == before
+
+def test_reserved_source_id_is_conflict(engine):
+    catalog = SourceCatalog(engine, reserved_ids=["kbl"])
+
+    with pytest.raises(CatalogConflictError):
+        catalog.add(rdf_entry("kbl", "x:"))
+    assert catalog.list_sources() == []
+
+def test_record_and_list_loads_newest_first(engine):
+    catalog = make_catalog(engine)
+    catalog.add(rdf_entry())
+
+    catalog.record_load(
+        "example",
+        started_at=START,
+        finished_at=START + timedelta(seconds=2),
+        outcome="ok",
+        message="3 concepts",
+        from_cache=True,
+    )
+    catalog.record_load(
+        "example",
+        started_at=START + timedelta(minutes=5),
+        finished_at=START + timedelta(minutes=5, seconds=1),
+        outcome="error",
+        message="FetchError: HTTP 404",
+        from_cache=False,
+    )
+
+    loads = catalog.list_loads("example")
+    assert [(load.outcome, load.message, load.from_cache) for load in loads] == [
+        ("error", "FetchError: HTTP 404", False),
+        ("ok", "3 concepts", True),
+    ]
+    assert loads[1].started_at == START
+    assert loads[1].finished_at == START + timedelta(seconds=2)
+
+
+@pytest.mark.parametrize("source_id, outcome", [("missing", "ok"), ("example", "maybe")])
+def test_record_load_rejects_unknown_source_or_outcome(engine, source_id, outcome):
+    catalog = make_catalog(engine)
+    catalog.add(rdf_entry())
+
+    with pytest.raises(ValueError):
+        catalog.record_load(
+            source_id,
+            started_at=START,
+            finished_at=START,
+            outcome=outcome,
+            message="",
+            from_cache=False,
+        )
+    assert catalog.list_loads("example") == []

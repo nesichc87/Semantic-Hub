@@ -89,6 +89,10 @@ class GenericXSDSource(SemanticSource):
                 candidates[semantic_id] = [xsd_type.name]
         return rank_matches(query, candidates)
 
+    def load(self) -> int:
+        """Load the schema now (if not loaded yet); return the number of named types."""
+        return len(self._get_types())
+
     # ---------- Loading ----------
 
     def _get_types(self) -> dict[tuple[str | None, str], _XsdType]:

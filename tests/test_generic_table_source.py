@@ -217,3 +217,9 @@ def test_openpyxl_uses_defusedxml():
     from openpyxl.xml import DEFUSEDXML
 
     assert DEFUSEDXML is True
+
+def test_load_fetches_immediately_and_returns_row_count():
+    fetch = FakeFetch(CSV)
+
+    assert make_source(fetch).load() == 4  # m, kg, s, "mm  Hg"; the duplicate m is skipped
+    assert fetch.calls == [(LOCATION, "csv")]

@@ -1,10 +1,18 @@
 import json
 import logging
+import time
 
 import pytest
 
 from app.catalog.repository import CatalogConflictError
-from app.catalog.runtime import BUILTIN_PREFIXES, check_database, init_catalog
+from app.catalog.runtime import (
+    BUILTIN_IDS,
+    BUILTIN_PREFIXES,
+    check_database,
+    init_catalog,
+    start_worker,
+)
+from app.registry.registry import SemanticRegistry
 
 
 def sqlite_url(path) -> str:
@@ -94,3 +102,40 @@ def test_failed_preselection_keeps_catalog_usable(tmp_path, catalog_url, caplog)
         assert "missing" in caplog.text
     finally:
         state.close()
+
+def test_builtin_source_ids_are_reserved(ok_state):
+    assert set(BUILTIN_IDS) == {"mock", "kbl", "vec", "qudt", "dppo"}
+
+    with pytest.raises(CatalogConflictError):
+        ok_state.catalog.add(rdf_entry("kbl", "x:"))
+
+def test_start_worker_loads_only_loadable_sources(tmp_path, catalog_url):
+    state = init_catalog({"SEMANTIC_HUB_DATABASE_URL": catalog_url})
+    state.catalog.add(rdf_entry("approved-one", "a:"))
+    state.catalog.set_status("approved-one", "approved")
+    state.catalog.add(rdf_entry("proposed-one", "p:"))
+    registry = SemanticRegistry()
+
+    worker = start_worker(
+        state,
+        registry,
+        {"SEMANTIC_HUB_CACHE_DIR": str(tmp_path / "cache")},
+        fetch=lambda location, fmt: b"",  # empty but valid Turtle
+    )
+    try:
+        deadline = time.monotonic() + 5
+        while state.catalog.get("approved-one").status != "active" and time.monotonic() < deadline:
+            time.sleep(0.02)
+    finally:
+        worker.stop()
+        state.close()
+
+    assert registry.source_ids() == ["approved-one"]
+
+
+def test_start_worker_without_catalog_returns_none(tmp_path):
+    state = init_catalog(
+        {"SEMANTIC_HUB_DATABASE_URL": sqlite_url(tmp_path / "missing" / "catalog.db")}
+    )
+
+    assert start_worker(state, SemanticRegistry(), {}) is None

@@ -20,6 +20,17 @@ SOURCE_STATUSES = (
     "disabled",
 )
 
+# Allowed status changes; "rejected" is final.
+STATUS_TRANSITIONS: dict[str, frozenset[str]] = {
+    "proposed": frozenset({"approved", "rejected"}),
+    "approved": frozenset({"loading", "disabled"}),
+    "loading": frozenset({"active", "error"}),
+    "active": frozenset({"loading", "disabled"}),
+    "error": frozenset({"loading", "disabled"}),
+    "disabled": frozenset({"approved"}),
+    "rejected": frozenset(),
+}
+
 
 class Base(DeclarativeBase):
     pass

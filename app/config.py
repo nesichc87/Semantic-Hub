@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+from pathlib import Path
 
 
 def source_url(environ: Mapping[str, str], name: str, default: str) -> str:
@@ -31,3 +32,18 @@ def database_url(environ: Mapping[str, str]) -> str:
     """
 
     return source_url(environ, DATABASE_URL_VARIABLE, DEFAULT_DATABASE_URL)
+
+
+CACHE_DIR_VARIABLE = "SEMANTIC_HUB_CACHE_DIR"
+DEFAULT_CACHE_DIR = "cache"
+
+
+def cache_dir(environ: Mapping[str, str]) -> Path:
+    """
+    Return the folder of the file cache from SEMANTIC_HUB_CACHE_DIR.
+
+    Falls back to "cache" in the working directory if the variable is
+    not set or empty.
+    """
+
+    return Path(source_url(environ, CACHE_DIR_VARIABLE, DEFAULT_CACHE_DIR))
