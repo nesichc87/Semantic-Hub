@@ -6,6 +6,7 @@ the worker in a background thread follows in the next step.
 
 import logging
 import queue
+import threading
 from collections.abc import Callable
 from datetime import datetime, timezone
 
@@ -28,19 +29,23 @@ def _utc_now() -> datetime:
 class SourceWorker:
 
     def __init__(
-        self,
-        catalog: SourceCatalog,
-        registry: SemanticRegistry,
-        cache: SourceCache,
-        fetch: Fetch,
-        clock: Callable[[], datetime] = _utc_now,
+            self,
+            catalog: SourceCatalog,
+            registry: SemanticRegistry,
+            cache: SourceCache,
+            fetch: Fetch,
+            clock: Callable[[], datetime] = _utc_now,
+            poll_interval: float = 0.1,
     ):
         self._catalog = catalog
         self._registry = registry
         self._cache = cache
         self._fetch = fetch
         self._clock = clock
+        self._poll_interval = poll_interval
         self._queue: queue.Queue[tuple[str, bool]] = queue.Queue()
+        self._stopping = threading.Event()
+        self._thread: threading.Thread | None = None
 
     def enqueue(self, source_id: str, refresh: bool = False) -> None:
         """Queue a load job; until it is done, the source answers with 503."""
@@ -66,6 +71,35 @@ class SourceWorker:
         finally:
             self._queue.task_done()
         return True
+
+    def start(self) -> None:
+        """Process jobs in a background thread until stop() is called."""
+        if self.is_running():
+            return
+        self._stopping.clear()
+        self._thread = threading.Thread(target=self._run, name="source-worker", daemon=True)
+        self._thread.start()
+
+    def stop(self, timeout: float = 5.0) -> None:
+        self._stopping.set()
+        if self._thread is not None:
+            self._thread.join(timeout)
+            if not self._thread.is_alive():
+                self._thread = None
+
+    def is_running(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
+
+    def _run(self) -> None:
+        while not self._stopping.is_set():
+            try:
+                busy = self.process_next()
+            except Exception:
+                # e.g. the database is gone in the middle of a job; keep the thread alive
+                logger.exception("Load job failed unexpectedly")
+                busy = True
+            if not busy:
+                self._stopping.wait(self._poll_interval)
 
     def _load(self, source_id: str, refresh: bool) -> None:
         record = self._catalog.get(source_id)

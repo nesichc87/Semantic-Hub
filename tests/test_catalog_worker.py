@@ -1,3 +1,5 @@
+import time
+
 import pytest
 from sqlalchemy import create_engine
 
@@ -186,3 +188,50 @@ def test_failed_reload_keeps_old_version_active(catalog, cache):
     assert record.status_reason.startswith("Last reload failed")
     assert registry.get_source("ex:Metre").resolve("ex:Metre").name == "metre"
     assert catalog.list_loads("example")[0].outcome == "error"
+
+def wait_for_status(catalog, status, timeout=5.0):
+    deadline = time.monotonic() + timeout
+    while catalog.get("example").status != status and time.monotonic() < deadline:
+        time.sleep(0.02)
+
+
+def test_thread_processes_queued_jobs(catalog, cache):
+    approve(catalog)
+    worker, registry = make_worker(catalog, cache, FakeFetch(turtle("metre")))
+
+    worker.start()
+    try:
+        worker.enqueue("example")
+        wait_for_status(catalog, "active")
+    finally:
+        worker.stop()
+
+    assert catalog.get("example").status == "active"
+    assert registry.get_source("ex:Metre").resolve("ex:Metre").name == "metre"
+    assert not worker.is_running()
+
+
+def test_thread_survives_unexpected_error_in_a_job(catalog, cache, monkeypatch):
+    approve(catalog)
+    worker, _ = make_worker(catalog, cache, FakeFetch(turtle("metre")))
+    original_load = worker._load
+    calls = []
+
+    def flaky_load(source_id, refresh):
+        calls.append(source_id)
+        if len(calls) == 1:
+            raise RuntimeError("database gone")
+        original_load(source_id, refresh)
+
+    monkeypatch.setattr(worker, "_load", flaky_load)
+
+    worker.start()
+    try:
+        worker.enqueue("example")
+        worker.enqueue("example")
+        wait_for_status(catalog, "active")
+    finally:
+        worker.stop()
+
+    assert calls == ["example", "example"]
+    assert catalog.get("example").status == "active"
