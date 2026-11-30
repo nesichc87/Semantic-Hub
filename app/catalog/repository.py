@@ -12,7 +12,7 @@ from sqlalchemy import Engine, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
-from app.catalog.models import SOURCE_STATUSES, STATUS_TRANSITIONS, Source
+from app.catalog.models import SOURCE_STATUSES, STATUS_TRANSITIONS, Source, SourceLoad
 from app.sources.generic.factory import create_source
 
 
@@ -31,6 +31,20 @@ class SourceRecord:
     license: str | None
     created_at: datetime
     updated_at: datetime
+
+
+LOAD_OUTCOMES = ("ok", "error")
+
+
+@dataclass(frozen=True)
+class LoadRecord:
+    id: int
+    source_id: str
+    started_at: datetime
+    finished_at: datetime | None
+    outcome: str | None
+    message: str | None
+    from_cache: bool
 
 
 def _utc_now() -> datetime:
@@ -129,6 +143,45 @@ class SourceCatalog:
             record = _to_record(row)
         return record
 
+    def record_load(
+        self,
+        source_id: str,
+        started_at: datetime,
+        finished_at: datetime,
+        outcome: str,
+        message: str,
+        from_cache: bool,
+    ) -> LoadRecord:
+        """Store the result of one load attempt."""
+        if outcome not in LOAD_OUTCOMES:
+            raise ValueError(f"Unknown load outcome: {outcome}")
+        with self._sessions.begin() as session:
+            # Checked explicitly: SQLite does not enforce foreign keys by default.
+            if session.get(Source, source_id) is None:
+                raise ValueError(f"Unknown source ID: {source_id}")
+            row = SourceLoad(
+                source_id=source_id,
+                started_at=started_at,
+                finished_at=finished_at,
+                outcome=outcome,
+                message=message,
+                from_cache=from_cache,
+            )
+            session.add(row)
+            session.flush()  # assigns the ID
+            record = _to_load_record(row)
+        return record
+
+    def list_loads(self, source_id: str) -> list[LoadRecord]:
+        """Load attempts of a source, newest first."""
+        with self._sessions() as session:
+            rows = session.scalars(
+                select(SourceLoad)
+                .where(SourceLoad.source_id == source_id)
+                .order_by(SourceLoad.started_at.desc(), SourceLoad.id.desc())
+            )
+            return [_to_load_record(row) for row in rows]
+
 
 def _aware(value: datetime) -> datetime:
     # SQLite stores no time zone; all times in the catalog are UTC.
@@ -146,4 +199,15 @@ def _to_record(row: Source) -> SourceRecord:
         license=row.license,
         created_at=_aware(row.created_at),
         updated_at=_aware(row.updated_at),
+    )
+
+def _to_load_record(row: SourceLoad) -> LoadRecord:
+    return LoadRecord(
+        id=row.id,
+        source_id=row.source_id,
+        started_at=_aware(row.started_at),
+        finished_at=_aware(row.finished_at) if row.finished_at is not None else None,
+        outcome=row.outcome,
+        message=row.message,
+        from_cache=row.from_cache,
     )
