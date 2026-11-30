@@ -59,7 +59,9 @@ The source catalog (configuration, status and load results of the generic source
 | Variable | Default |
 |---|---|
 | `SEMANTIC_HUB_DATABASE_URL` | `sqlite:///semantic-hub.db` (SQLite file in the working directory) |
+| `SEMANTIC_HUB_CACHE_DIR` | `cache` (folder in the working directory; `/data/cache` in the Docker image) |
 
+At start, a background worker loads all approved and active catalog sources: from the file cache if present, otherwise from the network. Until a source is loaded, its terms are answered with 503.
 If the variable is not set or empty, the default is used. The database file is not part of the repository (`*.db` is ignored). PostgreSQL support follows with the database container.
 
 Migrations are part of the application (`app/catalog/migrations`) and are run from code, so no `alembic.ini` is needed.
@@ -158,7 +160,7 @@ docker compose restart
 docker compose down
 ```
 
-Both containers restart automatically after a reboot of the Docker host (`restart: unless-stopped`). The application keeps no data; sources are loaded again after every restart. The source catalog is kept in the volume `db-data`; `docker compose down -v` deletes it.
+Both containers restart automatically after a reboot of the Docker host (`restart: unless-stopped`). The application keeps no data; sources are loaded again after every restart. The source catalog is kept in the volume `db-data`, the raw data of catalog sources in the volume `cache-data`; `docker compose down -v` deletes both.
 
 ### Update
 
