@@ -4,7 +4,7 @@ import logging
 import pytest
 
 from app.catalog.repository import CatalogConflictError
-from app.catalog.runtime import BUILTIN_PREFIXES, check_database, init_catalog
+from app.catalog.runtime import BUILTIN_IDS, BUILTIN_PREFIXES, check_database, init_catalog
 
 
 def sqlite_url(path) -> str:
@@ -94,3 +94,9 @@ def test_failed_preselection_keeps_catalog_usable(tmp_path, catalog_url, caplog)
         assert "missing" in caplog.text
     finally:
         state.close()
+
+def test_builtin_source_ids_are_reserved(ok_state):
+    assert set(BUILTIN_IDS) == {"mock", "kbl", "vec", "qudt", "dppo"}
+
+    with pytest.raises(CatalogConflictError):
+        ok_state.catalog.add(rdf_entry("kbl", "x:"))

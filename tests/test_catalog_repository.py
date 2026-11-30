@@ -199,3 +199,10 @@ def test_disallowed_status_transition_is_rejected(engine, path):
     with pytest.raises(ValueError):
         catalog.set_status("example", path[-1])
     assert catalog.get("example").status == before
+
+def test_reserved_source_id_is_conflict(engine):
+    catalog = SourceCatalog(engine, reserved_ids=["kbl"])
+
+    with pytest.raises(CatalogConflictError):
+        catalog.add(rdf_entry("kbl", "x:"))
+    assert catalog.list_sources() == []

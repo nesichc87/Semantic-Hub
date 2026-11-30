@@ -22,6 +22,8 @@ logger = logging.getLogger(__name__)
 
 # Prefixes of the built-in sources, which are not part of the catalog yet.
 BUILTIN_PREFIXES = ("kbl:", "vec:", "qudt:unit:", "dppo:")
+# Registry IDs of the built-in sources; catalog sources must not reuse them.
+BUILTIN_IDS = ("mock", "kbl", "vec", "qudt", "dppo")
 
 
 @dataclass
@@ -47,7 +49,9 @@ def init_catalog(
         logger.warning("Source catalog unavailable: %s", exc, exc_info=True)
         return CatalogState(error=f"{type(exc).__name__}: {exc}")
 
-    catalog = SourceCatalog(engine, reserved_prefixes=BUILTIN_PREFIXES)
+    catalog = SourceCatalog(
+        engine, reserved_prefixes=BUILTIN_PREFIXES, reserved_ids=BUILTIN_IDS
+    )
     try:
         preselect_seed(catalog, load_seed(seed_path), environ)
     except Exception as exc:

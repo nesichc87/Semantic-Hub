@@ -49,13 +49,15 @@ def _overlaps(first: str, second: str) -> bool:
 class SourceCatalog:
 
     def __init__(
-        self,
-        engine: Engine,
-        reserved_prefixes: Iterable[str] = (),
-        clock: Callable[[], datetime] = _utc_now,
+            self,
+            engine: Engine,
+            reserved_prefixes: Iterable[str] = (),
+            reserved_ids: Iterable[str] = (),
+            clock: Callable[[], datetime] = _utc_now,
     ):
         self._sessions = sessionmaker(engine, expire_on_commit=False)
         self._reserved = list(reserved_prefixes)
+        self._reserved_ids = set(reserved_ids)
         self._clock = clock
 
     def add(self, entry: Mapping, license: str | None = None) -> SourceRecord:
@@ -63,6 +65,8 @@ class SourceCatalog:
         source = create_source(entry, _no_fetch)  # raises ValueError if invalid
         source_id = source.config.id
         prefixes = [source.config.prefix, *getattr(source.config, "import_prefixes", {}).values()]
+        if source_id in self._reserved_ids:
+            raise CatalogConflictError(f"Source ID is reserved: {source_id}")
 
         try:
             with self._sessions.begin() as session:
