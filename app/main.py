@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import semantic
-from app.catalog.runtime import check_database, init_catalog
+from app.catalog.runtime import check_database, init_catalog, start_worker
 
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -40,15 +40,21 @@ class NoCacheStaticFiles(StaticFiles):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Set up the source catalog at start and release it at shutdown.
+    """Set up the source catalog and the source worker at start; stop both at shutdown.
 
-    A database failure does not stop the application; /health reports it.
+    A database failure does not stop the application; /health reports it,
+    and no worker is started.
     """
     state = init_catalog(os.environ)
     app.state.catalog = state
+    app.state.worker = start_worker(state, semantic.registry, os.environ)
     try:
         yield
     finally:
+        # Stop the worker first, so it does not use the database after it is closed.
+        if app.state.worker is not None:
+            app.state.worker.stop()
+        app.state.worker = None
         state.close()
         app.state.catalog = None
 
