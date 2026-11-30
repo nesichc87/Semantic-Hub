@@ -12,7 +12,7 @@ from sqlalchemy import Engine, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
-from app.catalog.models import SOURCE_STATUSES, Source
+from app.catalog.models import SOURCE_STATUSES, STATUS_TRANSITIONS, Source
 from app.sources.generic.factory import create_source
 
 
@@ -115,6 +115,10 @@ class SourceCatalog:
             row = session.get(Source, source_id)
             if row is None:
                 raise ValueError(f"Unknown source ID: {source_id}")
+            if status not in STATUS_TRANSITIONS[row.status]:
+                raise ValueError(
+                    f"Status change not allowed for {source_id}: {row.status} -> {status}"
+                )
             row.status = status
             row.status_reason = reason
             row.updated_at = self._clock()

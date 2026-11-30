@@ -158,3 +158,44 @@ def test_set_status_rejects_unknown_status_or_source(engine, source_id, status):
 
     with pytest.raises(ValueError):
         catalog.set_status(source_id, status)
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ["approved", "loading", "active"],
+        ["approved", "loading", "error", "loading", "active"],
+        ["approved", "loading", "active", "loading", "active", "disabled"],
+        ["approved", "disabled", "approved"],
+        ["rejected"],
+    ],
+)
+def test_allowed_status_transitions(engine, path):
+    catalog = make_catalog(engine)
+    catalog.add(rdf_entry())
+
+    for status in path:
+        catalog.set_status("example", status)
+
+    assert catalog.get("example").status == path[-1]
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ["active"],
+        ["loading"],
+        ["approved", "active"],
+        ["approved", "approved"],
+        ["rejected", "approved"],
+    ],
+)
+def test_disallowed_status_transition_is_rejected(engine, path):
+    catalog = make_catalog(engine)
+    catalog.add(rdf_entry())
+    for status in path[:-1]:
+        catalog.set_status("example", status)
+    before = catalog.get("example").status
+
+    with pytest.raises(ValueError):
+        catalog.set_status("example", path[-1])
+    assert catalog.get("example").status == before
