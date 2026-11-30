@@ -15,7 +15,11 @@ from sqlalchemy import Engine, create_engine, text
 from app.catalog.db import upgrade_database
 from app.catalog.repository import SourceCatalog
 from app.catalog.seed import DEFAULT_SEED_PATH, load_seed, preselect_seed
-from app.config import database_url
+from app.catalog.worker import LOADABLE_STATUSES, SourceWorker
+from app.config import cache_dir, database_url
+from app.fetch.cache import Fetch, SourceCache
+from app.fetch.safe_fetcher import SafeFetcher
+from app.registry.registry import SemanticRegistry
 
 
 logger = logging.getLogger(__name__)
@@ -69,3 +73,38 @@ def check_database(state: CatalogState) -> bool:
     except Exception:
         return False
     return True
+
+
+def start_worker(
+    state: CatalogState,
+    registry: SemanticRegistry,
+    environ: Mapping[str, str],
+    fetch: Fetch | None = None,
+) -> SourceWorker | None:
+    """Queue all loadable catalog sources and start the worker thread.
+
+    Returns None if the catalog is unavailable. A source that cannot be
+    queued is logged and skipped.
+    """
+    if state.catalog is None:
+        return None
+
+    worker = SourceWorker(
+        state.catalog,
+        registry,
+        SourceCache(cache_dir(environ)),
+        fetch if fetch is not None else SafeFetcher(),
+    )
+    try:
+        records = state.catalog.list_sources()
+    except Exception as exc:
+        logger.warning("Catalog sources could not be read: %s", exc, exc_info=True)
+        records = []
+    for record in records:
+        if record.status in LOADABLE_STATUSES:
+            try:
+                worker.enqueue(record.id)
+            except Exception as exc:
+                logger.warning("Source '%s' could not be queued: %s", record.id, exc, exc_info=True)
+    worker.start()
+    return worker
