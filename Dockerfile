@@ -13,8 +13,12 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
 
-RUN useradd --system --no-create-home hub
+# The file cache for source data lives in /data/cache (a volume with Docker Compose).
+RUN useradd --system --no-create-home hub \
+    && mkdir -p /data/cache \
+    && chown hub /data/cache
 USER hub
+ENV SEMANTIC_HUB_CACHE_DIR=/data/cache
 
 EXPOSE 8000
 
