@@ -79,6 +79,10 @@ class GenericRDFSource(SemanticSource):
         }
         return rank_matches(query, candidates)
 
+    def load(self) -> int:
+        """Load the source now (if not loaded yet); return the number of concepts."""
+        return len(self._get_entries())
+
     def equivalents(self) -> dict[str, set[str]]:
         """Equivalences per semantic ID.
 

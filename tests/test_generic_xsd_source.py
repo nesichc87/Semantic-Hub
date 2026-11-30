@@ -214,3 +214,9 @@ def test_failed_or_unlocated_import_is_skipped_and_logged(caplog):
     assert concept.name == "Wire"
     assert "missing.xsd" in caplog.text
     assert "urn:nolocation" in caplog.text
+
+def test_load_fetches_immediately_and_returns_type_count():
+    fetch = FakeFetch({LOCATION: MAIN})
+
+    assert make_source(fetch).load() == 4  # Base, Wire, LengthValue, Positive
+    assert fetch.calls == [(LOCATION, "xsd")]
