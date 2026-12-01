@@ -94,3 +94,31 @@ Response:
   "results": [ ... ]
 }
 ```
+
+
+### Authentication (in development)
+
+```
+POST /api/auth/login
+POST /api/auth/logout
+GET  /api/auth/me
+```
+
+User accounts are created on the command line (see [Development](development.md#user-accounts-in-development)).
+
+`POST /api/auth/login` expects `{"username": "...", "password": "..."}` and returns `{"username": "...", "role": "user"}` (role `user` or `admin`). It sets two cookies, both with `SameSite=Strict` and, if `SEMANTIC_HUB_COOKIE_SECURE` is on, `Secure`:
+
+- `semantic_hub_session` – the session token, `HttpOnly`; the session ends after 12 hours or at logout,
+- `semantic_hub_csrf` – a CSRF token the page can read.
+
+Requests that change data (all methods except `GET`, `HEAD` and `OPTIONS`) must send the value of `semantic_hub_csrf` in the header `X-CSRF-Token`.
+
+`POST /api/auth/logout` ends the session and removes both cookies (`204`). `GET /api/auth/me` returns name and role of the logged-in user.
+
+Error responses:
+
+- `401` – not logged in, or wrong name or password (the same answer for unknown names)
+- `403` – missing or wrong `X-CSRF-Token`, or the endpoint needs the admin role
+- `422` – login request without name or password
+- `429` – too many failed logins for this name or address (5 within 15 minutes)
+- `503` – the catalog database is not available
