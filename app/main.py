@@ -7,7 +7,9 @@ from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.api.routes import auth as auth_routes
 from app.api.routes import semantic
+from app.auth.runtime import init_auth
 from app.catalog.runtime import check_database, init_catalog, start_worker
 
 
@@ -40,21 +42,25 @@ class NoCacheStaticFiles(StaticFiles):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Set up the source catalog and the source worker at start; stop both at shutdown.
+    """Set up the source catalog, auth and the source worker at start; stop them at shutdown.
 
     A database failure does not stop the application; /health reports it,
-    and no worker is started.
+    auth endpoints answer 503, and no worker is started. An invalid
+    configuration stops the start, and the catalog is closed again.
     """
     state = init_catalog(os.environ)
     app.state.catalog = state
-    app.state.worker = start_worker(state, semantic.registry, os.environ)
+    app.state.worker = None
     try:
+        app.state.auth = init_auth(state, os.environ)
+        app.state.worker = start_worker(state, semantic.registry, os.environ)
         yield
     finally:
         # Stop the worker first, so it does not use the database after it is closed.
         if app.state.worker is not None:
             app.state.worker.stop()
         app.state.worker = None
+        app.state.auth = None
         state.close()
         app.state.catalog = None
 
@@ -79,6 +85,7 @@ app.include_router(
     prefix="/api",
     tags=["Semantic Hub"],
 )
+app.include_router(auth_routes.router, prefix="/api")
 
 app.mount("/ui", NoCacheStaticFiles(directory=UI_DIR, html=True), name="ui")
 app.mount("/static/swagger", StaticFiles(directory=SWAGGER_DIR), name="swagger")

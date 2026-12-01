@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -28,3 +29,51 @@ def test_no_worker_without_database(tmp_path, monkeypatch):
 
     with TestClient(app):
         assert app.state.worker is None
+
+
+
+
+PASSWORD = "correct horse battery"
+
+
+def test_auth_works_while_app_is_running(tmp_path, monkeypatch):
+    monkeypatch.setenv("SEMANTIC_HUB_DATABASE_URL", sqlite_url(tmp_path / "catalog.db"))
+    monkeypatch.setenv("SEMANTIC_HUB_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.delenv("SEMANTIC_HUB_SEED_SOURCES", raising=False)
+    monkeypatch.delenv("SEMANTIC_HUB_COOKIE_SECURE", raising=False)
+
+    with TestClient(app) as client:
+        app.state.auth.accounts.create_user("alice", PASSWORD, "user")
+        login = client.post(
+            "/api/auth/login", json={"username": "alice", "password": PASSWORD}
+        )
+        me = client.get("/api/auth/me")
+
+    assert login.status_code == 200
+    assert me.json() == {"username": "alice", "role": "user"}
+    assert app.state.auth is None
+
+
+def test_auth_unavailable_without_database(tmp_path, monkeypatch):
+    monkeypatch.setenv(
+        "SEMANTIC_HUB_DATABASE_URL", sqlite_url(tmp_path / "missing" / "catalog.db")
+    )
+    monkeypatch.delenv("SEMANTIC_HUB_SEED_SOURCES", raising=False)
+    monkeypatch.delenv("SEMANTIC_HUB_COOKIE_SECURE", raising=False)
+
+    with TestClient(app) as client:
+        assert app.state.auth is None
+        assert client.get("/api/auth/me").status_code == 503
+
+
+def test_invalid_cookie_secure_stops_start_and_closes_catalog(tmp_path, monkeypatch):
+    monkeypatch.setenv("SEMANTIC_HUB_DATABASE_URL", sqlite_url(tmp_path / "catalog.db"))
+    monkeypatch.setenv("SEMANTIC_HUB_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.delenv("SEMANTIC_HUB_SEED_SOURCES", raising=False)
+    monkeypatch.setenv("SEMANTIC_HUB_COOKIE_SECURE", "ture")
+
+    with pytest.raises(ValueError, match="SEMANTIC_HUB_COOKIE_SECURE"):
+        with TestClient(app):
+            pass
+
+    assert app.state.catalog is None
