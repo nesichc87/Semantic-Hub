@@ -205,7 +205,7 @@ Unsupported types are not guessed. Properties with an unsupported type are kept 
 
 ## Fetching and caching (in development)
 
-External content for the generic source types is meant to be loaded through two building blocks in `app/fetch/`. They are not yet used by the API; the built-in sources still load through their own clients.
+External content for the generic source types is loaded through two building blocks in `app/fetch/`; the source worker (see below) uses both. The built-in sources still load through their own clients.
 
 **`SafeFetcher`** (`safe_fetcher.py`) is a fetch function of the form `fetcher(location, format) -> bytes`:
 
@@ -233,6 +233,17 @@ The catalog in `app/catalog/` holds the generic sources with their configuration
 
 The **source worker** (`worker.py`) loads catalog sources into the registry in a background thread. At start, all sources with status `approved`, `active`, `error` or `loading` are queued. A queued source is registered at once as a placeholder (`app/sources/unavailable.py`) that answers its terms with 503. Loading reads through the file cache (network only if nothing is cached, or always when reloading) and records each attempt in `source_loads`, including whether it came from the cache. On success the source replaces the placeholder and becomes `active`. A failed first load sets `error` and keeps the placeholder; a failed reload of an active source keeps the previous version active and notes the failure in the status reason. The worker runs in the API process; several API processes would have separate registries.
 
+## User accounts and login (in development)
+
+`app/auth/` adds user accounts with the roles `user` and `admin`. Its tables (`users`, `sessions`, `settings`) live in the catalog database and are created by the same migrations. Accounts are managed on the command line (`app/cli.py`); there is no registration endpoint.
+
+- Passwords are stored as Argon2 hashes (`argon2-cffi`). For unknown names, login checks against a dummy hash, so that known and unknown names take about the same time and get the same `401`.
+- A login creates a session. The session token and a separate CSRF token are random (`secrets.token_urlsafe(32)`); the database keeps only their SHA-256 hashes. A session ends after 12 hours, at logout, or when its user is disabled.
+- The session token is sent as an `HttpOnly` cookie, the CSRF token as a second cookie the page can read; both have `SameSite=Strict`. Requests that change data must repeat the CSRF token in the header `X-CSRF-Token`, which another site can neither read nor set.
+- Failed logins are counted per name and per address (5 within 15 minutes, then `429`). The counters are kept in memory: they are lost on restart, and behind a proxy all clients share one address.
+- The setting `user_proposals_enabled` (default off) is stored in the `settings` table; it is meant to decide whether users may propose sources.
+- Without the catalog database, the auth endpoints answer `503`; the rest of the API keeps working.
+
 ## Project structure
 
 ```
@@ -245,7 +256,17 @@ Semantic-Hub/
 ├── app/
 │   ├── api/
 │   │   └── routes/
+│   │       ├── auth.py             # login, logout and current user
 │   │       └── semantic.py         # REST endpoints (resolve, suggest)
+│   ├── auth/
+│   │   ├── accounts.py             # user accounts, Argon2 password hashes
+│   │   ├── dependencies.py         # session, admin and CSRF checks (FastAPI dependencies)
+│   │   ├── models.py               # tables users, sessions and settings
+│   │   ├── rate_limit.py           # login rate limit per name and address (in memory)
+│   │   ├── runtime.py              # auth services at application start
+│   │   ├── sessions.py             # sessions with hashed session and CSRF tokens
+│   │   └── settings.py             # admin settings (switch for user proposals)
+│   │
 │   ├── catalog/
 │   │   ├── migrations/             # Alembic migrations, run from code
 │   │   ├── db.py                   # database setup, upgrade and downgrade
@@ -317,7 +338,8 @@ Semantic-Hub/
 │   │       ├── ui.css              # colour and font tokens, light and dark theme
 │   │       └── ui.js               # suggestions, resolution, property table, language switch
 │   │
-│   ├── config.py                   # source and database URL configuration via environment variables
+│   ├── cli.py                      # command line for user accounts
+│   ├── config.py                   # configuration via environment variables (source and database URLs, cache folder, cookie flag)
 │   └── main.py                     # FastAPI application, demo page and local Swagger UI
 │
 ├── scripts/

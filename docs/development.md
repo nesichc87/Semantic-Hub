@@ -62,13 +62,32 @@ The source catalog (configuration, status and load results of the generic source
 | `SEMANTIC_HUB_CACHE_DIR` | `cache` (folder in the working directory; `/data/cache` in the Docker image) |
 
 At start, a background worker loads all approved and active catalog sources: from the file cache if present, otherwise from the network. Until a source is loaded, its terms are answered with 503.
-If the variable is not set or empty, the default is used. The database file is not part of the repository (`*.db` is ignored). PostgreSQL support follows with the database container.
+If the variable is not set or empty, the default is used. The database file is not part of the repository (`*.db` is ignored). With Docker Compose, the application uses the PostgreSQL container (see [Deployment](#deployment)).
 
 Migrations are part of the application (`app/catalog/migrations`) and are run from code, so no `alembic.ini` is needed.
 
 | Variable | Meaning |
 |---|---|
 | `SEMANTIC_HUB_SEED_SOURCES` | Comma-separated IDs of shipped seed sources to activate at the first start (only if the catalog is empty). Setting it confirms the licenses of these sources. The shipped seed list is currently empty. |
+
+## User accounts (in development)
+
+Logging in needs a user account in the catalog database. Accounts are managed on the command line; passwords are asked interactively and never passed as arguments:
+
+```
+python -m app.cli create-user <name> [--role user|admin]
+python -m app.cli set-password <name>
+python -m app.cli disable-user <name>
+python -m app.cli list-users
+```
+
+The command line uses the same `SEMANTIC_HUB_DATABASE_URL` as the application and brings the database to the latest migration first. Names have 3 to 50 characters from `a-z`, `0-9`, `.`, `_` and `-`; passwords have at least 12 characters. The default role is `user`.
+
+| Variable | Default |
+|---|---|
+| `SEMANTIC_HUB_COOKIE_SECURE` | off; `true`, `1` or `yes` switch it on, `false`, `0` or `no` switch it off, any other value stops the start |
+
+Switch `SEMANTIC_HUB_COOKIE_SECURE` on when the hub is served over HTTPS; browsers then send the login cookies only over HTTPS. Without the catalog database, the login endpoints answer 503.
 
 ## Running the demo offline
 
@@ -128,6 +147,16 @@ curl "http://localhost:8000/api/resolve/vec:PartVersion"
 - `/health` returns `{"status": "ok", "database": "ok"}`. If the catalog database cannot be reached, it returns 503 with `{"status": "degraded", "database": "unavailable"}`, and the container is reported as `unhealthy`; the demo page and the built-in sources keep working.
 - The demo page is at `http://localhost:8000/ui/`, Swagger UI at `http://localhost:8000/docs`.
 - The sources load their data on first use, so the first request per source takes longer. A source that cannot be loaded returns 503 and does not affect the others.
+
+### User accounts
+
+Create the first admin account in the running container:
+
+```
+docker compose exec semantic-hub python -m app.cli create-user <name> --role admin
+```
+
+The other commands work the same way (see [User accounts](#user-accounts-in-development)).
 
 ### Source URLs and local copies
 
