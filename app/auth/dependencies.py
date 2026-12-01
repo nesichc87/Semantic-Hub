@@ -11,6 +11,7 @@ from app.auth.settings import SettingsStore
 
 
 SESSION_COOKIE = "semantic_hub_session"
+CSRF_COOKIE = "semantic_hub_csrf"
 CSRF_HEADER = "X-CSRF-Token"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
