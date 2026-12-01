@@ -28,7 +28,7 @@ def database_url(environ: Mapping[str, str]) -> str:
 
     Falls back to a SQLite file in the working directory if the variable
     is not set or empty. PostgreSQL is used via a URL such as
-    postgresql+psycopg://user:password@host:5432/name.
+    postgresql+pg8000://user:password@host:5432/name.
     """
 
     return source_url(environ, DATABASE_URL_VARIABLE, DEFAULT_DATABASE_URL)
