@@ -60,6 +60,13 @@ def _overlaps(first: str, second: str) -> bool:
     return first.startswith(second) or second.startswith(first)
 
 
+def _check_transition(row: Source, status: str) -> None:
+    if status not in STATUS_TRANSITIONS[row.status]:
+        raise ValueError(
+            f"Status change not allowed for {row.id}: {row.status} -> {status}"
+        )
+
+
 class SourceCatalog:
 
     def __init__(
@@ -133,12 +140,26 @@ class SourceCatalog:
             row = session.get(Source, source_id)
             if row is None:
                 raise ValueError(f"Unknown source ID: {source_id}")
-            if status not in STATUS_TRANSITIONS[row.status]:
-                raise ValueError(
-                    f"Status change not allowed for {source_id}: {row.status} -> {status}"
-                )
+            _check_transition(row, status)
             row.status = status
             row.status_reason = reason
+            row.updated_at = self._clock()
+            record = _to_record(row)
+        return record
+
+    def approve(self, source_id: str, license: str) -> SourceRecord:
+        """Approve a source and store the license the admin confirmed.
+
+        Status, license and reason change together or not at all.
+        """
+        with self._sessions.begin() as session:
+            row = session.get(Source, source_id)
+            if row is None:
+                raise ValueError(f"Unknown source ID: {source_id}")
+            _check_transition(row, "approved")
+            row.status = "approved"
+            row.status_reason = None
+            row.license = license
             row.updated_at = self._clock()
             record = _to_record(row)
         return record
