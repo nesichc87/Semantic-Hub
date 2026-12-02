@@ -296,3 +296,18 @@ def test_approve_unknown_source_raises(engine):
 
     with pytest.raises(ValueError, match="Unknown source ID"):
         catalog.approve("missing", "MIT")
+
+
+def test_add_stores_proposer(engine):
+    catalog = make_catalog(engine)
+
+    record = catalog.add(rdf_entry(), proposed_by="alice")
+
+    assert record.proposed_by == "alice"
+    assert catalog.get("example").proposed_by == "alice"
+
+
+def test_add_without_proposer_stores_none(engine):
+    catalog = make_catalog(engine)
+
+    assert catalog.add(rdf_entry()).proposed_by is None

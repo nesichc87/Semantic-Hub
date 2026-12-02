@@ -31,6 +31,7 @@ class SourceRecord:
     license: str | None
     created_at: datetime
     updated_at: datetime
+    proposed_by: str | None = None
 
 
 LOAD_OUTCOMES = ("ok", "error")
@@ -81,7 +82,12 @@ class SourceCatalog:
         self._reserved_ids = set(reserved_ids)
         self._clock = clock
 
-    def add(self, entry: Mapping, license: str | None = None) -> SourceRecord:
+    def add(
+            self,
+            entry: Mapping,
+            license: str | None = None,
+            proposed_by: str | None = None,
+    ) -> SourceRecord:
         """Validate an entry and store it as a proposed source."""
         source = create_source(entry, _no_fetch)  # raises ValueError if invalid
         source_id = source.config.id
@@ -115,6 +121,7 @@ class SourceCatalog:
                     license=license,
                     created_at=now,
                     updated_at=now,
+                    proposed_by=proposed_by,
                 )
                 session.add(row)
                 record = _to_record(row)
@@ -220,6 +227,7 @@ def _to_record(row: Source) -> SourceRecord:
         license=row.license,
         created_at=_aware(row.created_at),
         updated_at=_aware(row.updated_at),
+        proposed_by=row.proposed_by,
     )
 
 def _to_load_record(row: SourceLoad) -> LoadRecord:
