@@ -141,3 +141,18 @@ def test_app_starts_without_readable_seed_file(tmp_path, monkeypatch):
 
     assert seeds.status_code == 503
     assert health.status_code == 200
+
+
+def test_settings_are_available_while_app_is_running(tmp_path, monkeypatch):
+    monkeypatch.setenv("SEMANTIC_HUB_DATABASE_URL", sqlite_url(tmp_path / "catalog.db"))
+    monkeypatch.setenv("SEMANTIC_HUB_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.delenv("SEMANTIC_HUB_SEED_SOURCES", raising=False)
+    monkeypatch.delenv("SEMANTIC_HUB_COOKIE_SECURE", raising=False)
+
+    with TestClient(app) as client:
+        app.state.auth.accounts.create_user("alice", PASSWORD, "user")
+        client.post("/api/auth/login", json={"username": "alice", "password": PASSWORD})
+        response = client.get("/api/settings")
+
+    assert response.status_code == 200
+    assert response.json() == {"user_proposals_enabled": False}
