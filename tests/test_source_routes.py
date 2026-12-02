@@ -16,6 +16,7 @@ from app.auth.settings import SettingsStore
 from app.catalog.db import upgrade_database
 from app.catalog.repository import SourceCatalog
 from app.catalog.runtime import BUILTIN_IDS, BUILTIN_PREFIXES, CatalogState
+from app.catalog.seed import SeedSource
 
 
 PASSWORD = "correct horse battery"
@@ -69,6 +70,7 @@ def make_app(auth, catalog_state, worker=None):
     app.state.worker = worker
     app.include_router(auth_routes.router, prefix="/api")
     app.include_router(source_routes.router, prefix="/api")
+    app.include_router(source_routes.seed_router, prefix="/api")
     return app
 
 
@@ -448,3 +450,87 @@ def test_disable_without_worker_is_503(auth, catalog_state):
 
     assert response.status_code == 503
     assert catalog_state.catalog.get("demo").status == "active"
+
+
+def demo_seeds():
+    return [
+        SeedSource(id="demo", description="Demo vocabulary", license="CC BY 4.0", entry=rdf_entry()),
+        SeedSource(
+            id="other", description="Other vocabulary", license="MIT", entry=rdf_entry("other", "other:")
+        ),
+    ]
+
+
+def test_admin_lists_seed_sources_with_catalog_flag(auth, catalog_state):
+    catalog_state.catalog.add(rdf_entry("other", "other:"))
+    client = logged_in_client(auth, catalog_state, "admin")
+    client.app.state.seeds = demo_seeds()
+
+    response = client.get("/api/seed-sources")
+
+    assert response.status_code == 200
+    assert [(seed["id"], seed["in_catalog"]) for seed in response.json()] == [
+        ("demo", False),
+        ("other", True),
+    ]
+    assert response.json()[0]["license"] == "CC BY 4.0"
+
+
+def test_admin_activates_seed_source(auth, catalog_state):
+    worker = FakeWorker()
+    client = logged_in_client(auth, catalog_state, "admin", worker)
+    client.app.state.seeds = demo_seeds()
+
+    response = client.post("/api/seed-sources/demo/activate", json={"license_confirmed": True})
+
+    assert response.status_code == 202
+    assert response.json()["status"] == "approved"
+    assert response.json()["license"] == "CC BY 4.0"
+    assert worker.queued == [("demo", False)]
+
+
+def test_activate_needs_license_confirmation(auth, catalog_state):
+    worker = FakeWorker()
+    client = logged_in_client(auth, catalog_state, "admin", worker)
+    client.app.state.seeds = demo_seeds()
+
+    response = client.post("/api/seed-sources/demo/activate", json={"license_confirmed": False})
+
+    assert response.status_code == 422
+    assert catalog_state.catalog.get("demo") is None
+    assert worker.queued == []
+
+
+def test_activate_unknown_seed_is_404(auth, catalog_state):
+    client = logged_in_client(auth, catalog_state, "admin", FakeWorker())
+    client.app.state.seeds = demo_seeds()
+
+    response = client.post("/api/seed-sources/nothing/activate", json={"license_confirmed": True})
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Unknown seed source: nothing"}
+
+
+def test_activate_seed_already_in_catalog_is_409(auth, catalog_state):
+    worker = FakeWorker()
+    catalog_state.catalog.add(rdf_entry())
+    client = logged_in_client(auth, catalog_state, "admin", worker)
+    client.app.state.seeds = demo_seeds()
+
+    response = client.post("/api/seed-sources/demo/activate", json={"license_confirmed": True})
+
+    assert response.status_code == 409
+    assert worker.queued == []
+
+
+def test_seed_sources_need_admin_role(auth, catalog_state):
+    client = logged_in_client(auth, catalog_state, "user")
+    client.app.state.seeds = demo_seeds()
+
+    assert client.get("/api/seed-sources").status_code == 403
+
+
+def test_seed_sources_without_seed_list_is_503(auth, catalog_state):
+    client = logged_in_client(auth, catalog_state, "admin")
+
+    assert client.get("/api/seed-sources").status_code == 503

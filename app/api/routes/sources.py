@@ -2,7 +2,7 @@
 
 from dataclasses import asdict, replace
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, StringConstraints
@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 from app.auth.dependencies import optional_session, require_admin
 from app.auth.sessions import ActiveSession
 from app.catalog.repository import CatalogConflictError, SourceCatalog, SourceRecord
+from app.catalog.seed import SeedSource, activate_seed
 from app.catalog.worker import LOADABLE_STATUSES, SourceWorker
 
 
@@ -222,4 +223,64 @@ def disable_source(
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     worker.remove(source_id)
+    return record
+
+
+seed_router = APIRouter(prefix="/seed-sources", tags=["Sources"])
+
+
+class SeedInfo(BaseModel):
+    """A source shipped with the hub, and whether it is already in the catalog."""
+
+    id: str
+    description: str
+    license: str
+    entry: dict
+    in_catalog: bool
+
+
+class ActivateRequest(BaseModel):
+    """Activating a seed source confirms the license given in the seed file."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    license_confirmed: Literal[True]
+
+
+def get_seeds(request: Request) -> list[SeedSource]:
+    """Return the seed list, or answer 503 if it is unavailable."""
+    seeds = getattr(request.app.state, "seeds", None)
+    if seeds is None:
+        raise HTTPException(status_code=503, detail="Seed list is unavailable")
+    return seeds
+
+
+@seed_router.get("", response_model=list[SeedInfo])
+def list_seed_sources(
+    _admin: ActiveSession = Depends(require_admin),
+    catalog: SourceCatalog = Depends(get_catalog),
+    seeds: list[SeedSource] = Depends(get_seeds),
+):
+    """List the sources shipped with the hub (admins only)."""
+    in_catalog = {record.id for record in catalog.list_sources()}
+    return [{**seed.model_dump(), "in_catalog": seed.id in in_catalog} for seed in seeds]
+
+
+@seed_router.post("/{seed_id}/activate", status_code=202, response_model=SourceDetails)
+def activate_seed_source(
+    seed_id: str,
+    body: ActivateRequest,
+    _admin: ActiveSession = Depends(require_admin),
+    catalog: SourceCatalog = Depends(get_catalog),
+    worker: SourceWorker = Depends(get_worker),
+    seeds: list[SeedSource] = Depends(get_seeds),
+):
+    """Copy a seed source into the catalog as approved and queue it for loading."""
+    if not any(seed.id == seed_id for seed in seeds):
+        raise HTTPException(status_code=404, detail=f"Unknown seed source: {seed_id}")
+    try:
+        record = activate_seed(catalog, seeds, seed_id, license_confirmed=body.license_confirmed)
+    except CatalogConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    worker.enqueue(seed_id)
     return record
