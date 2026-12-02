@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from argon2 import PasswordHasher
 from fastapi import FastAPI
@@ -133,3 +135,91 @@ def test_add_source_without_catalog_is_503(auth):
     client = logged_in_client(auth, CatalogState(), "admin")
 
     assert client.post("/api/sources", json=rdf_entry()).status_code == 503
+
+def make_active(catalog, source_id="demo"):
+    """Add a source and move it to active, with a reason as after a failed reload."""
+    catalog.add(rdf_entry(source_id, f"{source_id}:"), license="CC BY 4.0")
+    catalog.set_status(source_id, "approved")
+    catalog.set_status(source_id, "loading")
+    catalog.set_status(source_id, "active", "Last reload failed: host.example")
+
+
+def test_public_list_shows_only_active_sources_without_reason(auth, catalog_state):
+    make_active(catalog_state.catalog)
+    catalog_state.catalog.add(rdf_entry("draft", "draft:"))
+    client = TestClient(make_app(auth, catalog_state))
+
+    response = client.get("/api/sources")
+
+    assert response.status_code == 200
+    assert [source["id"] for source in response.json()] == ["demo"]
+    assert response.json()[0]["status_reason"] is None
+
+
+def test_user_list_shows_only_active_sources(auth, catalog_state):
+    make_active(catalog_state.catalog)
+    catalog_state.catalog.add(rdf_entry("draft", "draft:"))
+    client = logged_in_client(auth, catalog_state, "user")
+
+    response = client.get("/api/sources")
+
+    assert [source["id"] for source in response.json()] == ["demo"]
+
+
+def test_admin_list_shows_all_sources_with_reason(auth, catalog_state):
+    make_active(catalog_state.catalog)
+    catalog_state.catalog.add(rdf_entry("draft", "draft:"))
+    client = logged_in_client(auth, catalog_state, "admin")
+
+    body = {source["id"]: source for source in client.get("/api/sources").json()}
+
+    assert set(body) == {"demo", "draft"}
+    assert body["demo"]["status_reason"] == "Last reload failed: host.example"
+    assert body["draft"]["status"] == "proposed"
+
+
+def test_public_detail_of_active_source(auth, catalog_state):
+    make_active(catalog_state.catalog)
+    client = TestClient(make_app(auth, catalog_state))
+
+    response = client.get("/api/sources/demo")
+
+    assert response.status_code == 200
+    assert response.json()["license"] == "CC BY 4.0"
+    assert response.json()["status_reason"] is None
+    assert response.json()["loads"] is None
+
+
+def test_hidden_and_unknown_source_look_the_same_to_public(auth, catalog_state):
+    catalog_state.catalog.add(rdf_entry("draft", "draft:"))
+    client = TestClient(make_app(auth, catalog_state))
+
+    hidden = client.get("/api/sources/draft")
+    unknown = client.get("/api/sources/nothing")
+
+    assert hidden.status_code == 404
+    assert hidden.json() == {"detail": "Unknown source ID: draft"}
+    assert unknown.json() == {"detail": "Unknown source ID: nothing"}
+
+
+def test_admin_detail_shows_reason_and_latest_loads(auth, catalog_state):
+    catalog = catalog_state.catalog
+    make_active(catalog)
+    start = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    for minute in range(12):
+        at = start + timedelta(minutes=minute)
+        catalog.record_load("demo", at, at, "ok", f"concepts: {minute}", False)
+    client = logged_in_client(auth, catalog_state, "admin")
+
+    body = client.get("/api/sources/demo").json()
+
+    assert body["status_reason"] == "Last reload failed: host.example"
+    assert len(body["loads"]) == 10
+    assert body["loads"][0]["message"] == "concepts: 11"
+    assert body["loads"][-1]["message"] == "concepts: 2"
+
+
+def test_list_without_catalog_is_503(auth):
+    client = TestClient(make_app(auth, CatalogState()))
+
+    assert client.get("/api/sources").status_code == 503

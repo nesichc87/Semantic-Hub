@@ -1,13 +1,14 @@
 """Endpoints of the source catalog (in development)."""
 
+from dataclasses import asdict, replace
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
-from app.auth.dependencies import require_admin
+from app.auth.dependencies import optional_session, require_admin
 from app.auth.sessions import ActiveSession
-from app.catalog.repository import CatalogConflictError, SourceCatalog
+from app.catalog.repository import CatalogConflictError, SourceCatalog, SourceRecord
 
 
 router = APIRouter(prefix="/sources", tags=["Sources"])
@@ -24,7 +25,7 @@ class SourceCreate(BaseModel):
 
 
 class SourceDetails(BaseModel):
-    """A catalog source as returned to an admin."""
+    """A catalog source; status_reason is only filled for admins."""
 
     id: str
     type: str
@@ -60,3 +61,60 @@ def add_source(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+VISIBLE_LOADS = 10
+
+
+class LoadInfo(BaseModel):
+    """One load attempt of a source."""
+
+    started_at: datetime
+    finished_at: datetime | None
+    outcome: str | None
+    message: str | None
+    from_cache: bool
+
+
+class SourceWithLoads(SourceDetails):
+    """A catalog source with its latest load attempts (admins only, otherwise null)."""
+
+    loads: list[LoadInfo] | None = None
+
+
+def _is_admin(active: ActiveSession | None) -> bool:
+    return active is not None and active.user.role == "admin"
+
+
+def _public(record: SourceRecord) -> SourceRecord:
+    # Reasons may contain host names or paths, so only admins see them.
+    return replace(record, status_reason=None)
+
+
+@router.get("", response_model=list[SourceDetails])
+def list_sources(
+    active: ActiveSession | None = Depends(optional_session),
+    catalog: SourceCatalog = Depends(get_catalog),
+):
+    """List catalog sources: all for admins, otherwise only active ones."""
+    records = catalog.list_sources()
+    if _is_admin(active):
+        return records
+    return [_public(record) for record in records if record.status == "active"]
+
+
+@router.get("/{source_id}", response_model=SourceWithLoads)
+def get_source(
+    source_id: str,
+    active: ActiveSession | None = Depends(optional_session),
+    catalog: SourceCatalog = Depends(get_catalog),
+):
+    """Show one catalog source; hidden sources answer 404 like unknown ones."""
+    record = catalog.get(source_id)
+    admin = _is_admin(active)
+    if record is None or (not admin and record.status != "active"):
+        raise HTTPException(status_code=404, detail=f"Unknown source ID: {source_id}")
+    if not admin:
+        return asdict(_public(record))
+    loads = catalog.list_loads(source_id)[:VISIBLE_LOADS]
+    return {**asdict(record), "loads": [asdict(load) for load in loads]}
