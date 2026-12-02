@@ -62,19 +62,20 @@ def catalog_state(engine):
     return CatalogState(engine=engine, catalog=catalog)
 
 
-def make_app(auth, catalog_state):
+def make_app(auth, catalog_state, worker=None):
     app = FastAPI()
     app.state.auth = auth
     app.state.catalog = catalog_state
+    app.state.worker = worker
     app.include_router(auth_routes.router, prefix="/api")
     app.include_router(source_routes.router, prefix="/api")
     return app
 
 
-def logged_in_client(auth, catalog_state, role):
+def logged_in_client(auth, catalog_state, role, worker=None):
     """Client with a session of a new user and the CSRF header set."""
     auth.accounts.create_user("alice", PASSWORD, role)
-    client = TestClient(make_app(auth, catalog_state))
+    client = TestClient(make_app(auth, catalog_state, worker))
     response = client.post(
         "/api/auth/login", json={"username": "alice", "password": PASSWORD}
     )
@@ -223,3 +224,79 @@ def test_list_without_catalog_is_503(auth):
     client = TestClient(make_app(auth, CatalogState()))
 
     assert client.get("/api/sources").status_code == 503
+
+
+class FakeWorker:
+    """Records queued source IDs instead of loading them."""
+
+    def __init__(self):
+        self.queued = []
+
+    def enqueue(self, source_id, refresh=False):
+        self.queued.append((source_id, refresh))
+
+
+def test_admin_approves_source_and_queues_it(auth, catalog_state):
+    worker = FakeWorker()
+    catalog_state.catalog.add(rdf_entry())
+    client = logged_in_client(auth, catalog_state, "admin", worker)
+
+    response = client.post("/api/sources/demo/approve", json={"license": " CC BY 4.0 "})
+
+    assert response.status_code == 202
+    assert response.json()["status"] == "approved"
+    assert response.json()["license"] == "CC BY 4.0"
+    assert worker.queued == [("demo", False)]
+
+
+def test_approve_needs_license(auth, catalog_state):
+    worker = FakeWorker()
+    catalog_state.catalog.add(rdf_entry())
+    client = logged_in_client(auth, catalog_state, "admin", worker)
+
+    missing = client.post("/api/sources/demo/approve", json={})
+    blank = client.post("/api/sources/demo/approve", json={"license": "   "})
+
+    assert missing.status_code == 422
+    assert blank.status_code == 422
+    assert catalog_state.catalog.get("demo").status == "proposed"
+    assert worker.queued == []
+
+
+def test_approve_unknown_source_is_404(auth, catalog_state):
+    client = logged_in_client(auth, catalog_state, "admin", FakeWorker())
+
+    response = client.post("/api/sources/nothing/approve", json={"license": "MIT"})
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Unknown source ID: nothing"}
+
+
+def test_approve_from_wrong_status_is_409(auth, catalog_state):
+    worker = FakeWorker()
+    make_active(catalog_state.catalog)
+    client = logged_in_client(auth, catalog_state, "admin", worker)
+
+    response = client.post("/api/sources/demo/approve", json={"license": "MIT"})
+
+    assert response.status_code == 409
+    assert worker.queued == []
+
+
+def test_approve_needs_admin_role(auth, catalog_state):
+    catalog_state.catalog.add(rdf_entry())
+    client = logged_in_client(auth, catalog_state, "user", FakeWorker())
+
+    response = client.post("/api/sources/demo/approve", json={"license": "MIT"})
+
+    assert response.status_code == 403
+
+
+def test_approve_without_worker_is_503(auth, catalog_state):
+    catalog_state.catalog.add(rdf_entry())
+    client = logged_in_client(auth, catalog_state, "admin")
+
+    response = client.post("/api/sources/demo/approve", json={"license": "MIT"})
+
+    assert response.status_code == 503
+    assert catalog_state.catalog.get("demo").status == "proposed"

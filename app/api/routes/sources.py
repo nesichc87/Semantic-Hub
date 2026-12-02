@@ -2,13 +2,15 @@
 
 from dataclasses import asdict, replace
 from datetime import datetime
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from app.auth.dependencies import optional_session, require_admin
 from app.auth.sessions import ActiveSession
 from app.catalog.repository import CatalogConflictError, SourceCatalog, SourceRecord
+from app.catalog.worker import SourceWorker
 
 
 router = APIRouter(prefix="/sources", tags=["Sources"])
@@ -118,3 +120,38 @@ def get_source(
         return asdict(_public(record))
     loads = catalog.list_loads(source_id)[:VISIBLE_LOADS]
     return {**asdict(record), "loads": [asdict(load) for load in loads]}
+
+
+class ApproveRequest(BaseModel):
+    """The license the admin confirms when approving a source."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    license: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+def get_worker(request: Request) -> SourceWorker:
+    """Return the source worker, or answer 503 if it is unavailable."""
+    worker = getattr(request.app.state, "worker", None)
+    if worker is None:
+        raise HTTPException(status_code=503, detail="Source worker is unavailable")
+    return worker
+
+
+@router.post("/{source_id}/approve", status_code=202, response_model=SourceDetails)
+def approve_source(
+    source_id: str,
+    body: ApproveRequest,
+    _admin: ActiveSession = Depends(require_admin),
+    catalog: SourceCatalog = Depends(get_catalog),
+    worker: SourceWorker = Depends(get_worker),
+):
+    """Approve a source with the confirmed license and queue it for loading."""
+    if catalog.get(source_id) is None:
+        raise HTTPException(status_code=404, detail=f"Unknown source ID: {source_id}")
+    try:
+        record = catalog.approve(source_id, body.license)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    worker.enqueue(source_id)
+    return record
