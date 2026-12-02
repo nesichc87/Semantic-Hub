@@ -13,7 +13,7 @@ class SemanticProperty:
     data_type: str | None = None
     unit: str | None = None
 
-    provenance: dict[str, str] = field(default_factory=dict)
+    provenance: dict[str, str | list[str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -29,7 +29,7 @@ class SemanticConcept:
 
     properties: list[SemanticProperty] = field(default_factory=list)
 
-    provenance: dict[str, str] = field(default_factory=dict)
+    provenance: dict[str, str | list[str]] = field(default_factory=dict)
 
     data_type: str | None = None
 
