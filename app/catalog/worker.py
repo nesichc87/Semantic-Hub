@@ -14,6 +14,7 @@ from app.catalog.repository import SourceCatalog, SourceRecord
 from app.fetch.cache import Fetch, SourceCache
 from app.registry.registry import SemanticRegistry
 from app.sources.generic.factory import create_source
+from app.sources.provenance import ProvenanceSource
 from app.sources.unavailable import UnavailableSource
 
 
@@ -24,6 +25,18 @@ LOADABLE_STATUSES = ("approved", "active", "error", "loading")
 
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _provenance(record: SourceRecord, loaded_at: datetime) -> dict[str, str | list[str]]:
+    """Provenance a loaded catalog source adds to its concepts (Q4)."""
+    config = record.config
+    extra: dict[str, str | list[str]] = {
+        "locations": list(config.get("locations") or [config["location"]]),
+        "loaded_at": loaded_at.isoformat(),
+    }
+    if record.license:
+        extra["license"] = record.license
+    return extra
 
 
 class SourceWorker:
@@ -149,7 +162,7 @@ class SourceWorker:
             )
             return
 
-        self._put(source_id, source)
+        self._put(source_id, ProvenanceSource(source, _provenance(record, started)))
         self._catalog.set_status(source_id, "active")
         self._catalog.record_load(
             source_id, started, self._clock(), "ok", f"concepts: {count}", from_cache=fetch_count == 0
