@@ -223,7 +223,7 @@ External content for the generic source types is loaded through two building blo
 
 The catalog in `app/catalog/` holds the generic sources with their configuration and status, never their triples. It is built with SQLAlchemy; migrations use Alembic.
 
-- Table `sources`: source ID, type (`rdf`, `xsd`, `table`), configuration as given, prefixes, status, status reason, license, creation and update time.
+- Table `sources`: source ID, type (`rdf`, `xsd`, `table`), configuration as given, prefixes, status, status reason, license, creation and update time, and the account that proposed it.
 - Table `source_loads`: load attempts per source (start, end, outcome, message, loaded from cache).
 - Status values: `proposed`, `approved`, `loading`, `active`, `error`, `rejected`, `disabled`.
 - `SourceCatalog.add` validates an entry `{"type": ..., "config": {...}}` with the source factory without loading it and stores it as `proposed`. A source ID that already exists, or a prefix that equals, starts with or is the start of an existing or reserved prefix (e.g. `qudt:` and `qudt:unit:`), raises `CatalogConflictError`.
@@ -233,6 +233,10 @@ The catalog in `app/catalog/` holds the generic sources with their configuration
 
 The **source worker** (`worker.py`) loads catalog sources into the registry in a background thread. At start, all sources with status `approved`, `active`, `error` or `loading` are queued. A queued source is registered at once as a placeholder (`app/sources/unavailable.py`) that answers its terms with 503. Loading reads through the file cache (network only if nothing is cached, or always when reloading) and records each attempt in `source_loads`, including whether it came from the cache. On success the source replaces the placeholder and becomes `active`. A failed first load sets `error` and keeps the placeholder; a failed reload of an active source keeps the previous version active and notes the failure in the status reason. The worker runs in the API process; several API processes would have separate registries.
 
+Each loaded source is wrapped in `ProvenanceSource` (`app/sources/provenance.py`), which adds `license`, `locations` and `loaded_at` to the provenance of every resolved concept and property without changing the source itself. Disabling a source removes it from the registry (`SourceWorker.remove`).
+
+The endpoints in `app/api/routes/sources.py` and `settings.py` expose the catalog, the seed list and the settings (see [REST API](api.md#source-catalog-in-development)). Who sees what is decided in one place (`_visible`): everyone sees active sources, users also their own proposals, admins everything. Status reasons may contain host names or paths, so users only see the reason an admin gave when rejecting their own proposal.
+
 ## User accounts and login (in development)
 
 `app/auth/` adds user accounts with the roles `user` and `admin`. Its tables (`users`, `sessions`, `settings`) live in the catalog database and are created by the same migrations. Accounts are managed on the command line (`app/cli.py`); there is no registration endpoint.
@@ -241,7 +245,7 @@ The **source worker** (`worker.py`) loads catalog sources into the registry in a
 - A login creates a session. The session token and a separate CSRF token are random (`secrets.token_urlsafe(32)`); the database keeps only their SHA-256 hashes. A session ends after 12 hours, at logout, or when its user is disabled.
 - The session token is sent as an `HttpOnly` cookie, the CSRF token as a second cookie the page can read; both have `SameSite=Strict`. Requests that change data must repeat the CSRF token in the header `X-CSRF-Token`, which another site can neither read nor set.
 - Failed logins are counted per name and per address (5 within 15 minutes, then `429`). The counters are kept in memory: they are lost on restart, and behind a proxy all clients share one address.
-- The setting `user_proposals_enabled` (default off) is stored in the `settings` table; it is meant to decide whether users may propose sources.
+- The setting `user_proposals_enabled` (default off) is stored in the `settings` table and decides whether users may propose sources; admins change it with `PATCH /api/settings`.
 - Without the catalog database, the auth endpoints answer `503`; the rest of the API keeps working.
 
 ## Project structure
@@ -257,7 +261,9 @@ Semantic-Hub/
 │   ├── api/
 │   │   └── routes/
 │   │       ├── auth.py             # login, logout and current user
-│   │       └── semantic.py         # REST endpoints (resolve, suggest)
+│   │       ├── semantic.py         # REST endpoints (resolve, suggest)
+│   │       ├── settings.py         # read and change settings
+│   │       └── sources.py          # source catalog, admin actions and seed sources
 │   ├── auth/
 │   │   ├── accounts.py             # user accounts, Argon2 password hashes
 │   │   ├── dependencies.py         # session, admin and CSRF checks (FastAPI dependencies)
@@ -300,6 +306,7 @@ Semantic-Hub/
 │   ├── sources/
 │   │   ├── base.py                 # common semantic source interface
 │   │   ├── mock.py                 # mock source (development / testing)
+│   │   ├── provenance.py           # wrapper adding license, locations and load time to catalog sources
 │   │   ├── ranking.py              # ranking of suggestions (exact, prefix, substring)
 │   │   ├── unavailable.py          # placeholder answering 503 for catalog sources that are not loaded
 │   │   ├── kbl/

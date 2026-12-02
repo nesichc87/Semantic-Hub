@@ -89,6 +89,8 @@ The command line uses the same `SEMANTIC_HUB_DATABASE_URL` as the application an
 
 Switch `SEMANTIC_HUB_COOKIE_SECURE` on when the hub is served over HTTPS; browsers then send the login cookies only over HTTPS. Without the catalog database, the login endpoints answer 503.
 
+Admins can always add sources. Users may propose sources only after an admin switched this on with `PATCH /api/settings` and `{"user_proposals_enabled": true}` (see [REST API](api.md#settings-in-development)).
+
 ## Running the demo offline
 
 `scripts/start-demo.ps1` (Windows PowerShell) starts the application with local copies of all four sources and loads them before the first request, so that the first visitor does not have to wait for the source data to be parsed.

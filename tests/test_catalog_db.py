@@ -29,6 +29,7 @@ def test_upgrade_creates_catalog_tables(catalog_url):
         "license",
         "created_at",
         "updated_at",
+        "proposed_by",
     }
     assert columns["source_loads"] == {
         "id",

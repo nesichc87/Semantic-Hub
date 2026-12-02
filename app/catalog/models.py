@@ -48,6 +48,7 @@ class Source(Base):
     license: Mapped[str | None] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    proposed_by: Mapped[str | None] = mapped_column(String(50))
 
 
 class SourceLoad(Base):

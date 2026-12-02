@@ -1,4 +1,5 @@
 import time
+from datetime import datetime
 
 import pytest
 from sqlalchemy import create_engine
@@ -235,3 +236,38 @@ def test_thread_survives_unexpected_error_in_a_job(catalog, cache, monkeypatch):
 
     assert calls == ["example", "example"]
     assert catalog.get("example").status == "active"
+
+
+def test_remove_unregisters_loaded_source(catalog, cache):
+    approve(catalog)
+    worker, registry = make_worker(catalog, cache, FakeFetch(turtle("metre")))
+    worker.enqueue("example")
+    worker.process_next()
+    assert "example" in registry.source_ids()
+
+    worker.remove("example")
+
+    assert "example" not in registry.source_ids()
+
+
+def test_remove_of_unregistered_source_does_nothing(catalog, cache):
+    worker, registry = make_worker(catalog, cache, FakeFetch(turtle("metre")))
+
+    worker.remove("example")
+
+    assert "example" not in registry.source_ids()
+
+
+def test_loaded_source_resolves_with_catalog_provenance(catalog, cache):
+    catalog.add(ENTRY, license="CC BY 4.0")
+    catalog.set_status("example", "approved")
+    worker, registry = make_worker(catalog, cache, FakeFetch(turtle("metre")))
+    worker.enqueue("example")
+    worker.process_next()
+
+    concept = registry.get_source("ex:Metre").resolve("ex:Metre")
+
+    assert concept.provenance["source"] == "example"
+    assert concept.provenance["license"] == "CC BY 4.0"
+    assert concept.provenance["locations"] == [LOCATION]
+    assert datetime.fromisoformat(concept.provenance["loaded_at"]).tzinfo is not None

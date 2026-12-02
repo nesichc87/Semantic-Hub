@@ -252,3 +252,62 @@ def test_record_load_rejects_unknown_source_or_outcome(engine, source_id, outcom
             from_cache=False,
         )
     assert catalog.list_loads("example") == []
+
+
+def test_approve_sets_status_and_license(engine):
+    catalog = make_catalog(engine)
+    catalog.add(rdf_entry(), license="unclear")
+
+    record = catalog.approve("example", "CC BY 4.0")
+
+    assert record.status == "approved"
+    assert record.license == "CC BY 4.0"
+    assert record.updated_at > record.created_at
+    assert catalog.get("example") == record
+
+
+def test_approve_re_enables_disabled_source_and_clears_reason(engine):
+    catalog = make_catalog(engine)
+    catalog.add(rdf_entry())
+    catalog.set_status("example", "approved")
+    catalog.set_status("example", "disabled", "Paused by admin")
+
+    record = catalog.approve("example", "MIT")
+
+    assert record.status == "approved"
+    assert record.status_reason is None
+
+
+def test_approve_from_wrong_status_keeps_license(engine):
+    catalog = make_catalog(engine)
+    catalog.add(rdf_entry(), license="unclear")
+    catalog.set_status("example", "rejected", "Duplicate")
+
+    with pytest.raises(ValueError, match="Status change not allowed"):
+        catalog.approve("example", "CC BY 4.0")
+
+    stored = catalog.get("example")
+    assert stored.status == "rejected"
+    assert stored.license == "unclear"
+
+
+def test_approve_unknown_source_raises(engine):
+    catalog = make_catalog(engine)
+
+    with pytest.raises(ValueError, match="Unknown source ID"):
+        catalog.approve("missing", "MIT")
+
+
+def test_add_stores_proposer(engine):
+    catalog = make_catalog(engine)
+
+    record = catalog.add(rdf_entry(), proposed_by="alice")
+
+    assert record.proposed_by == "alice"
+    assert catalog.get("example").proposed_by == "alice"
+
+
+def test_add_without_proposer_stores_none(engine):
+    catalog = make_catalog(engine)
+
+    assert catalog.add(rdf_entry()).proposed_by is None
