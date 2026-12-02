@@ -227,13 +227,17 @@ def test_list_without_catalog_is_503(auth):
 
 
 class FakeWorker:
-    """Records queued source IDs instead of loading them."""
+    """Records queued and removed source IDs instead of using a registry."""
 
     def __init__(self):
         self.queued = []
+        self.removed = []
 
     def enqueue(self, source_id, refresh=False):
         self.queued.append((source_id, refresh))
+
+    def remove(self, source_id):
+        self.removed.append(source_id)
 
 
 def test_admin_approves_source_and_queues_it(auth, catalog_state):
@@ -395,3 +399,52 @@ def test_reload_without_worker_is_503(auth, catalog_state):
     client = logged_in_client(auth, catalog_state, "admin")
 
     assert client.post("/api/sources/demo/reload").status_code == 503
+
+
+def test_admin_disables_active_source_and_removes_it(auth, catalog_state):
+    worker = FakeWorker()
+    make_active(catalog_state.catalog)
+    client = logged_in_client(auth, catalog_state, "admin", worker)
+
+    response = client.post("/api/sources/demo/disable")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "disabled"
+    assert worker.removed == ["demo"]
+
+
+def test_disable_from_wrong_status_is_409(auth, catalog_state):
+    worker = FakeWorker()
+    catalog_state.catalog.add(rdf_entry())
+    client = logged_in_client(auth, catalog_state, "admin", worker)
+
+    response = client.post("/api/sources/demo/disable")
+
+    assert response.status_code == 409
+    assert worker.removed == []
+
+
+def test_disable_unknown_source_is_404(auth, catalog_state):
+    client = logged_in_client(auth, catalog_state, "admin", FakeWorker())
+
+    response = client.post("/api/sources/nothing/disable")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Unknown source ID: nothing"}
+
+
+def test_disable_needs_admin_role(auth, catalog_state):
+    make_active(catalog_state.catalog)
+    client = logged_in_client(auth, catalog_state, "user", FakeWorker())
+
+    assert client.post("/api/sources/demo/disable").status_code == 403
+
+
+def test_disable_without_worker_is_503(auth, catalog_state):
+    make_active(catalog_state.catalog)
+    client = logged_in_client(auth, catalog_state, "admin")
+
+    response = client.post("/api/sources/demo/disable")
+
+    assert response.status_code == 503
+    assert catalog_state.catalog.get("demo").status == "active"

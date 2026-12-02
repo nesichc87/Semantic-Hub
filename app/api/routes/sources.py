@@ -205,3 +205,21 @@ def reload_source(
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return record
+
+
+@router.post("/{source_id}/disable", response_model=SourceDetails)
+def disable_source(
+    source_id: str,
+    _admin: ActiveSession = Depends(require_admin),
+    catalog: SourceCatalog = Depends(get_catalog),
+    worker: SourceWorker = Depends(get_worker),
+):
+    """Disable a source and remove it from the registry; approve enables it again."""
+    if catalog.get(source_id) is None:
+        raise HTTPException(status_code=404, detail=f"Unknown source ID: {source_id}")
+    try:
+        record = catalog.set_status(source_id, "disabled")
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    worker.remove(source_id)
+    return record
