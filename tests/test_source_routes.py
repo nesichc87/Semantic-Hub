@@ -349,3 +349,49 @@ def test_reject_needs_admin_role(auth, catalog_state):
     response = client.post("/api/sources/demo/reject", json={"reason": "Duplicate"})
 
     assert response.status_code == 403
+
+
+def test_admin_reloads_active_source_from_network(auth, catalog_state):
+    worker = FakeWorker()
+    make_active(catalog_state.catalog)
+    client = logged_in_client(auth, catalog_state, "admin", worker)
+
+    response = client.post("/api/sources/demo/reload")
+
+    assert response.status_code == 202
+    assert response.json()["status"] == "active"
+    assert worker.queued == [("demo", True)]
+
+
+def test_reload_of_not_loadable_source_is_409(auth, catalog_state):
+    worker = FakeWorker()
+    catalog_state.catalog.add(rdf_entry())
+    client = logged_in_client(auth, catalog_state, "admin", worker)
+
+    response = client.post("/api/sources/demo/reload")
+
+    assert response.status_code == 409
+    assert worker.queued == []
+
+
+def test_reload_unknown_source_is_404(auth, catalog_state):
+    client = logged_in_client(auth, catalog_state, "admin", FakeWorker())
+
+    response = client.post("/api/sources/nothing/reload")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Unknown source ID: nothing"}
+
+
+def test_reload_needs_admin_role(auth, catalog_state):
+    make_active(catalog_state.catalog)
+    client = logged_in_client(auth, catalog_state, "user", FakeWorker())
+
+    assert client.post("/api/sources/demo/reload").status_code == 403
+
+
+def test_reload_without_worker_is_503(auth, catalog_state):
+    make_active(catalog_state.catalog)
+    client = logged_in_client(auth, catalog_state, "admin")
+
+    assert client.post("/api/sources/demo/reload").status_code == 503

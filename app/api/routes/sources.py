@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 from app.auth.dependencies import optional_session, require_admin
 from app.auth.sessions import ActiveSession
 from app.catalog.repository import CatalogConflictError, SourceCatalog, SourceRecord
-from app.catalog.worker import SourceWorker
+from app.catalog.worker import LOADABLE_STATUSES, SourceWorker
 
 
 router = APIRouter(prefix="/sources", tags=["Sources"])
@@ -182,3 +182,26 @@ def reject_source(
         return catalog.set_status(source_id, "rejected", body.reason)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post("/{source_id}/reload", status_code=202, response_model=SourceDetails)
+def reload_source(
+    source_id: str,
+    _admin: ActiveSession = Depends(require_admin),
+    catalog: SourceCatalog = Depends(get_catalog),
+    worker: SourceWorker = Depends(get_worker),
+):
+    """Queue a source to be fetched again from the network instead of the cache."""
+    record = catalog.get(source_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail=f"Unknown source ID: {source_id}")
+    if record.status not in LOADABLE_STATUSES:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Source '{source_id}' cannot be loaded in status {record.status}",
+        )
+    try:
+        worker.enqueue(source_id, refresh=True)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return record
