@@ -51,6 +51,7 @@ class SourceDetails(BaseModel):
     license: str | None
     created_at: datetime
     updated_at: datetime
+    proposed_by: str | None = None
 
 
 def get_catalog(request: Request) -> SourceCatalog:
@@ -107,9 +108,20 @@ def _is_admin(active: ActiveSession | None) -> bool:
     return active is not None and active.user.role == "admin"
 
 
-def _public(record: SourceRecord) -> SourceRecord:
-    # Reasons may contain host names or paths, so only admins see them.
-    return replace(record, status_reason=None)
+def _visible(record: SourceRecord, active: ActiveSession | None) -> SourceRecord | None:
+    """The record as the caller may see it, or None if it is hidden from the caller.
+
+    Admins see everything. Others see active sources and, if logged in, their
+    own proposals. Reasons may contain host names or paths, so others only see
+    the reason an admin gave when rejecting their own proposal.
+    """
+    if _is_admin(active):
+        return record
+    own = active is not None and record.proposed_by == active.user.username
+    if record.status != "active" and not own:
+        return None
+    reason = record.status_reason if own and record.status == "rejected" else None
+    return replace(record, status_reason=reason, proposed_by=record.proposed_by if own else None)
 
 
 @router.get("", response_model=list[SourceDetails])
@@ -117,11 +129,9 @@ def list_sources(
     active: ActiveSession | None = Depends(optional_session),
     catalog: SourceCatalog = Depends(get_catalog),
 ):
-    """List catalog sources: all for admins, otherwise only active ones."""
-    records = catalog.list_sources()
-    if _is_admin(active):
-        return records
-    return [_public(record) for record in records if record.status == "active"]
+    """List the catalog sources the caller may see (rules in _visible)."""
+    visible = (_visible(record, active) for record in catalog.list_sources())
+    return [record for record in visible if record is not None]
 
 
 @router.get("/{source_id}", response_model=SourceWithLoads)
@@ -132,13 +142,13 @@ def get_source(
 ):
     """Show one catalog source; hidden sources answer 404 like unknown ones."""
     record = catalog.get(source_id)
-    admin = _is_admin(active)
-    if record is None or (not admin and record.status != "active"):
+    visible = _visible(record, active) if record is not None else None
+    if visible is None:
         raise HTTPException(status_code=404, detail=f"Unknown source ID: {source_id}")
-    if not admin:
-        return asdict(_public(record))
+    if not _is_admin(active):
+        return asdict(visible)
     loads = catalog.list_loads(source_id)[:VISIBLE_LOADS]
-    return {**asdict(record), "loads": [asdict(load) for load in loads]}
+    return {**asdict(visible), "loads": [asdict(load) for load in loads]}
 
 
 NonEmptyText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]

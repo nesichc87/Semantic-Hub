@@ -565,3 +565,53 @@ def test_user_proposes_source_when_proposals_are_enabled(auth, catalog_state):
     assert response.status_code == 201
     assert response.json()["status"] == "proposed"
     assert catalog_state.catalog.get("demo").proposed_by == "alice"
+
+
+def add_proposals(catalog):
+    """Sources of alice (rejected, failed) and bob (active, pending)."""
+    catalog.add(rdf_entry("mine", "mine:"), proposed_by="alice")
+    catalog.set_status("mine", "rejected", "Duplicate")
+    catalog.add(rdf_entry("failed", "failed:"), proposed_by="alice")
+    catalog.set_status("failed", "approved")
+    catalog.set_status("failed", "loading")
+    catalog.set_status("failed", "error", "Fetch failed: host.example")
+    catalog.add(rdf_entry("theirs", "theirs:"), proposed_by="bob")
+    catalog.set_status("theirs", "approved")
+    catalog.set_status("theirs", "loading")
+    catalog.set_status("theirs", "active")
+    catalog.add(rdf_entry("pending", "pending:"), proposed_by="bob")
+
+
+def test_user_sees_active_and_own_sources(auth, catalog_state):
+    add_proposals(catalog_state.catalog)
+    client = logged_in_client(auth, catalog_state, "user")
+
+    body = {source["id"]: source for source in client.get("/api/sources").json()}
+
+    assert set(body) == {"mine", "failed", "theirs"}
+    assert body["mine"]["status_reason"] == "Duplicate"
+    assert body["mine"]["proposed_by"] == "alice"
+    assert body["failed"]["status_reason"] is None
+    assert body["theirs"]["proposed_by"] is None
+
+
+def test_user_sees_details_of_own_proposal_only(auth, catalog_state):
+    add_proposals(catalog_state.catalog)
+    client = logged_in_client(auth, catalog_state, "user")
+
+    own = client.get("/api/sources/mine")
+    other = client.get("/api/sources/pending")
+
+    assert own.status_code == 200
+    assert own.json()["status_reason"] == "Duplicate"
+    assert own.json()["loads"] is None
+    assert other.status_code == 404
+
+
+def test_proposer_is_hidden_from_public_and_shown_to_admin(auth, catalog_state):
+    add_proposals(catalog_state.catalog)
+    public = TestClient(make_app(auth, catalog_state))
+    admin = logged_in_client(auth, catalog_state, "admin")
+
+    assert public.get("/api/sources/theirs").json()["proposed_by"] is None
+    assert admin.get("/api/sources/pending").json()["proposed_by"] == "bob"
