@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import auth as auth_routes
 from app.api.routes import semantic
+from app.api.routes import sources as source_routes
 from app.auth.runtime import init_auth
 from app.catalog.runtime import check_database, init_catalog, start_worker
 
@@ -86,6 +87,7 @@ app.include_router(
     tags=["Semantic Hub"],
 )
 app.include_router(auth_routes.router, prefix="/api")
+app.include_router(source_routes.router, prefix="/api")
 
 app.mount("/ui", NoCacheStaticFiles(directory=UI_DIR, html=True), name="ui")
 app.mount("/static/swagger", StaticFiles(directory=SWAGGER_DIR), name="swagger")

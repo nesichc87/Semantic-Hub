@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from app.auth.dependencies import CSRF_COOKIE, CSRF_HEADER
 from app.main import app
 
 
@@ -77,3 +78,33 @@ def test_invalid_cookie_secure_stops_start_and_closes_catalog(tmp_path, monkeypa
             pass
 
     assert app.state.catalog is None
+
+
+def test_admin_adds_source_while_app_is_running(tmp_path, monkeypatch):
+    monkeypatch.setenv("SEMANTIC_HUB_DATABASE_URL", sqlite_url(tmp_path / "catalog.db"))
+    monkeypatch.setenv("SEMANTIC_HUB_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.delenv("SEMANTIC_HUB_SEED_SOURCES", raising=False)
+    monkeypatch.delenv("SEMANTIC_HUB_COOKIE_SECURE", raising=False)
+    entry = {
+        "type": "rdf",
+        "config": {
+            "id": "demo",
+            "prefix": "demo:",
+            "namespace": "https://data.example/demo#",
+            "locations": ["https://data.example/demo.ttl"],
+            "format": "turtle",
+        },
+    }
+
+    with TestClient(app) as client:
+        app.state.auth.accounts.create_user("alice", PASSWORD, "admin")
+        client.post("/api/auth/login", json={"username": "alice", "password": PASSWORD})
+        response = client.post(
+            "/api/sources",
+            json=entry,
+            headers={CSRF_HEADER: client.cookies.get(CSRF_COOKIE)},
+        )
+        stored = app.state.catalog.catalog.get("demo")
+
+    assert response.status_code == 201
+    assert stored.status == "proposed"
