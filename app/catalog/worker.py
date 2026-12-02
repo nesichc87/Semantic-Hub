@@ -1,7 +1,7 @@
 """Loading of catalog sources into the registry (ADR-005).
 
-``process_next`` handles one job without a thread (used by tests); running
-the worker in a background thread follows in the next step.
+``start`` processes jobs in a background thread; ``process_next`` handles
+one job without a thread (used by tests). ``remove`` unregisters a source.
 """
 
 import logging
@@ -59,6 +59,13 @@ class SourceWorker:
                 source_id, UnavailableSource(record.prefixes, f"Source '{source_id}' is loading")
             )
         self._queue.put((source_id, refresh))
+
+    def remove(self, source_id: str) -> None:
+        """Unregister a source, e.g. after it was disabled; unknown IDs are ignored."""
+        try:
+            self._registry.unregister(source_id)
+        except ValueError:
+            pass  # not registered
 
     def process_next(self) -> bool:
         """Handle one job; False if the queue is empty."""

@@ -235,3 +235,23 @@ def test_thread_survives_unexpected_error_in_a_job(catalog, cache, monkeypatch):
 
     assert calls == ["example", "example"]
     assert catalog.get("example").status == "active"
+
+
+def test_remove_unregisters_loaded_source(catalog, cache):
+    approve(catalog)
+    worker, registry = make_worker(catalog, cache, FakeFetch(turtle("metre")))
+    worker.enqueue("example")
+    worker.process_next()
+    assert "example" in registry.source_ids()
+
+    worker.remove("example")
+
+    assert "example" not in registry.source_ids()
+
+
+def test_remove_of_unregistered_source_does_nothing(catalog, cache):
+    worker, registry = make_worker(catalog, cache, FakeFetch(turtle("metre")))
+
+    worker.remove("example")
+
+    assert "example" not in registry.source_ids()
