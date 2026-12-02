@@ -300,3 +300,52 @@ def test_approve_without_worker_is_503(auth, catalog_state):
 
     assert response.status_code == 503
     assert catalog_state.catalog.get("demo").status == "proposed"
+
+
+def test_admin_rejects_proposed_source_with_reason(auth, catalog_state):
+    catalog_state.catalog.add(rdf_entry())
+    client = logged_in_client(auth, catalog_state, "admin")
+
+    response = client.post("/api/sources/demo/reject", json={"reason": " Duplicate of QUDT "})
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "rejected"
+    assert response.json()["status_reason"] == "Duplicate of QUDT"
+
+
+def test_reject_needs_reason(auth, catalog_state):
+    catalog_state.catalog.add(rdf_entry())
+    client = logged_in_client(auth, catalog_state, "admin")
+
+    response = client.post("/api/sources/demo/reject", json={"reason": "   "})
+
+    assert response.status_code == 422
+    assert catalog_state.catalog.get("demo").status == "proposed"
+
+
+def test_reject_unknown_source_is_404(auth, catalog_state):
+    client = logged_in_client(auth, catalog_state, "admin")
+
+    response = client.post("/api/sources/nothing/reject", json={"reason": "Duplicate"})
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Unknown source ID: nothing"}
+
+
+def test_reject_from_wrong_status_is_409(auth, catalog_state):
+    make_active(catalog_state.catalog)
+    client = logged_in_client(auth, catalog_state, "admin")
+
+    response = client.post("/api/sources/demo/reject", json={"reason": "Duplicate"})
+
+    assert response.status_code == 409
+    assert catalog_state.catalog.get("demo").status == "active"
+
+
+def test_reject_needs_admin_role(auth, catalog_state):
+    catalog_state.catalog.add(rdf_entry())
+    client = logged_in_client(auth, catalog_state, "user")
+
+    response = client.post("/api/sources/demo/reject", json={"reason": "Duplicate"})
+
+    assert response.status_code == 403

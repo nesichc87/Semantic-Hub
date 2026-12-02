@@ -122,12 +122,15 @@ def get_source(
     return {**asdict(record), "loads": [asdict(load) for load in loads]}
 
 
+NonEmptyText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
 class ApproveRequest(BaseModel):
     """The license the admin confirms when approving a source."""
 
     model_config = ConfigDict(extra="forbid")
 
-    license: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    license: NonEmptyText
 
 
 def get_worker(request: Request) -> SourceWorker:
@@ -155,3 +158,27 @@ def approve_source(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     worker.enqueue(source_id)
     return record
+
+
+class RejectRequest(BaseModel):
+    """The reason the admin gives when rejecting a source."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: NonEmptyText
+
+
+@router.post("/{source_id}/reject", response_model=SourceDetails)
+def reject_source(
+    source_id: str,
+    body: RejectRequest,
+    _admin: ActiveSession = Depends(require_admin),
+    catalog: SourceCatalog = Depends(get_catalog),
+):
+    """Reject a proposed source with a reason."""
+    if catalog.get(source_id) is None:
+        raise HTTPException(status_code=404, detail=f"Unknown source ID: {source_id}")
+    try:
+        return catalog.set_status(source_id, "rejected", body.reason)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
