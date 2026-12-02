@@ -534,3 +534,18 @@ def test_seed_sources_without_seed_list_is_503(auth, catalog_state):
     client = logged_in_client(auth, catalog_state, "admin")
 
     assert client.get("/api/seed-sources").status_code == 503
+
+
+def test_license_longer_than_200_characters_is_422(auth, catalog_state):
+    worker = FakeWorker()
+    catalog_state.catalog.add(rdf_entry("other", "other:"))
+    client = logged_in_client(auth, catalog_state, "admin", worker)
+
+    added = client.post("/api/sources", json={**rdf_entry(), "license": "x" * 201})
+    too_long = client.post("/api/sources/other/approve", json={"license": "x" * 201})
+    just_fits = client.post("/api/sources/other/approve", json={"license": "x" * 200})
+
+    assert added.status_code == 422
+    assert catalog_state.catalog.get("demo") is None
+    assert too_long.status_code == 422
+    assert just_fits.status_code == 202

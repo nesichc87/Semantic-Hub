@@ -16,6 +16,12 @@ from app.catalog.worker import LOADABLE_STATUSES, SourceWorker
 
 router = APIRouter(prefix="/sources", tags=["Sources"])
 
+# Same length as the column sources.license (String(200)).
+LICENSE_MAX_LENGTH = 200
+License = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=LICENSE_MAX_LENGTH)
+]
+
 
 class SourceCreate(BaseModel):
     """A catalog entry in the same format as the catalog and the seed file."""
@@ -24,7 +30,7 @@ class SourceCreate(BaseModel):
 
     type: str
     config: dict
-    license: str | None = None
+    license: License | None = None
 
 
 class SourceDetails(BaseModel):
@@ -131,7 +137,7 @@ class ApproveRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    license: NonEmptyText
+    license: License
 
 
 def get_worker(request: Request) -> SourceWorker:
