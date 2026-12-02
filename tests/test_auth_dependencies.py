@@ -9,6 +9,7 @@ from app.auth.dependencies import (
     CSRF_HEADER,
     SESSION_COOKIE,
     AuthServices,
+    optional_session,
     require_admin,
     require_user,
 )
@@ -37,6 +38,10 @@ def make_app(auth):
     @app.post("/admin-action")
     def admin_action(active=Depends(require_admin)):
         return {"ok": True}
+
+    @app.get("/maybe-user")
+    def maybe_user(active=Depends(optional_session)):
+        return {"username": active.user.username if active else None}
 
     return app
 
@@ -108,3 +113,38 @@ def test_unavailable_accounts_answer_503():
     client = TestClient(make_app(None))
 
     assert client.get("/user-only").status_code == 503
+
+
+def test_optional_session_without_cookie_is_none(auth):
+    client = TestClient(make_app(auth))
+
+    response = client.get("/maybe-user")
+
+    assert response.status_code == 200
+    assert response.json() == {"username": None}
+
+
+def test_optional_session_with_invalid_cookie_is_none(auth):
+    client = TestClient(make_app(auth))
+    client.cookies.set(SESSION_COOKIE, "not-a-valid-token")
+
+    response = client.get("/maybe-user")
+
+    assert response.status_code == 200
+    assert response.json() == {"username": None}
+
+
+def test_optional_session_with_valid_session(auth):
+    client = TestClient(make_app(auth))
+    log_in(auth, client, "alice", "user")
+
+    assert client.get("/maybe-user").json() == {"username": "alice"}
+
+
+def test_optional_session_without_accounts_is_none():
+    client = TestClient(make_app(None))
+
+    response = client.get("/maybe-user")
+
+    assert response.status_code == 200
+    assert response.json() == {"username": None}

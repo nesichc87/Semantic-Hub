@@ -55,3 +55,17 @@ def require_admin(active: ActiveSession = Depends(require_user)) -> ActiveSessio
     if active.user.role != "admin":
         raise HTTPException(status_code=403, detail="Admin role required")
     return active
+
+
+def optional_session(request: Request) -> ActiveSession | None:
+    """Return the session if a valid one is present, otherwise None.
+
+    Meant for reading endpoints whose answer depends on the role: a missing,
+    invalid or expired session and unavailable accounts all count as
+    anonymous. There is no CSRF check, so do not use it for changing requests.
+    """
+    auth = getattr(request.app.state, "auth", None)
+    token = request.cookies.get(SESSION_COOKIE)
+    if auth is None or not token:
+        return None
+    return auth.sessions.get(token)
