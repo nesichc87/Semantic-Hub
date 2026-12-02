@@ -7,7 +7,13 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
-from app.auth.dependencies import optional_session, require_admin
+from app.auth.dependencies import (
+    AuthServices,
+    get_auth,
+    optional_session,
+    require_admin,
+    require_user,
+)
 from app.auth.sessions import ActiveSession
 from app.catalog.repository import CatalogConflictError, SourceCatalog, SourceRecord
 from app.catalog.seed import SeedSource, activate_seed
@@ -59,13 +65,19 @@ def get_catalog(request: Request) -> SourceCatalog:
 @router.post("", status_code=201, response_model=SourceDetails)
 def add_source(
     body: SourceCreate,
-    _admin: ActiveSession = Depends(require_admin),
+    active: ActiveSession = Depends(require_user),
+    auth: AuthServices = Depends(get_auth),
     catalog: SourceCatalog = Depends(get_catalog),
 ):
-    """Add a source to the catalog as proposed; it is loaded only after approval."""
+    """Propose a source: admins always, users only while user proposals are enabled.
+
+    The source is loaded only after an admin approved it.
+    """
+    if not _is_admin(active) and not auth.settings.user_proposals_enabled():
+        raise HTTPException(status_code=403, detail="User proposals are disabled")
     entry = {"type": body.type, "config": body.config}
     try:
-        return catalog.add(entry, license=body.license)
+        return catalog.add(entry, license=body.license, proposed_by=active.user.username)
     except CatalogConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:

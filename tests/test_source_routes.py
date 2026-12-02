@@ -12,7 +12,7 @@ from app.auth.accounts import AccountStore
 from app.auth.dependencies import CSRF_COOKIE, CSRF_HEADER, AuthServices
 from app.auth.rate_limit import LoginRateLimiter
 from app.auth.sessions import SessionStore
-from app.auth.settings import SettingsStore
+from app.auth.settings import USER_PROPOSALS, SettingsStore
 from app.catalog.db import upgrade_database
 from app.catalog.repository import SourceCatalog
 from app.catalog.runtime import BUILTIN_IDS, BUILTIN_PREFIXES, CatalogState
@@ -100,6 +100,7 @@ def test_admin_adds_source_as_proposed(auth, catalog_state):
     assert body["status"] == "proposed"
     assert body["license"] == "CC BY 4.0"
     assert catalog_state.catalog.get("demo").status == "proposed"
+    assert catalog_state.catalog.get("demo").proposed_by == "alice"
 
 
 def test_add_conflicting_source_is_409(auth, catalog_state):
@@ -122,10 +123,14 @@ def test_add_invalid_entry_is_422(auth, catalog_state):
     assert catalog_state.catalog.list_sources() == []
 
 
-def test_add_source_needs_admin_role(auth, catalog_state):
+def test_user_cannot_propose_while_proposals_are_disabled(auth, catalog_state):
     client = logged_in_client(auth, catalog_state, "user")
 
-    assert client.post("/api/sources", json=rdf_entry()).status_code == 403
+    response = client.post("/api/sources", json=rdf_entry())
+
+    assert response.status_code == 403
+    assert response.json() == {"detail": "User proposals are disabled"}
+    assert catalog_state.catalog.get("demo") is None
 
 
 def test_add_source_needs_login(auth, catalog_state):
@@ -549,3 +554,14 @@ def test_license_longer_than_200_characters_is_422(auth, catalog_state):
     assert catalog_state.catalog.get("demo") is None
     assert too_long.status_code == 422
     assert just_fits.status_code == 202
+
+
+def test_user_proposes_source_when_proposals_are_enabled(auth, catalog_state):
+    auth.settings.set(USER_PROPOSALS, True)
+    client = logged_in_client(auth, catalog_state, "user")
+
+    response = client.post("/api/sources", json={**rdf_entry(), "license": "MIT"})
+
+    assert response.status_code == 201
+    assert response.json()["status"] == "proposed"
+    assert catalog_state.catalog.get("demo").proposed_by == "alice"
