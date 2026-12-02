@@ -1,3 +1,4 @@
+import logging
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -12,7 +13,10 @@ from app.api.routes import semantic
 from app.api.routes import sources as source_routes
 from app.auth.runtime import init_auth
 from app.catalog.runtime import check_database, init_catalog, start_worker
+from app.catalog.seed import DEFAULT_SEED_PATH, load_seed
 
+
+logger = logging.getLogger(__name__)
 
 STATIC_DIR = Path(__file__).parent / "static"
 UI_DIR = STATIC_DIR / "ui"
@@ -41,9 +45,17 @@ class NoCacheStaticFiles(StaticFiles):
         response.headers["Cache-Control"] = "no-cache"
         return response
 
+def _load_seeds():
+    """Read the seed list; a broken seed file only disables the seed endpoints."""
+    try:
+        return load_seed(DEFAULT_SEED_PATH)
+    except Exception as exc:
+        logger.warning("Seed list unavailable: %s", exc, exc_info=True)
+        return None
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Set up the source catalog, auth and the source worker at start; stop them at shutdown.
+    """Set up the source catalog, seed list, auth and source worker at start; stop them at shutdown.
 
     A database failure does not stop the application; /health reports it,
     auth endpoints answer 503, and no worker is started. An invalid
@@ -52,6 +64,7 @@ async def lifespan(app: FastAPI):
     state = init_catalog(os.environ)
     app.state.catalog = state
     app.state.worker = None
+    app.state.seeds = _load_seeds()
     try:
         app.state.auth = init_auth(state, os.environ)
         app.state.worker = start_worker(state, semantic.registry, os.environ)
@@ -62,6 +75,7 @@ async def lifespan(app: FastAPI):
             app.state.worker.stop()
         app.state.worker = None
         app.state.auth = None
+        app.state.seeds = None
         state.close()
         app.state.catalog = None
 
@@ -88,6 +102,7 @@ app.include_router(
 )
 app.include_router(auth_routes.router, prefix="/api")
 app.include_router(source_routes.router, prefix="/api")
+app.include_router(source_routes.seed_router, prefix="/api")
 
 app.mount("/ui", NoCacheStaticFiles(directory=UI_DIR, html=True), name="ui")
 app.mount("/static/swagger", StaticFiles(directory=SWAGGER_DIR), name="swagger")

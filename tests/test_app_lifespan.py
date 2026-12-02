@@ -108,3 +108,36 @@ def test_admin_adds_source_while_app_is_running(tmp_path, monkeypatch):
 
     assert response.status_code == 201
     assert stored.status == "proposed"
+
+
+def test_seed_sources_are_available_while_app_is_running(tmp_path, monkeypatch):
+    monkeypatch.setenv("SEMANTIC_HUB_DATABASE_URL", sqlite_url(tmp_path / "catalog.db"))
+    monkeypatch.setenv("SEMANTIC_HUB_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.delenv("SEMANTIC_HUB_SEED_SOURCES", raising=False)
+    monkeypatch.delenv("SEMANTIC_HUB_COOKIE_SECURE", raising=False)
+
+    with TestClient(app) as client:
+        app.state.auth.accounts.create_user("alice", PASSWORD, "admin")
+        client.post("/api/auth/login", json={"username": "alice", "password": PASSWORD})
+        response = client.get("/api/seed-sources")
+
+    assert response.status_code == 200
+    assert response.json() == []
+    assert app.state.seeds is None
+
+
+def test_app_starts_without_readable_seed_file(tmp_path, monkeypatch):
+    monkeypatch.setenv("SEMANTIC_HUB_DATABASE_URL", sqlite_url(tmp_path / "catalog.db"))
+    monkeypatch.setenv("SEMANTIC_HUB_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.delenv("SEMANTIC_HUB_SEED_SOURCES", raising=False)
+    monkeypatch.delenv("SEMANTIC_HUB_COOKIE_SECURE", raising=False)
+    monkeypatch.setattr("app.main.DEFAULT_SEED_PATH", tmp_path / "missing.json")
+
+    with TestClient(app) as client:
+        app.state.auth.accounts.create_user("alice", PASSWORD, "admin")
+        client.post("/api/auth/login", json={"username": "alice", "password": PASSWORD})
+        seeds = client.get("/api/seed-sources")
+        health = client.get("/health")
+
+    assert seeds.status_code == 503
+    assert health.status_code == 200
