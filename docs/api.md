@@ -74,7 +74,9 @@ Error responses:
 
 - `404` – the semantic identifier could not be resolved
 - `422` – invalid request parameters (e.g. unsupported `format` value)
-- `503` – the responsible semantic source could not be loaded (e.g. no network access and no local copy)
+- `503` – the responsible semantic source could not be loaded or is still loading (e.g. no network access and no local copy)
+
+For terms of catalog sources, `provenance` also contains `license` (as confirmed by the admin), `locations` (where the data was loaded from) and `loaded_at` (start of the load, ISO 8601 in UTC).
 
 ### Semantic suggestions
 
@@ -122,3 +124,65 @@ Error responses:
 - `422` – login request without name or password
 - `429` – too many failed logins for this name or address (5 within 15 minutes)
 - `503` – the catalog database is not available
+
+### Source catalog (in development)
+
+```
+GET  /api/sources
+GET  /api/sources/{id}
+POST /api/sources
+POST /api/sources/{id}/approve
+POST /api/sources/{id}/reject
+POST /api/sources/{id}/reload
+POST /api/sources/{id}/disable
+```
+
+Sources added at runtime are kept in the catalog (see [Architecture](architecture.md#source-catalog-in-development)). The built-in sources (KBL, VEC, QUDT, DPPO) are not part of the catalog yet and do not appear here.
+
+`POST /api/sources` expects a catalog entry `{"type": "rdf" | "xsd" | "table", "config": {...}, "license": "..."}` (license optional, at most 200 characters) and stores it as `proposed` (`201`). Admins may always add sources, users only while the setting `user_proposals_enabled` is on. The account name is stored as `proposed_by`.
+
+What the list and the details show depends on the caller:
+
+| Caller | Sources | `status_reason` | `proposed_by` | `loads` (details) |
+|---|---|---|---|---|
+| not logged in | `active` | – | – | – |
+| user | `active` and own | own rejected only | own only | – |
+| admin | all | yes | yes | latest 10 |
+
+A source the caller may not see answers `404`, like an unknown one.
+
+Admin actions:
+
+- `approve` expects `{"license": "..."}` (at most 200 characters), stores it as the confirmed license and queues the source for loading (`202`). It also enables a `disabled` source again.
+- `reject` expects `{"reason": "..."}` and works only for `proposed` sources.
+- `reload` fetches the data again from the network instead of the cache (`202`).
+- `disable` removes the source from resolution and suggestions; `approve` enables it again.
+
+Error responses:
+
+- `401` – not logged in (all endpoints except the two `GET` endpoints)
+- `403` – missing or wrong `X-CSRF-Token`, the admin role is needed, or user proposals are disabled
+- `404` – unknown or hidden source
+- `409` – source ID or prefix already taken, or the action is not allowed in the current status
+- `422` – invalid entry, configuration or request body
+- `503` – the catalog database or the source worker is not available
+
+### Seed sources (in development)
+
+```
+GET  /api/seed-sources
+POST /api/seed-sources/{id}/activate
+```
+
+Admins only. Seed sources are shipped with the hub as an offer (`app/catalog/seed.json`, empty for now); nothing is activated automatically. The list shows each seed source with description, license, catalog entry and `in_catalog`. `activate` expects `{"license_confirmed": true}`, copies the entry into the catalog as `approved` with the license from the seed file and queues it for loading (`202`).
+
+Error responses: `404` unknown seed source, `409` already in the catalog, `422` license not confirmed, `503` seed list, catalog database or source worker not available.
+
+### Settings (in development)
+
+```
+GET   /api/settings
+PATCH /api/settings
+```
+
+`GET` returns all settings to logged-in users, for now `{"user_proposals_enabled": false}`. `PATCH` (admins only) changes the settings given in the body, e.g. `{"user_proposals_enabled": true}`, and returns all settings. Values must have the exact type (`true`, not `"true"` or `1`); unknown settings answer `422`.
