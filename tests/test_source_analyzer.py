@@ -6,6 +6,7 @@ from app.sources.generic.analyzer import (
     describe_table,
     describe_xsd,
     find_header_row,
+    sample_entry,
     source_id_from_location,
     suggest_columns,
     suggest_rdf_config,
@@ -460,3 +461,75 @@ def test_describe_table_lists_columns_with_examples_and_license_hints():
         "row_count": 2,
         "licenses_in_file": ["Copyright 2024 Example Org."],
     }
+
+
+def test_sample_entry_counts_concepts_and_lists_examples():
+    config = suggest_rdf_config(parse(ONTOLOGY), LOCATION, "turtle")
+
+    sample = sample_entry({"type": "rdf", "config": config}, lambda location, fmt: ONTOLOGY.encode())
+
+    assert sample == {
+        "concepts": 3,
+        "examples": [
+            {"semantic_id": "ex:Cable", "name": "Cable", "description": None, "properties": 0},
+            {"semantic_id": "ex:Plain", "name": "Plain", "description": None, "properties": 0},
+            {
+                "semantic_id": "ex:Wire",
+                "name": "Wire",
+                "description": "A conductor.",
+                "properties": 0,
+            },
+        ],
+    }
+
+
+def test_sample_entry_counts_properties():
+    config = suggest_rdf_config(parse(WITH_PROPERTIES), LOCATION, "turtle")
+
+    sample = sample_entry(
+        {"type": "rdf", "config": config}, lambda location, fmt: WITH_PROPERTIES.encode()
+    )
+
+    assert [example["properties"] for example in sample["examples"]] == [0, 1]
+
+
+TABLE_ENTRY = {
+    "type": "table",
+    "config": {
+        "id": "t",
+        "prefix": "t:",
+        "location": "https://example.org/t.csv",
+        "format": "csv",
+        "columns": {"id": "Code", "name": "Name", "description": "Definition"},
+    },
+}
+
+TEN_ROWS = (
+    "Code;Name;Definition\n"
+    + "".join(f"c{i:02d};Name {i};{'x' * 200 if i == 0 else 'short'}\n" for i in range(10))
+).encode("utf-8")
+
+
+def test_sample_entry_shows_first_eight_and_shortens_descriptions():
+    sample = sample_entry(TABLE_ENTRY, lambda location, fmt: TEN_ROWS)
+
+    assert sample["concepts"] == 10
+    assert len(sample["examples"]) == 8
+    assert sample["examples"][-1]["semantic_id"] == "t:c07"
+    assert sample["examples"][0]["description"] == "x" * 160 + "…"
+    assert sample["examples"][1]["description"] == "short"
+
+
+def test_sample_entry_rejects_invalid_entry():
+    with pytest.raises(ValueError):
+        sample_entry({"type": "unknown", "config": {}}, lambda location, fmt: b"")
+
+
+def test_sample_entry_passes_on_unusable_data():
+    entry = {
+        "type": "table",
+        "config": {**TABLE_ENTRY["config"], "columns": {"id": "Missing"}},
+    }
+
+    with pytest.raises(RuntimeError, match="Column"):
+        sample_entry(entry, lambda location, fmt: TEN_ROWS)

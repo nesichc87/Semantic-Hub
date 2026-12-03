@@ -8,6 +8,7 @@ analysis does not load or register anything itself.
 import io
 import re
 from collections import Counter
+from collections.abc import Mapping
 from urllib.parse import unquote, urlsplit
 from xml.etree.ElementTree import Element, ParseError
 
@@ -16,7 +17,9 @@ from defusedxml.common import DefusedXmlException
 from rdflib import Graph, URIRef
 from rdflib.namespace import RDF
 
+from app.sources.generic.factory import create_source
 from app.sources.generic.formats import EXTENSIONS
+from app.sources.generic.rdf import Fetch
 from app.sources.generic.table import TableData
 from app.sources.generic.xsd import XS_NAMESPACE
 
@@ -87,6 +90,10 @@ NOT_AN_IDENTIFIER = ("not a code", "row #", "zeile")
 TABLE_EXAMPLES = 3
 # Sentences with licence hints in the notes above a table header.
 LICENSE_SENTENCE = re.compile(r"[^.]*(?:copyright|©|licen[sc]e|lizenz)[^.]*\.?", re.I)
+
+# Examples shown in a preview, and the length of their descriptions.
+SAMPLE_SIZE = 8
+DESCRIPTION_PREVIEW = 160
 
 DEFAULT_SOURCE_ID = "source"
 
@@ -412,6 +419,26 @@ def _split_table(data: TableData, header_row: int) -> tuple[list[str], list[list
     body = [row for row in data.rows[header_row:] if any(cell.strip() for cell in row)]
     return header, body
 
+def sample_entry(entry: Mapping, fetch: Fetch) -> dict:
+    """Load a catalog entry without registering it; count its concepts and show the first ones.
+
+    An invalid entry raises ValueError, unusable data RuntimeError.
+    """
+    source = create_source(entry, fetch)
+    semantic_ids = source.semantic_ids()
+    examples = []
+    for semantic_id in semantic_ids[:SAMPLE_SIZE]:
+        concept = source.resolve(semantic_id)
+        examples.append(
+            {
+                "semantic_id": concept.semantic_id,
+                "name": concept.name,
+                "description": _shorten(concept.description),
+                "properties": len(concept.properties),
+            }
+        )
+    return {"concepts": len(semantic_ids), "examples": examples}
+
 
 def _suggest_properties(graph: Graph) -> dict[str, str] | None:
     """Property predicates if the graph uses domain declarations, else None."""
@@ -465,3 +492,10 @@ def _most_frequent(counts: Counter) -> str:
 def _top(counts: Counter) -> list[tuple[str, int]]:
     """The most frequent entries, ties broken alphabetically."""
     return sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:TOP_ENTRIES]
+
+
+def _shorten(text: str | None) -> str | None:
+    """Text up to DESCRIPTION_PREVIEW characters; a shortened text ends with "…"."""
+    if text is None or len(text) <= DESCRIPTION_PREVIEW:
+        return text
+    return text[:DESCRIPTION_PREVIEW] + "…"
