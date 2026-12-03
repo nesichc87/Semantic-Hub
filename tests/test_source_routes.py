@@ -17,6 +17,7 @@ from app.catalog.db import upgrade_database
 from app.catalog.repository import SourceCatalog
 from app.catalog.runtime import BUILTIN_IDS, BUILTIN_PREFIXES, CatalogState
 from app.catalog.seed import SeedSource
+from app.fetch.safe_fetcher import BlockedAddressError, FetchError, FetchResult
 
 
 PASSWORD = "correct horse battery"
@@ -63,21 +64,22 @@ def catalog_state(engine):
     return CatalogState(engine=engine, catalog=catalog)
 
 
-def make_app(auth, catalog_state, worker=None):
+def make_app(auth, catalog_state, worker=None, fetcher=None):
     app = FastAPI()
     app.state.auth = auth
     app.state.catalog = catalog_state
     app.state.worker = worker
+    app.state.fetcher = fetcher
     app.include_router(auth_routes.router, prefix="/api")
     app.include_router(source_routes.router, prefix="/api")
     app.include_router(source_routes.seed_router, prefix="/api")
     return app
 
 
-def logged_in_client(auth, catalog_state, role, worker=None):
+def logged_in_client(auth, catalog_state, role, worker=None, fetcher=None):
     """Client with a session of a new user and the CSRF header set."""
     auth.accounts.create_user("alice", PASSWORD, role)
-    client = TestClient(make_app(auth, catalog_state, worker))
+    client = TestClient(make_app(auth, catalog_state, worker, fetcher))
     response = client.post(
         "/api/auth/login", json={"username": "alice", "password": PASSWORD}
     )
@@ -615,3 +617,291 @@ def test_proposer_is_hidden_from_public_and_shown_to_admin(auth, catalog_state):
 
     assert public.get("/api/sources/theirs").json()["proposed_by"] is None
     assert admin.get("/api/sources/pending").json()["proposed_by"] == "bob"
+
+
+class FakeFetcher:
+    """Answers with prepared bodies and content types, or raises a prepared error."""
+
+    def __init__(self, answers):
+        self.answers = answers
+
+    def fetch(self, location, fmt=None):
+        answer = self.answers.get(location)
+        if answer is None:
+            raise FetchError(f"Fetching failed: {location}")
+        if isinstance(answer, Exception):
+            raise answer
+        body, content_type = answer
+        return FetchResult(body, content_type)
+
+    def __call__(self, location, fmt):
+        return self.fetch(location, fmt).body
+
+
+VOCAB_URL = "https://data.example/vocab/"
+VOCAB_TTL = b"""
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix ex: <https://data.example/vocab#> .
+
+ex:Wire a owl:Class ;
+    rdfs:label "Wire"@en .
+ex:Cable a owl:Class ;
+    rdfs:label "Cable"@en .
+"""
+
+
+def preview_client(auth, catalog_state, answers, role="admin"):
+    return logged_in_client(auth, catalog_state, role, fetcher=FakeFetcher(answers))
+
+
+def test_preview_suggests_rdf_entry_with_format_from_content_type(auth, catalog_state):
+    client = preview_client(auth, catalog_state, {VOCAB_URL: (VOCAB_TTL, "text/turtle")})
+
+    response = client.post("/api/sources/preview", json={"location": VOCAB_URL})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["entry"]["type"] == "rdf"
+    assert body["entry"]["config"]["id"] == "vocab"
+    assert body["entry"]["config"]["format"] == "turtle"
+    assert body["complete"] is True
+    assert body["facts"]["triples"] == 4
+    assert body["concepts"] == 2
+    assert [example["name"] for example in body["examples"]] == ["Cable", "Wire"]
+    assert body["warnings"] == []
+
+
+def test_preview_without_login_is_401(auth, catalog_state):
+    client = TestClient(make_app(auth, catalog_state, fetcher=FakeFetcher({})))
+
+    response = client.post("/api/sources/preview", json={"location": VOCAB_URL})
+
+    assert response.status_code == 401
+
+
+def test_preview_by_user_needs_user_proposals(auth, catalog_state):
+    client = preview_client(auth, catalog_state, {VOCAB_URL: (VOCAB_TTL, "text/turtle")}, "user")
+
+    response = client.post("/api/sources/preview", json={"location": VOCAB_URL})
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "User proposals are disabled"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{}, {"location": VOCAB_URL, "entry": rdf_entry()}],
+)
+def test_preview_needs_either_location_or_entry(auth, catalog_state, body):
+    client = preview_client(auth, catalog_state, {})
+
+    assert client.post("/api/sources/preview", json=body).status_code == 422
+
+
+def test_preview_of_unreachable_location_is_422_with_message(auth, catalog_state):
+    client = preview_client(auth, catalog_state, {})
+
+    response = client.post("/api/sources/preview", json={"location": VOCAB_URL})
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == f"Fetching failed: {VOCAB_URL}"
+
+
+def test_preview_of_blocked_location_does_not_reveal_the_address(auth, catalog_state):
+    blocked = BlockedAddressError("Address not allowed for host internal.example: 10.0.0.1")
+    client = preview_client(auth, catalog_state, {VOCAB_URL: blocked})
+
+    response = client.post("/api/sources/preview", json={"location": VOCAB_URL})
+
+    assert response.status_code == 422
+    assert "not allowed" in response.json()["detail"]
+    assert "10.0.0.1" not in response.json()["detail"]
+    assert "internal.example" not in response.json()["detail"]
+
+
+def test_preview_without_detectable_format_is_422(auth, catalog_state):
+    client = preview_client(
+        auth, catalog_state, {VOCAB_URL: (VOCAB_TTL, "application/octet-stream")}
+    )
+
+    response = client.post("/api/sources/preview", json={"location": VOCAB_URL})
+
+    assert response.status_code == 422
+    assert "format" in response.json()["detail"]
+
+
+def test_preview_of_unparsable_rdf_is_422(auth, catalog_state):
+    client = preview_client(auth, catalog_state, {VOCAB_URL: (b"not turtle {{", "text/turtle")})
+
+    response = client.post("/api/sources/preview", json={"location": VOCAB_URL})
+
+    assert response.status_code == 422
+    assert "parse" in response.json()["detail"]
+
+
+WIRES_URL = "https://data.example/wires.xsd"
+WIRES_XSD = b"""<?xml version="1.0"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:w="urn:wires" targetNamespace="urn:wires">
+  <xs:complexType name="Wire"/>
+</xs:schema>"""
+
+UNITS_URL = "https://data.example/units.csv"
+UNITS_CSV = b"Code;Name\nm;Metre\nkg;Kilogram\n"
+GROUPS_CSV = b"Group;Value\na;1\na;1\n"
+
+
+def test_preview_suggests_xsd_entry(auth, catalog_state):
+    client = preview_client(auth, catalog_state, {WIRES_URL: (WIRES_XSD, "application/xml")})
+
+    response = client.post("/api/sources/preview", json={"location": WIRES_URL})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["entry"]["type"] == "xsd"
+    assert body["entry"]["config"]["prefix"] == "w:"
+    assert body["facts"]["target_namespace"] == "urn:wires"
+    assert body["concepts"] == 1
+    assert body["examples"][0]["semantic_id"] == "w:Wire"
+
+
+def test_preview_suggests_table_entry(auth, catalog_state):
+    client = preview_client(auth, catalog_state, {UNITS_URL: (UNITS_CSV, "text/csv")})
+
+    response = client.post("/api/sources/preview", json={"location": UNITS_URL})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["entry"]["type"] == "table"
+    assert body["entry"]["config"]["columns"] == {"id": "Code", "name": "Name"}
+    assert body["complete"] is True
+    assert body["facts"]["header_row"] == 1
+    assert body["facts"]["row_count"] == 2
+    assert body["concepts"] == 2
+
+
+def test_preview_of_table_without_identifier_column_is_incomplete(auth, catalog_state):
+    client = preview_client(auth, catalog_state, {UNITS_URL: (GROUPS_CSV, "text/csv")})
+
+    response = client.post("/api/sources/preview", json={"location": UNITS_URL})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["complete"] is False
+    assert body["concepts"] is None
+    assert body["examples"] is None
+    assert body["warnings"] == ["Assign the identifier column."]
+    assert [column["name"] for column in body["facts"]["columns"]] == ["Group", "Value"]
+
+
+def test_preview_of_table_uses_given_columns(auth, catalog_state):
+    client = preview_client(auth, catalog_state, {UNITS_URL: (UNITS_CSV, "text/csv")})
+
+    response = client.post(
+        "/api/sources/preview",
+        json={"location": UNITS_URL, "table": {"columns": {"id": "Name"}}},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["entry"]["config"]["columns"] == {"id": "Name"}
+    assert [example["semantic_id"] for example in body["examples"]] == [
+        "units:Kilogram",
+        "units:Metre",
+    ]
+
+
+DEMO_URL = "https://data.example/demo.ttl"
+DEMO_TTL = b"""
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix demo: <https://data.example/demo#> .
+
+demo:A rdfs:label "A"@en .
+demo:B rdfs:label "B"@en .
+"""
+
+
+def demo_entry_with_labels():
+    entry = rdf_entry()
+    entry["config"]["label"] = ["http://www.w3.org/2000/01/rdf-schema#label"]
+    return entry
+
+
+def test_preview_checks_given_entry(auth, catalog_state):
+    client = preview_client(auth, catalog_state, {DEMO_URL: (DEMO_TTL, "text/turtle")})
+    entry = demo_entry_with_labels()
+
+    response = client.post("/api/sources/preview", json={"entry": entry})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["entry"] == entry
+    assert body["complete"] is True
+    assert body["facts"] is None
+    assert body["concepts"] == 2
+    assert [example["semantic_id"] for example in body["examples"]] == ["demo:A", "demo:B"]
+
+
+def test_preview_of_invalid_entry_is_422(auth, catalog_state):
+    client = preview_client(auth, catalog_state, {})
+
+    response = client.post(
+        "/api/sources/preview", json={"entry": {"type": "unknown", "config": {}}}
+    )
+
+    assert response.status_code == 422
+    assert "Unknown source type" in response.json()["detail"]
+
+
+def test_preview_of_entry_with_unreachable_data_is_422(auth, catalog_state):
+    client = preview_client(auth, catalog_state, {})
+
+    response = client.post("/api/sources/preview", json={"entry": demo_entry_with_labels()})
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == f"Fetching failed: {DEMO_URL}"
+
+
+def test_preview_warns_about_existing_id_and_overlapping_prefix(auth, catalog_state):
+    catalog_state.catalog.add(rdf_entry("vocab", "ex:"))
+    client = preview_client(auth, catalog_state, {VOCAB_URL: (VOCAB_TTL, "text/turtle")})
+
+    response = client.post("/api/sources/preview", json={"location": VOCAB_URL})
+
+    assert response.status_code == 200
+    assert response.json()["warnings"] == [
+        "Source ID already exists: vocab",
+        "Prefix 'ex:' overlaps with 'ex:' (vocab)",
+    ]
+
+
+def test_preview_warns_about_reserved_id_and_prefix(auth, catalog_state):
+    client = preview_client(auth, catalog_state, {VOCAB_URL: (VOCAB_TTL, "text/turtle")})
+
+    response = client.post(
+        "/api/sources/preview",
+        json={"location": VOCAB_URL, "source_id": "kbl", "prefix": "kbl:"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["warnings"] == [
+        "Source ID is reserved: kbl",
+        "Prefix 'kbl:' overlaps with 'kbl:' (reserved)",
+    ]
+
+
+def test_preview_without_catalog_says_conflicts_were_not_checked(auth):
+    client = logged_in_client(
+        auth,
+        CatalogState(),
+        "admin",
+        fetcher=FakeFetcher({VOCAB_URL: (VOCAB_TTL, "text/turtle")}),
+    )
+
+    response = client.post("/api/sources/preview", json={"location": VOCAB_URL})
+
+    assert response.status_code == 200
+    assert response.json()["warnings"] == [
+        "Conflicts with existing sources could not be checked"
+    ]

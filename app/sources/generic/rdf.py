@@ -83,6 +83,10 @@ class GenericRDFSource(SemanticSource):
         """Load the source now (if not loaded yet); return the number of concepts."""
         return len(self._get_entries())
 
+    def semantic_ids(self) -> list[str]:
+        """All semantic IDs of the source, sorted; loads the source if needed."""
+        return sorted(self._to_semantic_id(iri) for iri in self._get_entries())
+
     def equivalents(self) -> dict[str, set[str]]:
         """Equivalences per semantic ID.
 

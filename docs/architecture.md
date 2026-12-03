@@ -216,6 +216,7 @@ External content for the generic source types is loaded through two building blo
 - HTML pages (`text/html`, `application/xhtml+xml`) are rejected; other content types are accepted.
 - Errors raise `FetchError` (a `RuntimeError`, reported as an unavailable source); disallowed URLs or addresses raise its subclass `BlockedAddressError`.
 - Proxies are not supported.
+- `fetch(location, format=None)` returns the body together with the content type (`FetchResult`); without a format it accepts all RDF formats. The source preview uses it to detect the format.
 
 **`SourceCache`** (`cache.py`) keeps the latest raw data per source and location as `<root>/<source id>/<SHA-256 of the location>.data`, with a `.json` file holding location, format, fetch time (UTC), SHA-256 and size. `cache.fetcher(source_id, fetch, refresh=False)` returns a fetch function that uses the cached state if present and otherwise fetches and stores; with `refresh=True` it always fetches. A failed fetch leaves the cached state unchanged. Files are written atomically, and source IDs are restricted to lowercase letters, digits, `.`, `_` and `-`.
 
@@ -236,6 +237,16 @@ The **source worker** (`worker.py`) loads catalog sources into the registry in a
 Each loaded source is wrapped in `ProvenanceSource` (`app/sources/provenance.py`), which adds `license`, `locations` and `loaded_at` to the provenance of every resolved concept and property without changing the source itself. Disabling a source removes it from the registry (`SourceWorker.remove`).
 
 The endpoints in `app/api/routes/sources.py` and `settings.py` expose the catalog, the seed list and the settings (see [REST API](api.md#source-catalog-in-development)). Who sees what is decided in one place (`_visible`): everyone sees active sources, users also their own proposals, admins everything. Status reasons may contain host names or paths, so users only see the reason an admin gave when rejecting their own proposal.
+
+## Source preview (in development)
+
+The preview (`POST /api/sources/preview`, see [REST API](api.md#preview)) suggests a catalog entry for a location and samples it, without storing, caching or registering anything. Its building blocks are plain functions in `app/sources/generic/`:
+
+- `formats.py` detects the format from the file extension or the content type and rewrites GitHub view links to raw files. Ambiguous hints (`.xml`, `application/xml`) give no format instead of a guess.
+- `analyzer.py` suggests configurations (`suggest_rdf_config`, `suggest_xsd_config`, `suggest_table_config`) and collects facts (`describe_rdf`, `describe_xsd`, `describe_table`). For RDF it takes the most frequent namespace of typed subjects, `owl:Class` or `rdfs:Class` (else the most frequent type) and only those label and description predicates the concepts actually use; plain-text descriptions such as `qudt:plainTextDescription` come before ones that may contain markup. For tables it finds the header row and suggests the column mapping; without a unique identifier column it suggests none. `sample_entry` builds a source from an entry, counts its concepts with `semantic_ids()` and resolves the first eight.
+- Tables are read by `read_table` in `table.py`, the same function the table source type uses, so the same size and row limits apply.
+
+The route fetches the location once through the `SafeFetcher` (`app.state.fetcher`), analyses the bytes and lets the source load them from memory; further files (XSD includes and imports, more RDF locations) are fetched through the `SafeFetcher` as well. Conflicts are checked with `SourceCatalog.conflicts(entry)`, which applies the same rules as `add` without storing.
 
 ## User accounts and login (in development)
 
@@ -331,8 +342,10 @@ Semantic-Hub/
 │   │   │   ├── mapper.py           # maps resolved classes to the internal model
 │   │   │   └── source.py           # DPPO semantic source
 │   │   └── generic/                # source types defined by configuration only
+│   │       ├── analyzer.py         # suggests configurations and samples entries for the source preview
 │   │       ├── config_schema.py    # configuration schemas of the RDF, XSD and table source types (Pydantic)
 │   │       ├── factory.py          # builds a source from a catalog entry
+│   │       ├── formats.py          # detects formats from file extensions and content types
 │   │       ├── rdf.py              # generic RDF source type
 │   │       ├── table.py            # generic table source type (CSV, xlsx via openpyxl)
 │   │       └── xsd.py              # generic XSD source type (parsed with defusedxml)

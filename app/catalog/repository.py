@@ -60,6 +60,9 @@ def _overlaps(first: str, second: str) -> bool:
     """Two prefixes overlap if they are equal or one starts with the other."""
     return first.startswith(second) or second.startswith(first)
 
+def _prefixes(source) -> list[str]:
+    """Main prefix and, for XSD sources, the prefixes of imported namespaces."""
+    return [source.config.prefix, *getattr(source.config, "import_prefixes", {}).values()]
 
 def _check_transition(row: Source, status: str) -> None:
     if status not in STATUS_TRANSITIONS[row.status]:
@@ -91,24 +94,13 @@ class SourceCatalog:
         """Validate an entry and store it as a proposed source."""
         source = create_source(entry, _no_fetch)  # raises ValueError if invalid
         source_id = source.config.id
-        prefixes = [source.config.prefix, *getattr(source.config, "import_prefixes", {}).values()]
-        if source_id in self._reserved_ids:
-            raise CatalogConflictError(f"Source ID is reserved: {source_id}")
+        prefixes = _prefixes(source)
 
         try:
             with self._sessions.begin() as session:
-                if session.get(Source, source_id) is not None:
-                    raise CatalogConflictError(f"Source ID already exists: {source_id}")
-
-                taken = [(prefix, "reserved") for prefix in self._reserved]
-                for other in session.scalars(select(Source)):
-                    taken += [(prefix, other.id) for prefix in other.prefixes]
-                for prefix in prefixes:
-                    for existing, owner in taken:
-                        if _overlaps(prefix, existing):
-                            raise CatalogConflictError(
-                                f"Prefix '{prefix}' overlaps with '{existing}' ({owner})"
-                            )
+                conflicts = self._find_conflicts(session, source)
+                if conflicts:
+                    raise CatalogConflictError(conflicts[0])
 
                 now = self._clock()
                 row = Source(
@@ -129,6 +121,34 @@ class SourceCatalog:
             # Another request stored the same source ID in the meantime.
             raise CatalogConflictError(f"Source ID already exists: {source_id}") from exc
         return record
+
+    def conflicts(self, entry: Mapping) -> list[str]:
+        """Conflicts of an entry with reserved and stored sources; nothing is stored.
+
+        Raises ValueError if the entry is invalid.
+        """
+        source = create_source(entry, _no_fetch)
+        with self._sessions() as session:
+            return self._find_conflicts(session, source)
+
+    def _find_conflicts(self, session, source) -> list[str]:
+        """Reserved or existing source ID, then overlapping prefixes, in this order."""
+        source_id = source.config.id
+        found = []
+        if source_id in self._reserved_ids:
+            found.append(f"Source ID is reserved: {source_id}")
+        elif session.get(Source, source_id) is not None:
+            found.append(f"Source ID already exists: {source_id}")
+
+        taken = [(prefix, "reserved") for prefix in self._reserved]
+        for other in session.scalars(select(Source)):
+            taken += [(prefix, other.id) for prefix in other.prefixes]
+        for prefix in _prefixes(source):
+            for existing, owner in taken:
+                if _overlaps(prefix, existing):
+                    found.append(f"Prefix '{prefix}' overlaps with '{existing}' ({owner})")
+        return found
+
 
     def get(self, source_id: str) -> SourceRecord | None:
         with self._sessions() as session:

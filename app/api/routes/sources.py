@@ -5,7 +5,8 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from rdflib import Graph
 
 from app.auth.dependencies import (
     AuthServices,
@@ -18,6 +19,22 @@ from app.auth.sessions import ActiveSession
 from app.catalog.repository import CatalogConflictError, SourceCatalog, SourceRecord
 from app.catalog.seed import SeedSource, activate_seed
 from app.catalog.worker import LOADABLE_STATUSES, SourceWorker
+from app.fetch.safe_fetcher import BlockedAddressError, SafeFetcher
+from app.sources.generic.analyzer import (
+    describe_rdf,
+    describe_table,
+    describe_xsd,
+    sample_entry,
+    suggest_rdf_config,
+    suggest_table_config,
+    suggest_xsd_config,
+)
+from app.sources.generic.formats import (
+    format_from_content_type,
+    format_from_location,
+    raw_github_url,
+)
+from app.sources.generic.table import read_table
 
 
 router = APIRouter(prefix="/sources", tags=["Sources"])
@@ -83,6 +100,200 @@ def add_source(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+class TableHints(BaseModel):
+    """Optional settings for analysing a table; missing ones are suggested."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sheet: str | None = None
+    header_row: int | None = Field(default=None, ge=1)
+    delimiter: str | None = Field(default=None, min_length=1, max_length=1)
+    columns: dict[str, str] | None = None
+
+
+class PreviewEntry(BaseModel):
+    """A complete catalog entry to check (without licence)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: str
+    config: dict
+
+
+class PreviewRequest(BaseModel):
+    """Either a location to analyse or a complete entry to check."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    location: str | None = Field(default=None, min_length=1)
+    format: Literal["turtle", "json-ld", "xml", "xsd", "xlsx", "csv"] | None = None
+    source_id: str | None = None
+    prefix: str | None = None
+    table: TableHints | None = None
+    entry: PreviewEntry | None = None
+
+    @model_validator(mode="after")
+    def check_one_way(self) -> "PreviewRequest":
+        if (self.location is None) == (self.entry is None):
+            raise ValueError("Give either 'location' or 'entry'")
+        return self
+
+
+class PreviewResponse(BaseModel):
+    """Suggested or checked entry, facts about the data, sample and warnings."""
+
+    entry: dict
+    complete: bool
+    facts: dict | None
+    concepts: int | None
+    examples: list[dict] | None
+    warnings: list[str]
+
+
+RDF_FORMATS = ("turtle", "json-ld", "xml")
+MISSING_IDENTIFIER = "Assign the identifier column."
+CONFLICTS_UNCHECKED = "Conflicts with existing sources could not be checked"
+# Without host or address, so that the preview cannot be used to probe internal names.
+BLOCKED_LOCATION = "The location is not allowed (only public http and https addresses)"
+
+
+def get_fetcher(request: Request) -> SafeFetcher:
+    """Return the fetcher for previews, or answer 503 if it is unavailable."""
+    fetcher = getattr(request.app.state, "fetcher", None)
+    if fetcher is None:
+        raise HTTPException(status_code=503, detail="Fetching is unavailable")
+    return fetcher
+
+def optional_catalog(request: Request) -> SourceCatalog | None:
+    """The source catalog, or None if it is unavailable (the preview still works)."""
+    state = getattr(request.app.state, "catalog", None)
+    return state.catalog if state is not None else None
+
+
+def _conflict_warnings(catalog: SourceCatalog | None, entry: dict) -> list[str]:
+    if catalog is None:
+        return [CONFLICTS_UNCHECKED]
+    return catalog.conflicts(entry)
+
+
+@router.post("/preview", response_model=PreviewResponse)
+def preview_source(
+    body: PreviewRequest,
+    active: ActiveSession = Depends(require_user),
+    auth: AuthServices = Depends(get_auth),
+    fetcher: SafeFetcher = Depends(get_fetcher),
+    catalog: SourceCatalog | None = Depends(optional_catalog),
+):
+    """Analyse a location or check an entry without storing anything.
+
+    Allowed for the same callers as proposing a source. Problems with the
+    given location or data are answered with 422.
+    """
+    if not _is_admin(active) and not auth.settings.user_proposals_enabled():
+        raise HTTPException(status_code=403, detail="User proposals are disabled")
+    try:
+        if body.entry is not None:
+            preview = _preview_entry(body.entry.model_dump(), fetcher)
+        else:
+            preview = _preview_location(body, fetcher)
+    except BlockedAddressError as exc:
+        raise HTTPException(status_code=422, detail=BLOCKED_LOCATION) from exc
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if preview["complete"]:
+        preview["warnings"] += _conflict_warnings(catalog, preview["entry"])
+    return preview
+
+def _preview_entry(entry: dict, fetcher: SafeFetcher) -> dict:
+    """Load a complete entry from its own locations and sample it; nothing is analysed."""
+    sample = sample_entry(entry, fetcher)
+    return {"entry": entry, "complete": True, "facts": None, **sample, "warnings": []}
+
+
+def _preview_location(body: PreviewRequest, fetcher: SafeFetcher) -> dict:
+    """Fetch the location once, suggest an entry and sample it from the fetched data."""
+    location = raw_github_url(body.location)
+    fmt = body.format or format_from_location(location)
+    result = fetcher.fetch(location, fmt)
+    fmt = fmt or format_from_content_type(result.content_type)
+    if fmt is None:
+        raise ValueError("The format could not be detected; please give 'format'")
+    if fmt in RDF_FORMATS:
+        return _preview_rdf(body, location, fmt, result.body, fetcher)
+    if fmt == "xsd":
+        return _preview_xsd(body, location, result.body, fetcher)
+    return _preview_table(body, location, fmt, result.body, fetcher)
+
+def _preview_rdf(
+    body: PreviewRequest, location: str, fmt: str, data: bytes, fetcher: SafeFetcher
+) -> dict:
+    graph = _parse_graph(data, fmt)
+    config = suggest_rdf_config(graph, location, fmt, body.source_id, body.prefix)
+    facts = describe_rdf(graph, config["namespace"])
+    return _with_sample({"type": "rdf", "config": config}, facts, location, data, fetcher)
+
+
+def _preview_xsd(body: PreviewRequest, location: str, data: bytes, fetcher: SafeFetcher) -> dict:
+    config = suggest_xsd_config(data, location, body.source_id, body.prefix)
+    facts = describe_xsd(data)
+    return _with_sample({"type": "xsd", "config": config}, facts, location, data, fetcher)
+
+
+def _preview_table(
+    body: PreviewRequest, location: str, fmt: str, data: bytes, fetcher: SafeFetcher
+) -> dict:
+    hints = body.table or TableHints()
+    table = read_table(data, fmt, location, hints.sheet, hints.delimiter)
+    config = suggest_table_config(
+        table,
+        location,
+        fmt,
+        body.source_id,
+        body.prefix,
+        sheet=hints.sheet,
+        header_row=hints.header_row,
+        delimiter=hints.delimiter,
+        columns=hints.columns,
+    )
+    entry = {"type": "table", "config": config}
+    facts = describe_table(table, config["header_row"])
+    if "id" not in config["columns"]:
+        return {
+            "entry": entry,
+            "complete": False,
+            "facts": facts,
+            "concepts": None,
+            "examples": None,
+            "warnings": [MISSING_IDENTIFIER],
+        }
+    return _with_sample(entry, facts, location, data, fetcher)
+
+
+def _with_sample(
+    entry: dict, facts: dict, location: str, data: bytes, fetcher: SafeFetcher
+) -> dict:
+    """Complete preview: the entry is loaded from the fetched data and sampled."""
+    sample = sample_entry(entry, _prefetched(location, data, fetcher))
+    return {"entry": entry, "complete": True, "facts": facts, **sample, "warnings": []}
+
+
+def _parse_graph(data: bytes, fmt: str) -> Graph:
+    graph = Graph()
+    try:
+        graph.parse(data=data, format=fmt)
+    except Exception as exc:  # rdflib raises parser-specific errors
+        raise ValueError(f"Could not parse the data as {fmt}: {exc}") from exc
+    return graph
+
+
+def _prefetched(location: str, data: bytes, fetcher: SafeFetcher):
+    """Fetch function that answers the already fetched location from memory."""
+
+    def fetch(requested: str, fmt: str) -> bytes:
+        return data if requested == location else fetcher(requested, fmt)
+
+    return fetch
 
 
 VISIBLE_LOADS = 10

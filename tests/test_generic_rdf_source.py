@@ -319,3 +319,13 @@ def test_load_fetches_immediately_and_returns_concept_count():
 
     source.load()
     assert len(fetch.calls) == 1
+
+
+def test_semantic_ids_lists_concepts_sorted():
+    source = make_source(FakeFetch(TTL), types=[])
+
+    assert source.semantic_ids() == ["ex:Metre", "ex:Thing"]
+
+
+def test_semantic_ids_respects_type_filter():
+    assert make_source(FakeFetch(TTL)).semantic_ids() == ["ex:Metre"]

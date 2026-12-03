@@ -27,6 +27,14 @@ MAX_ROWS = 200_000
 MAX_UNPACKED_BYTES = 100 * 1024 * 1024
 
 
+@dataclass(frozen=True)
+class TableData:
+    """Rows of a table as text cells, and the sheet names (xlsx only)."""
+
+    rows: list[list[str]]
+    sheets: list[str]
+
+
 @dataclass
 class _Row:
     name: str
@@ -77,6 +85,10 @@ class GenericTableSource(SemanticSource):
         """Load the table now (if not loaded yet); return the number of rows with an identifier."""
         return len(self._get_rows())
 
+    def semantic_ids(self) -> list[str]:
+        """Semantic IDs of all rows with an identifier, sorted; loads the table if needed."""
+        return sorted(self.config.prefix + key for key in self._get_rows())
+
     def equivalents(self) -> dict[str, set[str]]:
         """Entries of the equivalence column per semantic ID."""
         return {
@@ -90,63 +102,14 @@ class GenericTableSource(SemanticSource):
     def _get_rows(self) -> dict[str, _Row]:
         if self._rows is None:
             raw = self._fetch(self.config.location, self.config.format)
-            table = self._read_table(raw)
+            config = self.config
+            table = read_table(
+                raw, config.format, config.location, config.sheet, config.delimiter
+            ).rows
             # Assigned only after a successful load, so errors are not cached.
             self._rows = self._index(table)
         return self._rows
 
-    def _read_table(self, raw: bytes) -> list[list[str]]:
-        if self.config.format == "csv":
-            try:
-                text = raw.decode("utf-8-sig")
-            except UnicodeDecodeError as exc:
-                raise RuntimeError(f"Table is not valid UTF-8: {self.config.location}") from exc
-            delimiter = self.config.delimiter or _guess_delimiter(text)
-            rows = []
-            for values in csv.reader(io.StringIO(text), delimiter=delimiter):
-                rows.append(values)
-                if len(rows) > MAX_ROWS:
-                    raise RuntimeError(f"Table has more than {MAX_ROWS} rows: {self.config.location}")
-            return rows
-        return self._read_xlsx(raw)
-
-    def _read_xlsx(self, raw: bytes) -> list[list[str]]:
-        location = self.config.location
-
-        # An xlsx file is a ZIP archive: check the declared unpacked size first.
-        try:
-            with zipfile.ZipFile(io.BytesIO(raw)) as archive:
-                unpacked = sum(info.file_size for info in archive.infolist())
-        except zipfile.BadZipFile as exc:
-            raise RuntimeError(f"Table is not a valid xlsx file: {location}") from exc
-        if unpacked > MAX_UNPACKED_BYTES:
-            raise RuntimeError(
-                f"Table is larger than {MAX_UNPACKED_BYTES} bytes when unpacked: {location}"
-            )
-
-        try:
-            workbook = load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
-        except Exception as exc:
-            raise RuntimeError(f"Table is not a valid xlsx file: {location}") from exc
-
-        try:
-            if self.config.sheet is None:
-                worksheet = workbook.worksheets[0]
-            elif self.config.sheet in workbook.sheetnames:
-                worksheet = workbook[self.config.sheet]
-            else:
-                raise RuntimeError(
-                    f"Sheet '{self.config.sheet}' not found in {location} "
-                    f"(available: {', '.join(workbook.sheetnames)})"
-                )
-            rows = []
-            for values in worksheet.iter_rows(values_only=True):
-                rows.append([_cell_text(value) for value in values])
-                if len(rows) > MAX_ROWS:
-                    raise RuntimeError(f"Table has more than {MAX_ROWS} rows: {location}")
-            return rows
-        finally:
-            workbook.close()
 
     def _index(self, table: list[list[str]]) -> dict[str, _Row]:
         header_row = self.config.header_row
@@ -198,6 +161,73 @@ class GenericTableSource(SemanticSource):
         if not rows:
             raise RuntimeError(f"Table has no rows with an identifier: {self.config.location}")
         return rows
+
+def read_table(
+    raw: bytes,
+    fmt: str,
+    location: str,
+    sheet: str | None = None,
+    delimiter: str | None = None,
+) -> TableData:
+    """Read a csv or xlsx table as text cells.
+
+    ``sheet`` applies to xlsx only (default: first sheet), ``delimiter`` to
+    csv only (default: detected). An unusable table raises RuntimeError.
+    """
+    if fmt == "csv":
+        return TableData(_read_csv(raw, location, delimiter), [])
+    return _read_xlsx(raw, location, sheet)
+
+
+def _read_csv(raw: bytes, location: str, delimiter: str | None) -> list[list[str]]:
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise RuntimeError(f"Table is not valid UTF-8: {location}") from exc
+    delimiter = delimiter or _guess_delimiter(text)
+    rows = []
+    for values in csv.reader(io.StringIO(text), delimiter=delimiter):
+        rows.append(values)
+        if len(rows) > MAX_ROWS:
+            raise RuntimeError(f"Table has more than {MAX_ROWS} rows: {location}")
+    return rows
+
+
+def _read_xlsx(raw: bytes, location: str, sheet: str | None) -> TableData:
+    # An xlsx file is a ZIP archive: check the declared unpacked size first.
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            unpacked = sum(info.file_size for info in archive.infolist())
+    except zipfile.BadZipFile as exc:
+        raise RuntimeError(f"Table is not a valid xlsx file: {location}") from exc
+    if unpacked > MAX_UNPACKED_BYTES:
+        raise RuntimeError(
+            f"Table is larger than {MAX_UNPACKED_BYTES} bytes when unpacked: {location}"
+        )
+
+    try:
+        workbook = load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+    except Exception as exc:
+        raise RuntimeError(f"Table is not a valid xlsx file: {location}") from exc
+
+    try:
+        if sheet is None:
+            worksheet = workbook.worksheets[0]
+        elif sheet in workbook.sheetnames:
+            worksheet = workbook[sheet]
+        else:
+            raise RuntimeError(
+                f"Sheet '{sheet}' not found in {location} "
+                f"(available: {', '.join(workbook.sheetnames)})"
+            )
+        rows = []
+        for values in worksheet.iter_rows(values_only=True):
+            rows.append([_cell_text(value) for value in values])
+            if len(rows) > MAX_ROWS:
+                raise RuntimeError(f"Table has more than {MAX_ROWS} rows: {location}")
+        return TableData(rows, list(workbook.sheetnames))
+    finally:
+        workbook.close()
 
 
 def _normalize(text: str) -> str:

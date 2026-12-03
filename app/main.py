@@ -15,6 +15,7 @@ from app.api.routes import sources as source_routes
 from app.auth.runtime import init_auth
 from app.catalog.runtime import check_database, init_catalog, start_worker
 from app.catalog.seed import DEFAULT_SEED_PATH, load_seed
+from app.fetch.safe_fetcher import SafeFetcher
 
 
 logger = logging.getLogger(__name__)
@@ -56,7 +57,7 @@ def _load_seeds():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Set up the source catalog, seed list, auth and source worker at start; stop them at shutdown.
+    """Set up catalog, seed list, preview fetcher, auth and source worker; stop them at shutdown.
 
     A database failure does not stop the application; /health reports it,
     auth endpoints answer 503, and no worker is started. An invalid
@@ -66,6 +67,7 @@ async def lifespan(app: FastAPI):
     app.state.catalog = state
     app.state.worker = None
     app.state.seeds = _load_seeds()
+    app.state.fetcher = SafeFetcher()
     try:
         app.state.auth = init_auth(state, os.environ)
         app.state.worker = start_worker(state, semantic.registry, os.environ)
@@ -77,6 +79,7 @@ async def lifespan(app: FastAPI):
         app.state.worker = None
         app.state.auth = None
         app.state.seeds = None
+        app.state.fetcher = None
         state.close()
         app.state.catalog = None
 

@@ -311,3 +311,34 @@ def test_add_without_proposer_stores_none(engine):
     catalog = make_catalog(engine)
 
     assert catalog.add(rdf_entry()).proposed_by is None
+
+
+def test_conflicts_is_empty_for_a_new_entry(engine):
+    assert make_catalog(engine).conflicts(rdf_entry()) == []
+
+
+def test_conflicts_lists_existing_id_and_overlapping_prefix_without_storing(engine):
+    catalog = make_catalog(engine)
+    catalog.add(rdf_entry("example", "ex:"))
+
+    conflicts = catalog.conflicts(rdf_entry("example", "ex:sub:"))
+
+    assert conflicts == [
+        "Source ID already exists: example",
+        "Prefix 'ex:sub:' overlaps with 'ex:' (example)",
+    ]
+    assert [record.id for record in catalog.list_sources()] == ["example"]
+
+
+def test_conflicts_lists_reserved_id_and_prefix(engine):
+    catalog = SourceCatalog(engine, reserved_prefixes=["kbl:"], reserved_ids=["kbl"])
+
+    assert catalog.conflicts(rdf_entry("kbl", "kbl:")) == [
+        "Source ID is reserved: kbl",
+        "Prefix 'kbl:' overlaps with 'kbl:' (reserved)",
+    ]
+
+
+def test_conflicts_rejects_invalid_entry(engine):
+    with pytest.raises(ValueError):
+        make_catalog(engine).conflicts({"type": "rdf", "config": {}})
