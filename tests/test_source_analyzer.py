@@ -533,3 +533,31 @@ def test_sample_entry_passes_on_unusable_data():
 
     with pytest.raises(RuntimeError, match="Column"):
         sample_entry(entry, lambda location, fmt: TEN_ROWS)
+
+
+NOISY_RIGHTS = '''
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix ex: <https://example.org/vocab#> .
+
+<https://example.org/vocab> dcterms:rights """
+  Licensed   under
+  CC BY 4.0.
+  """ .
+ex:A a owl:Class .
+'''
+
+
+def test_describe_rdf_normalizes_whitespace_in_license_hints():
+    info = describe_rdf(parse(NOISY_RIGHTS), "https://example.org/vocab#")
+
+    assert info["licenses_in_file"] == ["Licensed under CC BY 4.0."]
+
+
+def test_describe_table_normalizes_whitespace_in_license_hints():
+    data = TableData(
+        rows=[["Copyright  2024   Example Org.", ""], ["Code", "Name"], ["m", "Metre"]],
+        sheets=[],
+    )
+
+    assert describe_table(data, 2)["licenses_in_file"] == ["Copyright 2024 Example Org."]

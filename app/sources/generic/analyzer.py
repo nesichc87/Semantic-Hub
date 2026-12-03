@@ -191,7 +191,9 @@ def describe_rdf(graph: Graph, namespace: str) -> dict:
     )
     namespace_counts = Counter(_namespace_of(str(s)) for s in typed)
     del namespace_counts[namespace]
-    licenses = sorted({str(o) for p in LICENSES for o in graph.objects(None, URIRef(p))})
+    licenses = sorted(
+        {" ".join(str(o).split()) for p in LICENSES for o in graph.objects(None, URIRef(p))}
+    )
 
     names = _PrefixedNames({str(ns): name for name, ns in graph.namespaces() if name})
     return {
@@ -401,7 +403,7 @@ def describe_table(data: TableData, header_row: int) -> dict:
     above = " ".join(
         cell.strip() for row in data.rows[: header_row - 1] for cell in row if cell.strip()
     )
-    licenses = [match.group(0).strip() for match in LICENSE_SENTENCE.finditer(above)]
+    licenses = [" ".join(match.group(0).split()) for match in LICENSE_SENTENCE.finditer(above)]
     return {
         "sheets": data.sheets,
         "header_row": header_row,
