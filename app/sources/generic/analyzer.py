@@ -70,6 +70,19 @@ XSD_HEAD_CHARS = 3000
 # The header of a table is searched in its first rows.
 HEADER_SCAN_ROWS = 30
 HEADER_MIN_SHARE = 0.6
+# Words in column headers that hint at the meaning of a column.
+ID_WORDS = ("code", "id", "kennung", "key", "identifier", "symbol", "kürzel")
+NAME_WORDS = ("name", "label", "bezeichnung", "title", "titel")
+DESCRIPTION_WORDS = (
+    "definition",
+    "beschreibung",
+    "comment",
+    "kommentar",
+    "description",
+    "erläuterung",
+)
+EQUIVALENCE_WORDS = ("iri", "uri", "sameas", "exactmatch", "equivalent", "gleich")
+NOT_AN_IDENTIFIER = ("not a code", "row #", "zeile")
 
 DEFAULT_SOURCE_ID = "source"
 
@@ -281,6 +294,51 @@ def find_header_row(rows: list[list[str]]) -> int:
         raise ValueError("Table is empty")
     need = max(2, int(max(widths) * HEADER_MIN_SHARE))
     return next((number for number, width in enumerate(widths, start=1) if width >= need), 1)
+
+def suggest_columns(header: list[str], body: list[list[str]]) -> dict[str, str]:
+    """Suggest the column mapping from header texts and values.
+
+    The identifier column must be nearly complete and unique; running numbers
+    are not taken. Without such a column, "id" is missing instead of guessed.
+    """
+    columns = [(index, text.strip()) for index, text in enumerate(header) if text.strip()]
+
+    def values(index: int) -> list[str]:
+        return [row[index].strip() for row in body if index < len(row) and row[index].strip()]
+
+    def identifier_score(index: int, title: str) -> int:
+        found = values(index)
+        if len(found) < max(1, 0.8 * len(body)) or len(set(found)) < 0.95 * len(found):
+            return -1
+        low = title.lower()
+        score = 2 if any(re.search(rf"\b{w}\b|_{w}\b|{w}_", low) for w in ID_WORDS) else 0
+        if score == 0 and any(w in low for w in NAME_WORDS + DESCRIPTION_WORDS):
+            return -1
+        score += -2 if all(value.isdigit() for value in found) else 1
+        if any(w in low for w in NOT_AN_IDENTIFIER):
+            score -= 3
+        return score
+
+    ranked = sorted(((identifier_score(i, t), -i, t) for i, t in columns), reverse=True)
+    identifier = ranked[0][2] if ranked and ranked[0][0] >= 0 else None
+
+    def pick(words: tuple[str, ...], taken: set[str | None]) -> str | None:
+        for word in words:
+            for _, title in columns:
+                if title not in taken and word in title.lower():
+                    return title
+        return None
+
+    name = pick(NAME_WORDS, {identifier}) or pick(("description",), {identifier})
+    description = pick(DESCRIPTION_WORDS, {identifier, name})
+    equivalence = pick(EQUIVALENCE_WORDS, {identifier, name, description})
+    found = {
+        "id": identifier,
+        "name": name,
+        "description": description,
+        "equivalence": equivalence,
+    }
+    return {key: value for key, value in found.items() if value is not None}
 
 
 def _suggest_properties(graph: Graph) -> dict[str, str] | None:

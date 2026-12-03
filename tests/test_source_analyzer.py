@@ -6,6 +6,7 @@ from app.sources.generic.analyzer import (
     describe_xsd,
     find_header_row,
     source_id_from_location,
+    suggest_columns,
     suggest_rdf_config,
     suggest_xsd_config,
 )
@@ -344,3 +345,40 @@ def test_find_header_row_of_single_column_table_is_first_row():
 def test_find_header_row_of_empty_table_is_rejected():
     with pytest.raises(ValueError, match="empty"):
         find_header_row([[], ["", ""]])
+
+
+def test_suggest_columns_maps_german_headers():
+    header = ["Nr", "Code", "Bezeichnung", "Definition", "Gleich wie"]
+    body = [
+        ["1", "m", "Meter", "Basiseinheit der Länge", "http://qudt.org/vocab/unit/M"],
+        ["2", "kg", "Kilogramm", "Basiseinheit der Masse", ""],
+        ["3", "s", "Sekunde", "", ""],
+    ]
+
+    assert suggest_columns(header, body) == {
+        "id": "Code",
+        "name": "Bezeichnung",
+        "description": "Definition",
+        "equivalence": "Gleich wie",
+    }
+
+
+def test_suggest_columns_uses_description_as_name_if_no_name_column():
+    header = ["Row", "UCUM_CODE", "Description"]
+    body = [["1", "m", "metre"], ["2", "g", "gram"]]
+
+    assert suggest_columns(header, body) == {"id": "UCUM_CODE", "name": "Description"}
+
+
+def test_suggest_columns_does_not_guess_an_identifier_from_duplicates():
+    header = ["Group", "Value"]
+    body = [["a", "1"], ["a", "1"]]
+
+    assert suggest_columns(header, body) == {}
+
+
+def test_suggest_columns_does_not_take_running_numbers_as_identifier():
+    header = ["Number", "Label"]
+    body = [["1", "x"], ["2", "y"]]
+
+    assert suggest_columns(header, body) == {"name": "Label"}
