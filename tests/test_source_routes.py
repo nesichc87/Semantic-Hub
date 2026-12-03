@@ -861,3 +861,47 @@ def test_preview_of_entry_with_unreachable_data_is_422(auth, catalog_state):
 
     assert response.status_code == 422
     assert response.json()["detail"] == f"Fetching failed: {DEMO_URL}"
+
+
+def test_preview_warns_about_existing_id_and_overlapping_prefix(auth, catalog_state):
+    catalog_state.catalog.add(rdf_entry("vocab", "ex:"))
+    client = preview_client(auth, catalog_state, {VOCAB_URL: (VOCAB_TTL, "text/turtle")})
+
+    response = client.post("/api/sources/preview", json={"location": VOCAB_URL})
+
+    assert response.status_code == 200
+    assert response.json()["warnings"] == [
+        "Source ID already exists: vocab",
+        "Prefix 'ex:' overlaps with 'ex:' (vocab)",
+    ]
+
+
+def test_preview_warns_about_reserved_id_and_prefix(auth, catalog_state):
+    client = preview_client(auth, catalog_state, {VOCAB_URL: (VOCAB_TTL, "text/turtle")})
+
+    response = client.post(
+        "/api/sources/preview",
+        json={"location": VOCAB_URL, "source_id": "kbl", "prefix": "kbl:"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["warnings"] == [
+        "Source ID is reserved: kbl",
+        "Prefix 'kbl:' overlaps with 'kbl:' (reserved)",
+    ]
+
+
+def test_preview_without_catalog_says_conflicts_were_not_checked(auth):
+    client = logged_in_client(
+        auth,
+        CatalogState(),
+        "admin",
+        fetcher=FakeFetcher({VOCAB_URL: (VOCAB_TTL, "text/turtle")}),
+    )
+
+    response = client.post("/api/sources/preview", json={"location": VOCAB_URL})
+
+    assert response.status_code == 200
+    assert response.json()["warnings"] == [
+        "Conflicts with existing sources could not be checked"
+    ]

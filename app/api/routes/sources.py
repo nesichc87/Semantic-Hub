@@ -153,6 +153,7 @@ class PreviewResponse(BaseModel):
 
 RDF_FORMATS = ("turtle", "json-ld", "xml")
 MISSING_IDENTIFIER = "Assign the identifier column."
+CONFLICTS_UNCHECKED = "Conflicts with existing sources could not be checked"
 # Without host or address, so that the preview cannot be used to probe internal names.
 BLOCKED_LOCATION = "The location is not allowed (only public http and https addresses)"
 
@@ -164,6 +165,17 @@ def get_fetcher(request: Request) -> SafeFetcher:
         raise HTTPException(status_code=503, detail="Fetching is unavailable")
     return fetcher
 
+def optional_catalog(request: Request) -> SourceCatalog | None:
+    """The source catalog, or None if it is unavailable (the preview still works)."""
+    state = getattr(request.app.state, "catalog", None)
+    return state.catalog if state is not None else None
+
+
+def _conflict_warnings(catalog: SourceCatalog | None, entry: dict) -> list[str]:
+    if catalog is None:
+        return [CONFLICTS_UNCHECKED]
+    return catalog.conflicts(entry)
+
 
 @router.post("/preview", response_model=PreviewResponse)
 def preview_source(
@@ -171,6 +183,7 @@ def preview_source(
     active: ActiveSession = Depends(require_user),
     auth: AuthServices = Depends(get_auth),
     fetcher: SafeFetcher = Depends(get_fetcher),
+    catalog: SourceCatalog | None = Depends(optional_catalog),
 ):
     """Analyse a location or check an entry without storing anything.
 
@@ -181,12 +194,16 @@ def preview_source(
         raise HTTPException(status_code=403, detail="User proposals are disabled")
     try:
         if body.entry is not None:
-            return _preview_entry(body.entry.model_dump(), fetcher)
-        return _preview_location(body, fetcher)
+            preview = _preview_entry(body.entry.model_dump(), fetcher)
+        else:
+            preview = _preview_location(body, fetcher)
     except BlockedAddressError as exc:
         raise HTTPException(status_code=422, detail=BLOCKED_LOCATION) from exc
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if preview["complete"]:
+        preview["warnings"] += _conflict_warnings(catalog, preview["entry"])
+    return preview
 
 def _preview_entry(entry: dict, fetcher: SafeFetcher) -> dict:
     """Load a complete entry from its own locations and sample it; nothing is analysed."""
