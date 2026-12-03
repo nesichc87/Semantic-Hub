@@ -4,7 +4,7 @@ import pytest
 
 import app.sources.generic.table as table_module
 from app.sources.generic.config_schema import TableSourceConfig
-from app.sources.generic.table import GenericTableSource
+from app.sources.generic.table import GenericTableSource, read_table
 
 
 CSV = """Hinweis: Beispieltabelle, frei erfunden für den Test.
@@ -229,3 +229,40 @@ def test_semantic_ids_lists_identifiers_sorted():
     source = make_source(FakeFetch(CSV))
 
     assert source.semantic_ids() == ["t:kg", "t:m", "t:mm  Hg", "t:s"]
+
+
+def _two_sheet_workbook() -> bytes:
+    import io
+
+    from openpyxl import Workbook
+
+    workbook = Workbook()
+    info = workbook.active
+    info.title = "Info"
+    info.append(["note"])
+    units = workbook.create_sheet("Units")
+    units.append(["Code", "Name"])
+    units.append(["m", 1.0])
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
+
+
+def test_read_table_returns_csv_rows_without_sheets():
+    data = read_table("a;b\n1;2\n".encode("utf-8"), "csv", LOCATION)
+
+    assert data.rows == [["a", "b"], ["1", "2"]]
+    assert data.sheets == []
+
+
+def test_read_table_returns_chosen_sheet_and_all_sheet_names():
+    data = read_table(_two_sheet_workbook(), "xlsx", LOCATION, sheet="Units")
+
+    assert data.rows == [["Code", "Name"], ["m", "1"]]
+    assert data.sheets == ["Info", "Units"]
+
+
+def test_read_table_without_sheet_uses_first_sheet():
+    data = read_table(_two_sheet_workbook(), "xlsx", LOCATION)
+
+    assert data.rows == [["note"]]
