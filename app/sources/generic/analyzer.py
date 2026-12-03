@@ -5,14 +5,19 @@ proposing the source. Hints are only taken where they are clear; the
 analysis does not load or register anything itself.
 """
 
+import io
 import re
 from collections import Counter
 from urllib.parse import unquote, urlsplit
+from xml.etree.ElementTree import Element, ParseError
 
+from defusedxml import ElementTree as SafeET
+from defusedxml.common import DefusedXmlException
 from rdflib import Graph, URIRef
 from rdflib.namespace import RDF
 
 from app.sources.generic.formats import EXTENSIONS
+from app.sources.generic.xsd import XS_NAMESPACE
 
 
 RDFS = "http://www.w3.org/2000/01/rdf-schema#"
@@ -60,6 +65,8 @@ LICENSES = (
     DCTERMS + "rights",
 )
 TOP_ENTRIES = 8
+# Licence hints of an XML schema are expected in its first lines.
+XSD_HEAD_CHARS = 3000
 
 DEFAULT_SOURCE_ID = "source"
 
@@ -170,6 +177,95 @@ def describe_rdf(graph: Graph, namespace: str) -> dict:
         ],
         "licenses_in_file": licenses,
     }
+
+def suggest_xsd_config(
+    raw: bytes,
+    location: str,
+    source_id: str | None = None,
+    prefix: str | None = None,
+) -> dict:
+    """Suggest a configuration for a generic XSD source from the main schema file.
+
+    ``follow`` is suggested if the schema includes or imports files.
+    ``import_prefixes`` lists imported namespaces with a file and a bound prefix.
+    """
+    root, nsmap = _parse_xsd(raw)
+    target = root.get("targetNamespace")
+    prefixes_by_uri: dict[str, str] = {}
+    for name, uri in nsmap.items():
+        if name:
+            prefixes_by_uri.setdefault(uri, name)
+
+    source_id = source_id or source_id_from_location(location)
+    if prefix is None:
+        bound = prefixes_by_uri.get(target)
+        prefix = f"{bound}:" if bound else f"{source_id}:"
+
+    references = _xsd_references(root)
+    config = {
+        "id": source_id,
+        "prefix": prefix,
+        "location": location,
+        "follow": any(r["schema_location"] for r in references),
+    }
+    import_prefixes = {
+        r["namespace"]: f"{prefixes_by_uri[r['namespace']]}:"
+        for r in references
+        if r["kind"] == "import"
+        and r["schema_location"]
+        and r["namespace"] in prefixes_by_uri
+        and r["namespace"] != target
+    }
+    if import_prefixes:
+        config["import_prefixes"] = import_prefixes
+    return config
+
+
+def describe_xsd(raw: bytes) -> dict:
+    """Facts for the preview of an XML schema that are not part of the configuration."""
+    root, _ = _parse_xsd(raw)
+    head = raw[:XSD_HEAD_CHARS].decode("utf-8", "ignore")
+    licenses = [
+        line.strip() for line in head.splitlines() if re.search(r"licen[sc]e", line, re.I)
+    ]
+    return {
+        "target_namespace": root.get("targetNamespace"),
+        "references": _xsd_references(root),
+        "licenses_in_file": licenses[:TOP_ENTRIES],
+    }
+
+
+def _parse_xsd(raw: bytes) -> tuple[Element, dict[str, str]]:
+    """Root element and namespace bindings (prefix -> URI); DTDs are forbidden."""
+    nsmap: dict[str, str] = {}
+    root: Element | None = None
+    try:
+        for event, item in SafeET.iterparse(
+            io.BytesIO(raw), events=("start-ns", "start"), forbid_dtd=True
+        ):
+            if event == "start-ns":
+                name, uri = item
+                nsmap.setdefault(name, uri)
+            elif root is None:
+                root = item
+    except (ParseError, DefusedXmlException) as exc:
+        raise ValueError("Invalid or forbidden XML schema document") from exc
+    if root is None or root.tag != f"{{{XS_NAMESPACE}}}schema":
+        raise ValueError("Not an XML schema")
+    return root, nsmap
+
+
+def _xsd_references(root: Element) -> list[dict[str, str | None]]:
+    """Includes, then imports, in document order."""
+    return [
+        {
+            "kind": kind,
+            "namespace": element.get("namespace"),
+            "schema_location": element.get("schemaLocation"),
+        }
+        for kind in ("include", "import")
+        for element in root.findall(f"{{{XS_NAMESPACE}}}{kind}")
+    ]
 
 
 def _suggest_properties(graph: Graph) -> dict[str, str] | None:

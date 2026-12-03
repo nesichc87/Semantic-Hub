@@ -3,10 +3,12 @@ from rdflib import Graph
 
 from app.sources.generic.analyzer import (
     describe_rdf,
+    describe_xsd,
     source_id_from_location,
     suggest_rdf_config,
+    suggest_xsd_config,
 )
-from app.sources.generic.config_schema import RDFSourceConfig
+from app.sources.generic.config_schema import RDFSourceConfig, XSDSourceConfig
 from app.sources.generic.rdf import GenericRDFSource
 
 
@@ -244,3 +246,77 @@ def test_describe_rdf_counts_types_namespaces_and_finds_licenses():
             "https://creativecommons.org/licenses/by/4.0/",
         ],
     }
+
+
+WIRES_XSD = b"""<?xml version="1.0"?>
+<!-- Example schema. Licensed under the MIT License. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:w="urn:wires" xmlns:u="urn:units"
+           targetNamespace="urn:wires">
+  <xs:include schemaLocation="parts.xsd"/>
+  <xs:import namespace="urn:units" schemaLocation="https://example.org/units.xsd"/>
+  <xs:import namespace="urn:other"/>
+  <xs:complexType name="Wire"/>
+</xs:schema>"""
+
+PLAIN_XSD = b"""<?xml version="1.0"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns="urn:plain" targetNamespace="urn:plain">
+  <xs:complexType name="A"/>
+</xs:schema>"""
+
+
+def test_suggests_xsd_config_with_follow_and_import_prefixes():
+    location = "https://example.org/wires.xsd"
+
+    config = suggest_xsd_config(WIRES_XSD, location)
+
+    assert config == {
+        "id": "wires",
+        "prefix": "w:",
+        "location": location,
+        "follow": True,
+        "import_prefixes": {"urn:units": "u:"},
+    }
+    XSDSourceConfig.model_validate(config)
+
+
+def test_suggests_plain_xsd_config_without_bound_prefix():
+    location = "https://example.org/plain.xsd"
+
+    assert suggest_xsd_config(PLAIN_XSD, location) == {
+        "id": "plain",
+        "prefix": "plain:",
+        "location": location,
+        "follow": False,
+    }
+
+
+def test_describe_xsd_lists_references_and_license_hints():
+    assert describe_xsd(WIRES_XSD) == {
+        "target_namespace": "urn:wires",
+        "references": [
+            {"kind": "include", "namespace": None, "schema_location": "parts.xsd"},
+            {
+                "kind": "import",
+                "namespace": "urn:units",
+                "schema_location": "https://example.org/units.xsd",
+            },
+            {"kind": "import", "namespace": "urn:other", "schema_location": None},
+        ],
+        "licenses_in_file": ["<!-- Example schema. Licensed under the MIT License. -->"],
+    }
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "b">]>'
+        b'<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"/>',
+        b"<root/>",
+        b"not xml",
+    ],
+)
+def test_invalid_or_forbidden_xsd_is_rejected(raw):
+    with pytest.raises(ValueError, match="XML schema"):
+        suggest_xsd_config(raw, "https://example.org/x.xsd")
