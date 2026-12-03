@@ -67,6 +67,9 @@ LICENSES = (
 TOP_ENTRIES = 8
 # Licence hints of an XML schema are expected in its first lines.
 XSD_HEAD_CHARS = 3000
+# The header of a table is searched in its first rows.
+HEADER_SCAN_ROWS = 30
+HEADER_MIN_SHARE = 0.6
 
 DEFAULT_SOURCE_ID = "source"
 
@@ -266,6 +269,18 @@ def _xsd_references(root: Element) -> list[dict[str, str | None]]:
         for kind in ("include", "import")
         for element in root.findall(f"{{{XS_NAMESPACE}}}{kind}")
     ]
+
+def find_header_row(rows: list[list[str]]) -> int:
+    """1-based number of the header row: the first row that is nearly as wide as the widest.
+
+    Notes above the header usually fill a single cell and are skipped. If no
+    row is wide enough (e.g. a single column), the first row is suggested.
+    """
+    widths = [sum(1 for cell in row if cell.strip()) for row in rows[:HEADER_SCAN_ROWS]]
+    if not widths or max(widths) == 0:
+        raise ValueError("Table is empty")
+    need = max(2, int(max(widths) * HEADER_MIN_SHARE))
+    return next((number for number, width in enumerate(widths, start=1) if width >= need), 1)
 
 
 def _suggest_properties(graph: Graph) -> dict[str, str] | None:

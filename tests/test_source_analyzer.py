@@ -4,6 +4,7 @@ from rdflib import Graph
 from app.sources.generic.analyzer import (
     describe_rdf,
     describe_xsd,
+    find_header_row,
     source_id_from_location,
     suggest_rdf_config,
     suggest_xsd_config,
@@ -320,3 +321,26 @@ def test_describe_xsd_lists_references_and_license_hints():
 def test_invalid_or_forbidden_xsd_is_rejected(raw):
     with pytest.raises(ValueError, match="XML schema"):
         suggest_xsd_config(raw, "https://example.org/x.xsd")
+
+
+def test_find_header_row_skips_notes_above_the_header():
+    rows = [
+        ["Note: example table", "", ""],
+        ["Nr", "Code", "Name"],
+        ["1", "m", "Metre"],
+    ]
+
+    assert find_header_row(rows) == 2
+
+
+def test_find_header_row_takes_first_row_of_a_plain_table():
+    assert find_header_row([["Code", "Name"], ["m", "Metre"]]) == 1
+
+
+def test_find_header_row_of_single_column_table_is_first_row():
+    assert find_header_row([["Code"], ["m"], ["kg"]]) == 1
+
+
+def test_find_header_row_of_empty_table_is_rejected():
+    with pytest.raises(ValueError, match="empty"):
+        find_header_row([[], ["", ""]])
