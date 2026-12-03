@@ -52,6 +52,15 @@ DOMAINS = (
 )
 XSD_NAMESPACE = "http://www.w3.org/2001/XMLSchema#"
 
+# Licence hints in a file; only shown in the preview, never taken over.
+LICENSES = (
+    DCTERMS + "license",
+    "http://creativecommons.org/ns#license",
+    SCHEMA + "license",
+    DCTERMS + "rights",
+)
+TOP_ENTRIES = 8
+
 DEFAULT_SOURCE_ID = "source"
 
 
@@ -136,6 +145,33 @@ def suggest_rdf_config(
     config["prefixes"] = names.used()
     return config
 
+def describe_rdf(graph: Graph, namespace: str) -> dict:
+    """Facts for the preview that are not part of the configuration."""
+    typed = {s for s in graph.subjects(RDF.type, None) if isinstance(s, URIRef)}
+    type_counts = Counter(
+        str(o)
+        for s in typed
+        if str(s).startswith(namespace)
+        for o in graph.objects(s, RDF.type)
+        if isinstance(o, URIRef)
+    )
+    namespace_counts = Counter(_namespace_of(str(s)) for s in typed)
+    del namespace_counts[namespace]
+    licenses = sorted({str(o) for p in LICENSES for o in graph.objects(None, URIRef(p))})
+
+    names = _PrefixedNames({str(ns): name for name, ns in graph.namespaces() if name})
+    return {
+        "triples": len(graph),
+        "top_types": [
+            {"type": names.short(t), "count": count} for t, count in _top(type_counts)
+        ],
+        "other_namespaces": [
+            {"namespace": ns, "count": count} for ns, count in _top(namespace_counts)
+        ],
+        "licenses_in_file": licenses,
+    }
+
+
 def _suggest_properties(graph: Graph) -> dict[str, str] | None:
     """Property predicates if the graph uses domain declarations, else None."""
     for domain, range_ in DOMAINS:
@@ -183,3 +219,8 @@ def _namespace_of(iri: str) -> str:
 def _most_frequent(counts: Counter) -> str:
     """Most frequent key; ties are broken alphabetically, so the result is stable."""
     return min(counts, key=lambda key: (-counts[key], key))
+
+
+def _top(counts: Counter) -> list[tuple[str, int]]:
+    """The most frequent entries, ties broken alphabetically."""
+    return sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:TOP_ENTRIES]

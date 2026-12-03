@@ -1,7 +1,11 @@
 import pytest
 from rdflib import Graph
 
-from app.sources.generic.analyzer import source_id_from_location, suggest_rdf_config
+from app.sources.generic.analyzer import (
+    describe_rdf,
+    source_id_from_location,
+    suggest_rdf_config,
+)
 from app.sources.generic.config_schema import RDFSourceConfig
 from app.sources.generic.rdf import GenericRDFSource
 
@@ -203,4 +207,40 @@ def test_suggests_schema_org_style_properties():
         "superclass": "rdfs:subClassOf",
         "range": "schema:rangeIncludes",
         "description": "rdfs:comment",
+    }
+
+
+DESCRIBED = """
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix ex: <https://example.org/vocab#> .
+@prefix other: <https://other.example/> .
+
+<https://example.org/vocab> a owl:Ontology ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> ;
+    dcterms:rights "CC BY 4.0, see website" .
+ex:A a owl:Class .
+ex:B a owl:Class .
+ex:p a owl:ObjectProperty .
+other:X a owl:Class .
+"""
+
+
+def test_describe_rdf_counts_types_namespaces_and_finds_licenses():
+    info = describe_rdf(parse(DESCRIBED), "https://example.org/vocab#")
+
+    assert info == {
+        "triples": 7,
+        "top_types": [
+            {"type": "owl:Class", "count": 2},
+            {"type": "owl:ObjectProperty", "count": 1},
+        ],
+        "other_namespaces": [
+            {"namespace": "https://example.org/", "count": 1},
+            {"namespace": "https://other.example/", "count": 1},
+        ],
+        "licenses_in_file": [
+            "CC BY 4.0, see website",
+            "https://creativecommons.org/licenses/by/4.0/",
+        ],
     }
