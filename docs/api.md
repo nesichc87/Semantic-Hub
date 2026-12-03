@@ -131,6 +131,7 @@ Error responses:
 GET  /api/sources
 GET  /api/sources/{id}
 POST /api/sources
+POST /api/sources/preview
 POST /api/sources/{id}/approve
 POST /api/sources/{id}/reject
 POST /api/sources/{id}/reload
@@ -164,8 +165,31 @@ Error responses:
 - `403` – missing or wrong `X-CSRF-Token`, the admin role is needed, or user proposals are disabled
 - `404` – unknown or hidden source
 - `409` – source ID or prefix already taken, or the action is not allowed in the current status
-- `422` – invalid entry, configuration or request body
-- `503` – the catalog database or the source worker is not available
+- `422` – invalid entry, configuration or request body; for the preview also a location or data that cannot be fetched or used
+- `503` – the catalog database, the source worker or (for the preview) the fetcher is not available
+
+#### Preview
+
+`POST /api/sources/preview` shows what a source would look like before it is proposed; nothing is stored, cached or registered. It is allowed for the same callers as `POST /api/sources`. The body contains either
+
+- `{"location": "...", "format": "...", "source_id": "...", "prefix": "...", "table": {"sheet": "...", "header_row": 2, "delimiter": ";", "columns": {...}}}` – fetch and analyse a location; all fields except `location` are optional, or
+- `{"entry": {"type": "...", "config": {...}}}` – load and check a complete catalog entry.
+
+Without `format`, the format is taken from the file extension, then from the content type of the response (`turtle`, `json-ld`, `xml`, `xsd`, `xlsx`, `csv`). An ambiguous hint such as `.xml` gives no format; then `format` must be given. GitHub view links (`…/blob/…`) are fetched from the raw file.
+
+Response (`200`):
+
+```json
+{"entry": {...}, "complete": true, "facts": {...}, "concepts": 2, "examples": [...], "warnings": []}
+```
+
+- `entry` – the suggested (or given) catalog entry; add a `license` and send it to `POST /api/sources`.
+- `facts` – what the analysis found, depending on the type (RDF: triples, most frequent types, other namespaces; XSD: target namespace, includes and imports; table: sheets, header row, columns with example values, row count). License hints from the file are only shown, never taken over. `null` for a given entry.
+- `concepts`, `examples` – number of concepts and the first 8 of them (sorted, descriptions shortened to 160 characters).
+- `complete` – `false` if no identifier column of a table was found; then `concepts` and `examples` are `null` and a warning asks to assign the column.
+- `warnings` – conflicts with existing or reserved source IDs and prefixes (the same rules as `POST /api/sources`), or a note that they could not be checked.
+
+The suggestion is a starting point: types, label and description predicates and the column mapping are derived from the data and should be checked. Data is fetched with the same limits as the source worker (see [Architecture](architecture.md#fetching-and-caching-in-development)). Problems with the location or the data answer `422` with a message; a location with a non-public address answers `422` without naming the address.
 
 ### Seed sources (in development)
 
