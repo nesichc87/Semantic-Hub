@@ -17,6 +17,7 @@ from rdflib import Graph, URIRef
 from rdflib.namespace import RDF
 
 from app.sources.generic.formats import EXTENSIONS
+from app.sources.generic.table import TableData
 from app.sources.generic.xsd import XS_NAMESPACE
 
 
@@ -83,6 +84,9 @@ DESCRIPTION_WORDS = (
 )
 EQUIVALENCE_WORDS = ("iri", "uri", "sameas", "exactmatch", "equivalent", "gleich")
 NOT_AN_IDENTIFIER = ("not a code", "row #", "zeile")
+TABLE_EXAMPLES = 3
+# Sentences with licence hints in the notes above a table header.
+LICENSE_SENTENCE = re.compile(r"[^.]*(?:copyright|©|licen[sc]e|lizenz)[^.]*\.?", re.I)
 
 DEFAULT_SOURCE_ID = "source"
 
@@ -339,6 +343,74 @@ def suggest_columns(header: list[str], body: list[list[str]]) -> dict[str, str]:
         "equivalence": equivalence,
     }
     return {key: value for key, value in found.items() if value is not None}
+
+def suggest_table_config(
+    data: TableData,
+    location: str,
+    fmt: str,
+    source_id: str | None = None,
+    prefix: str | None = None,
+    sheet: str | None = None,
+    header_row: int | None = None,
+    delimiter: str | None = None,
+    columns: dict[str, str] | None = None,
+) -> dict:
+    """Suggest a configuration for a generic table source; given settings are kept.
+
+    Without a unique identifier column, "columns" has no "id" and the user
+    has to assign it before the source can be proposed.
+    """
+    header_row = header_row or find_header_row(data.rows)
+    header, body = _split_table(data, header_row)
+    source_id = source_id or source_id_from_location(location)
+    config = {
+        "id": source_id,
+        "prefix": prefix or f"{source_id}:",
+        "location": location,
+        "format": fmt,
+        "header_row": header_row,
+        "columns": columns if columns is not None else suggest_columns(header, body),
+    }
+    if fmt == "xlsx" and (sheet or data.sheets):
+        config["sheet"] = sheet or data.sheets[0]
+    if delimiter:
+        config["delimiter"] = delimiter
+    return config
+
+
+def describe_table(data: TableData, header_row: int) -> dict:
+    """Facts for the preview of a table that are not part of the configuration."""
+    header, body = _split_table(data, header_row)
+    columns = [
+        {
+            "name": title.strip(),
+            "examples": [
+                row[index].strip() for row in body if index < len(row) and row[index].strip()
+            ][:TABLE_EXAMPLES],
+        }
+        for index, title in enumerate(header)
+        if title.strip()
+    ]
+    above = " ".join(
+        cell.strip() for row in data.rows[: header_row - 1] for cell in row if cell.strip()
+    )
+    licenses = [match.group(0).strip() for match in LICENSE_SENTENCE.finditer(above)]
+    return {
+        "sheets": data.sheets,
+        "header_row": header_row,
+        "columns": columns,
+        "row_count": len(body),
+        "licenses_in_file": [text for text in licenses if text][:TOP_ENTRIES],
+    }
+
+
+def _split_table(data: TableData, header_row: int) -> tuple[list[str], list[list[str]]]:
+    """Header row and the rows below it that have content."""
+    if not 1 <= header_row <= len(data.rows):
+        raise ValueError(f"Header row {header_row} is outside the table ({len(data.rows)} rows)")
+    header = data.rows[header_row - 1]
+    body = [row for row in data.rows[header_row:] if any(cell.strip() for cell in row)]
+    return header, body
 
 
 def _suggest_properties(graph: Graph) -> dict[str, str] | None:

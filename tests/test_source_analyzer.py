@@ -3,15 +3,22 @@ from rdflib import Graph
 
 from app.sources.generic.analyzer import (
     describe_rdf,
+    describe_table,
     describe_xsd,
     find_header_row,
     source_id_from_location,
     suggest_columns,
     suggest_rdf_config,
+    suggest_table_config,
     suggest_xsd_config,
 )
-from app.sources.generic.config_schema import RDFSourceConfig, XSDSourceConfig
+from app.sources.generic.config_schema import (
+    RDFSourceConfig,
+    TableSourceConfig,
+    XSDSourceConfig,
+)
 from app.sources.generic.rdf import GenericRDFSource
+from app.sources.generic.table import TableData
 
 
 RDFS = "http://www.w3.org/2000/01/rdf-schema#"
@@ -382,3 +389,74 @@ def test_suggest_columns_does_not_take_running_numbers_as_identifier():
     body = [["1", "x"], ["2", "y"]]
 
     assert suggest_columns(header, body) == {"name": "Label"}
+
+
+UNITS_TABLE = TableData(
+    rows=[
+        ["Copyright 2024 Example Org. All rights reserved.", "", ""],
+        ["Code", "Name", "Notes"],
+        ["m", "Metre", ""],
+        ["kg", "Kilogram", "base unit"],
+        ["", "", ""],
+    ],
+    sheets=[],
+)
+
+
+def test_suggests_csv_table_config_with_header_and_columns():
+    location = "https://example.org/units.csv"
+
+    config = suggest_table_config(UNITS_TABLE, location, "csv")
+
+    assert config == {
+        "id": "units",
+        "prefix": "units:",
+        "location": location,
+        "format": "csv",
+        "header_row": 2,
+        "columns": {"id": "Code", "name": "Name"},
+    }
+    TableSourceConfig.model_validate(config)
+
+
+def test_xlsx_table_config_names_the_first_sheet():
+    data = TableData(rows=[["Code", "Name"], ["m", "Metre"]], sheets=["Units", "Info"])
+
+    config = suggest_table_config(data, "https://example.org/units.xlsx", "xlsx")
+
+    assert config["sheet"] == "Units"
+    assert config["header_row"] == 1
+
+
+def test_given_table_settings_are_kept():
+    config = suggest_table_config(
+        UNITS_TABLE,
+        "https://example.org/units.csv",
+        "csv",
+        header_row=2,
+        delimiter=";",
+        columns={"id": "Name"},
+    )
+
+    assert config["header_row"] == 2
+    assert config["delimiter"] == ";"
+    assert config["columns"] == {"id": "Name"}
+
+
+def test_header_row_outside_the_table_is_rejected():
+    with pytest.raises(ValueError, match="outside"):
+        suggest_table_config(UNITS_TABLE, "https://example.org/units.csv", "csv", header_row=10)
+
+
+def test_describe_table_lists_columns_with_examples_and_license_hints():
+    assert describe_table(UNITS_TABLE, 2) == {
+        "sheets": [],
+        "header_row": 2,
+        "columns": [
+            {"name": "Code", "examples": ["m", "kg"]},
+            {"name": "Name", "examples": ["Metre", "Kilogram"]},
+            {"name": "Notes", "examples": ["base unit"]},
+        ],
+        "row_count": 2,
+        "licenses_in_file": ["Copyright 2024 Example Org."],
+    }
