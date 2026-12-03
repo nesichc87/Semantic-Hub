@@ -810,3 +810,54 @@ def test_preview_of_table_uses_given_columns(auth, catalog_state):
         "units:Kilogram",
         "units:Metre",
     ]
+
+
+DEMO_URL = "https://data.example/demo.ttl"
+DEMO_TTL = b"""
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix demo: <https://data.example/demo#> .
+
+demo:A rdfs:label "A"@en .
+demo:B rdfs:label "B"@en .
+"""
+
+
+def demo_entry_with_labels():
+    entry = rdf_entry()
+    entry["config"]["label"] = ["http://www.w3.org/2000/01/rdf-schema#label"]
+    return entry
+
+
+def test_preview_checks_given_entry(auth, catalog_state):
+    client = preview_client(auth, catalog_state, {DEMO_URL: (DEMO_TTL, "text/turtle")})
+    entry = demo_entry_with_labels()
+
+    response = client.post("/api/sources/preview", json={"entry": entry})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["entry"] == entry
+    assert body["complete"] is True
+    assert body["facts"] is None
+    assert body["concepts"] == 2
+    assert [example["semantic_id"] for example in body["examples"]] == ["demo:A", "demo:B"]
+
+
+def test_preview_of_invalid_entry_is_422(auth, catalog_state):
+    client = preview_client(auth, catalog_state, {})
+
+    response = client.post(
+        "/api/sources/preview", json={"entry": {"type": "unknown", "config": {}}}
+    )
+
+    assert response.status_code == 422
+    assert "Unknown source type" in response.json()["detail"]
+
+
+def test_preview_of_entry_with_unreachable_data_is_422(auth, catalog_state):
+    client = preview_client(auth, catalog_state, {})
+
+    response = client.post("/api/sources/preview", json={"entry": demo_entry_with_labels()})
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == f"Fetching failed: {DEMO_URL}"

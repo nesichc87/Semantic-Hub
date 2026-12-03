@@ -181,12 +181,17 @@ def preview_source(
         raise HTTPException(status_code=403, detail="User proposals are disabled")
     try:
         if body.entry is not None:
-            raise ValueError("Checking an entry is not supported yet")
+            return _preview_entry(body.entry.model_dump(), fetcher)
         return _preview_location(body, fetcher)
     except BlockedAddressError as exc:
         raise HTTPException(status_code=422, detail=BLOCKED_LOCATION) from exc
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+def _preview_entry(entry: dict, fetcher: SafeFetcher) -> dict:
+    """Load a complete entry from its own locations and sample it; nothing is analysed."""
+    sample = sample_entry(entry, fetcher)
+    return {"entry": entry, "complete": True, "facts": None, **sample, "warnings": []}
 
 
 def _preview_location(body: PreviewRequest, fetcher: SafeFetcher) -> dict:
