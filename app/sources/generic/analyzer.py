@@ -44,6 +44,14 @@ DESCRIPTIONS = (
     SCHEMA + "description",
 )
 
+EQUIVALENCE = re.compile(r"[#/](sameAs|exactMatch|equivalentClass|equivalentProperty)$")
+# Domain and range predicates, in this order of preference.
+DOMAINS = (
+    (RDFS + "domain", RDFS + "range"),
+    (SCHEMA + "domainIncludes", SCHEMA + "rangeIncludes"),
+)
+XSD_NAMESPACE = "http://www.w3.org/2001/XMLSchema#"
+
 DEFAULT_SOURCE_ID = "source"
 
 
@@ -98,6 +106,8 @@ def suggest_rdf_config(
     used = {str(p) for s in concepts for p in graph.predicates(s, None)}
     labels = [p for p in LABELS if p in used]
     descriptions = [p for p in DESCRIPTIONS if p in used]
+    equivalence = sorted(p for p in used if EQUIVALENCE.search(p))
+    properties = _suggest_properties(graph)
 
     bindings = {str(ns): name for name, ns in graph.namespaces() if name}
     source_id = source_id or source_id_from_location(location)
@@ -106,7 +116,7 @@ def suggest_rdf_config(
         prefix = f"{bound}:" if bound else f"{source_id}:"
 
     names = _PrefixedNames(bindings)
-    return {
+    config = {
         "id": source_id,
         "prefix": prefix,
         "namespace": namespace,
@@ -116,8 +126,31 @@ def suggest_rdf_config(
         "label": [names.short(p) for p in labels],
         "description": [names.short(p) for p in descriptions],
         "name_from": "label_or_local" if labels else "local_name",
-        "prefixes": names.used(),
     }
+    if equivalence:
+        config["equivalence"] = [names.short(p) for p in equivalence]
+    if properties is not None:
+        config["properties"] = {key: names.short(p) for key, p in properties.items()}
+        config["compact"] = {XSD_NAMESPACE: "xs:"}
+    # Last, because only now it is known which prefixes are used.
+    config["prefixes"] = names.used()
+    return config
+
+def _suggest_properties(graph: Graph) -> dict[str, str] | None:
+    """Property predicates if the graph uses domain declarations, else None."""
+    for domain, range_ in DOMAINS:
+        holders = set(graph.subjects(URIRef(domain), None))
+        if not holders:
+            continue
+        used = {str(p) for s in holders for p in graph.predicates(s, None)}
+        description = next((p for p in DESCRIPTIONS if p in used), RDFS + "comment")
+        return {
+            "domain": domain,
+            "superclass": RDFS + "subClassOf",
+            "range": range_,
+            "description": description,
+        }
+    return None
 
 
 class _PrefixedNames:

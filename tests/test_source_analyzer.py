@@ -57,6 +57,37 @@ UNBOUND = """
 <https://example.org/plain#B> a <http://www.w3.org/2002/07/owl#Class> .
 """
 
+WITH_PROPERTIES = """
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix ex: <https://example.org/vocab#> .
+
+ex:Wire a owl:Class ;
+    rdfs:label "Wire"@en ;
+    owl:equivalentClass ex:Conductor ;
+    skos:exactMatch <https://other.example/Wire> .
+ex:Conductor a owl:Class .
+ex:length a owl:DatatypeProperty ;
+    rdfs:domain ex:Wire ;
+    rdfs:range xsd:double ;
+    skos:definition "Length of the wire."@en .
+"""
+
+SCHEMA_STYLE = """
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix schema: <https://schema.org/> .
+
+schema:Thing a rdfs:Class ;
+    rdfs:label "Thing" .
+schema:name a rdf:Property ;
+    schema:domainIncludes schema:Thing ;
+    schema:rangeIncludes schema:Text ;
+    rdfs:comment "The name of the item." .
+"""
+
 
 def parse(text: str) -> Graph:
     graph = Graph()
@@ -136,3 +167,40 @@ def test_graph_without_typed_subjects_is_rejected():
 )
 def test_source_id_from_location(location, expected):
     assert source_id_from_location(location) == expected
+
+
+def test_suggests_equivalence_properties_and_compact_names():
+    config = suggest_rdf_config(parse(WITH_PROPERTIES), LOCATION, "turtle")
+
+    assert config["equivalence"] == ["owl:equivalentClass", "skos:exactMatch"]
+    assert config["properties"] == {
+        "domain": "rdfs:domain",
+        "superclass": "rdfs:subClassOf",
+        "range": "rdfs:range",
+        "description": "skos:definition",
+    }
+    assert config["compact"] == {"http://www.w3.org/2001/XMLSchema#": "xs:"}
+
+
+def test_suggested_properties_are_resolved_by_the_source():
+    config = suggest_rdf_config(parse(WITH_PROPERTIES), LOCATION, "turtle")
+    source = GenericRDFSource(
+        RDFSourceConfig.model_validate(config), lambda location, fmt: WITH_PROPERTIES.encode()
+    )
+
+    concept = source.resolve("ex:Wire")
+
+    assert [p.data_type for p in concept.properties] == ["xs:double"]
+    assert [p.description for p in concept.properties] == ["Length of the wire."]
+
+
+def test_suggests_schema_org_style_properties():
+    config = suggest_rdf_config(parse(SCHEMA_STYLE), LOCATION, "turtle")
+
+    assert config["types"] == ["rdfs:Class"]
+    assert config["properties"] == {
+        "domain": "schema:domainIncludes",
+        "superclass": "rdfs:subClassOf",
+        "range": "schema:rangeIncludes",
+        "description": "rdfs:comment",
+    }
