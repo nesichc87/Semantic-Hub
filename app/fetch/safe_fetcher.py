@@ -2,8 +2,9 @@
 
 Only http and https URLs are allowed. Host names are resolved and every
 address is checked; only globally reachable unicast addresses are
-allowed. Pinned connections, redirects, size and time limits and the
-content type check are added in later steps.
+allowed. The connection goes to a checked address, every redirect
+target is checked like a new URL, size and time are limited and HTML
+pages are rejected.
 """
 
 import http.client
@@ -12,6 +13,7 @@ import socket
 import ssl
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from urllib.parse import urljoin, urlsplit
 
 
@@ -94,7 +96,22 @@ ACCEPT = {
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, */*;q=0.1",
 }
 
+# Used when the format is not known yet (preview); the content type of the
+# answer then helps to detect the format.
+ACCEPT_ANY = (
+    "text/turtle, application/ld+json;q=0.9, application/rdf+xml;q=0.8, "
+    "application/xml;q=0.5, */*;q=0.1"
+)
+
 USER_AGENT = "Semantic-Hub/0.2"
+
+
+@dataclass(frozen=True)
+class FetchResult:
+    """Body and content type (lower case, without parameters) of a fetched resource."""
+
+    body: bytes
+    content_type: str
 REDIRECT_STATUSES = {301, 302, 303, 307, 308}
 MAX_BYTES = 50 * 1024 * 1024
 TOTAL_TIMEOUT = 120
@@ -152,18 +169,22 @@ class SafeFetcher:
         self._context = ssl.create_default_context()
 
     def __call__(self, location: str, fmt: str) -> bytes:
+        return self.fetch(location, fmt).body
+
+    def fetch(self, location: str, fmt: str | None = None) -> FetchResult:
+        """Fetch a resource; without a format, all RDF formats are accepted."""
         deadline = self._clock() + self._total_timeout
         url = location
         for _ in range(self._max_redirects + 1):
-            redirect, body = self._get(url, fmt, deadline)
+            redirect, body, content_type = self._get(url, fmt, deadline)
             if redirect is None:
-                return body
+                return FetchResult(body, content_type)
             # Every redirect target is checked like a new URL in the next round.
             url = urljoin(url, redirect)
         raise FetchError(f"More than {self._max_redirects} redirects: {location}")
 
-    def _get(self, url: str, fmt: str, deadline: float) -> tuple[str | None, bytes]:
-        """One request. Returns the redirect target (or None) and the body."""
+    def _get(self, url: str, fmt: str | None, deadline: float) -> tuple[str | None, bytes, str]:
+        """One request. Returns the redirect target (or None), the body and the content type."""
         self._check_deadline(deadline, url)
         scheme, host, port = check_url(url)
         addresses = resolve_allowed(host, port, self._resolver, self._is_allowed)
@@ -172,7 +193,8 @@ class SafeFetcher:
         target = parts.path or "/"
         if parts.query:
             target += "?" + parts.query
-        headers = {"Accept": ACCEPT.get(fmt, "*/*"), "User-Agent": USER_AGENT}
+        accept = ACCEPT_ANY if fmt is None else ACCEPT.get(fmt, "*/*")
+        headers = {"Accept": accept, "User-Agent": USER_AGENT}
 
         connection = self._connect(scheme, host, port, addresses)
         try:
@@ -182,13 +204,13 @@ class SafeFetcher:
                 redirect = response.getheader("Location")
                 if not redirect:
                     raise FetchError(f"HTTP {response.status} without Location: {url}")
-                return redirect, b""
+                return redirect, b"", ""
             if not 200 <= response.status < 300:
                 raise FetchError(f"HTTP {response.status} for {url}")
             content_type = (response.getheader("Content-Type") or "").split(";", 1)[0].strip().lower()
             if content_type in HTML_TYPES:
                 raise FetchError(f"HTML page instead of data: {url}")
-            return None, self._read_limited(response, url, deadline)
+            return None, self._read_limited(response, url, deadline), content_type
         except (OSError, http.client.HTTPException) as exc:
             raise FetchError(f"Fetching failed: {url}") from exc
         finally:

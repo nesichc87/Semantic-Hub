@@ -290,3 +290,35 @@ def test_other_content_types_are_accepted(server, content_type):
     server.routes["/raw.ttl"] = (200, {"Content-Type": content_type}, b"@prefix ex: <x> .")
 
     assert local_fetcher()(f"http://data.example:{server.port}/raw.ttl", "turtle")
+
+
+def test_fetch_returns_body_and_normalized_content_type(server):
+    server.routes["/vocab"] = (
+        200,
+        {"Content-Type": "Text/Turtle; charset=utf-8"},
+        b"@prefix ex: <x> .",
+    )
+
+    result = local_fetcher().fetch(f"http://data.example:{server.port}/vocab", "turtle")
+
+    assert result.body == b"@prefix ex: <x> ."
+    assert result.content_type == "text/turtle"
+
+
+def test_fetch_without_format_accepts_all_rdf_formats(server):
+    server.routes["/vocab"] = TURTLE
+
+    local_fetcher().fetch(f"http://data.example:{server.port}/vocab")
+
+    accept = server.requests[0][1]["Accept"]
+    for media_type in ("text/turtle", "application/ld+json", "application/rdf+xml", "*/*"):
+        assert media_type in accept
+
+
+def test_fetch_reports_content_type_of_redirect_target(server):
+    server.routes["/old"] = (302, {"Location": "/new"}, b"")
+    server.routes["/new"] = (200, {"Content-Type": "application/ld+json"}, b"{}")
+
+    result = local_fetcher().fetch(f"http://data.example:{server.port}/old")
+
+    assert result.content_type == "application/ld+json"
