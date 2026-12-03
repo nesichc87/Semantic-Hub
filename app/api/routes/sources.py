@@ -20,12 +20,21 @@ from app.catalog.repository import CatalogConflictError, SourceCatalog, SourceRe
 from app.catalog.seed import SeedSource, activate_seed
 from app.catalog.worker import LOADABLE_STATUSES, SourceWorker
 from app.fetch.safe_fetcher import BlockedAddressError, SafeFetcher
-from app.sources.generic.analyzer import describe_rdf, sample_entry, suggest_rdf_config
+from app.sources.generic.analyzer import (
+    describe_rdf,
+    describe_table,
+    describe_xsd,
+    sample_entry,
+    suggest_rdf_config,
+    suggest_table_config,
+    suggest_xsd_config,
+)
 from app.sources.generic.formats import (
     format_from_content_type,
     format_from_location,
     raw_github_url,
 )
+from app.sources.generic.table import read_table
 
 
 router = APIRouter(prefix="/sources", tags=["Sources"])
@@ -143,6 +152,7 @@ class PreviewResponse(BaseModel):
 
 
 RDF_FORMATS = ("turtle", "json-ld", "xml")
+MISSING_IDENTIFIER = "Assign the identifier column."
 # Without host or address, so that the preview cannot be used to probe internal names.
 BLOCKED_LOCATION = "The location is not allowed (only public http and https addresses)"
 
@@ -187,20 +197,63 @@ def _preview_location(body: PreviewRequest, fetcher: SafeFetcher) -> dict:
     fmt = fmt or format_from_content_type(result.content_type)
     if fmt is None:
         raise ValueError("The format could not be detected; please give 'format'")
-    if fmt not in RDF_FORMATS:
-        raise ValueError(f"Preview of format '{fmt}' is not supported yet")
+    if fmt in RDF_FORMATS:
+        return _preview_rdf(body, location, fmt, result.body, fetcher)
+    if fmt == "xsd":
+        return _preview_xsd(body, location, result.body, fetcher)
+    return _preview_table(body, location, fmt, result.body, fetcher)
 
-    graph = _parse_graph(result.body, fmt)
+def _preview_rdf(
+    body: PreviewRequest, location: str, fmt: str, data: bytes, fetcher: SafeFetcher
+) -> dict:
+    graph = _parse_graph(data, fmt)
     config = suggest_rdf_config(graph, location, fmt, body.source_id, body.prefix)
-    entry = {"type": "rdf", "config": config}
-    sample = sample_entry(entry, _prefetched(location, result.body, fetcher))
-    return {
-        "entry": entry,
-        "complete": True,
-        "facts": describe_rdf(graph, config["namespace"]),
-        **sample,
-        "warnings": [],
-    }
+    facts = describe_rdf(graph, config["namespace"])
+    return _with_sample({"type": "rdf", "config": config}, facts, location, data, fetcher)
+
+
+def _preview_xsd(body: PreviewRequest, location: str, data: bytes, fetcher: SafeFetcher) -> dict:
+    config = suggest_xsd_config(data, location, body.source_id, body.prefix)
+    facts = describe_xsd(data)
+    return _with_sample({"type": "xsd", "config": config}, facts, location, data, fetcher)
+
+
+def _preview_table(
+    body: PreviewRequest, location: str, fmt: str, data: bytes, fetcher: SafeFetcher
+) -> dict:
+    hints = body.table or TableHints()
+    table = read_table(data, fmt, location, hints.sheet, hints.delimiter)
+    config = suggest_table_config(
+        table,
+        location,
+        fmt,
+        body.source_id,
+        body.prefix,
+        sheet=hints.sheet,
+        header_row=hints.header_row,
+        delimiter=hints.delimiter,
+        columns=hints.columns,
+    )
+    entry = {"type": "table", "config": config}
+    facts = describe_table(table, config["header_row"])
+    if "id" not in config["columns"]:
+        return {
+            "entry": entry,
+            "complete": False,
+            "facts": facts,
+            "concepts": None,
+            "examples": None,
+            "warnings": [MISSING_IDENTIFIER],
+        }
+    return _with_sample(entry, facts, location, data, fetcher)
+
+
+def _with_sample(
+    entry: dict, facts: dict, location: str, data: bytes, fetcher: SafeFetcher
+) -> dict:
+    """Complete preview: the entry is loaded from the fetched data and sampled."""
+    sample = sample_entry(entry, _prefetched(location, data, fetcher))
+    return {"entry": entry, "complete": True, "facts": facts, **sample, "warnings": []}
 
 
 def _parse_graph(data: bytes, fmt: str) -> Graph:

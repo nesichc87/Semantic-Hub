@@ -738,3 +738,75 @@ def test_preview_of_unparsable_rdf_is_422(auth, catalog_state):
 
     assert response.status_code == 422
     assert "parse" in response.json()["detail"]
+
+
+WIRES_URL = "https://data.example/wires.xsd"
+WIRES_XSD = b"""<?xml version="1.0"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:w="urn:wires" targetNamespace="urn:wires">
+  <xs:complexType name="Wire"/>
+</xs:schema>"""
+
+UNITS_URL = "https://data.example/units.csv"
+UNITS_CSV = b"Code;Name\nm;Metre\nkg;Kilogram\n"
+GROUPS_CSV = b"Group;Value\na;1\na;1\n"
+
+
+def test_preview_suggests_xsd_entry(auth, catalog_state):
+    client = preview_client(auth, catalog_state, {WIRES_URL: (WIRES_XSD, "application/xml")})
+
+    response = client.post("/api/sources/preview", json={"location": WIRES_URL})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["entry"]["type"] == "xsd"
+    assert body["entry"]["config"]["prefix"] == "w:"
+    assert body["facts"]["target_namespace"] == "urn:wires"
+    assert body["concepts"] == 1
+    assert body["examples"][0]["semantic_id"] == "w:Wire"
+
+
+def test_preview_suggests_table_entry(auth, catalog_state):
+    client = preview_client(auth, catalog_state, {UNITS_URL: (UNITS_CSV, "text/csv")})
+
+    response = client.post("/api/sources/preview", json={"location": UNITS_URL})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["entry"]["type"] == "table"
+    assert body["entry"]["config"]["columns"] == {"id": "Code", "name": "Name"}
+    assert body["complete"] is True
+    assert body["facts"]["header_row"] == 1
+    assert body["facts"]["row_count"] == 2
+    assert body["concepts"] == 2
+
+
+def test_preview_of_table_without_identifier_column_is_incomplete(auth, catalog_state):
+    client = preview_client(auth, catalog_state, {UNITS_URL: (GROUPS_CSV, "text/csv")})
+
+    response = client.post("/api/sources/preview", json={"location": UNITS_URL})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["complete"] is False
+    assert body["concepts"] is None
+    assert body["examples"] is None
+    assert body["warnings"] == ["Assign the identifier column."]
+    assert [column["name"] for column in body["facts"]["columns"]] == ["Group", "Value"]
+
+
+def test_preview_of_table_uses_given_columns(auth, catalog_state):
+    client = preview_client(auth, catalog_state, {UNITS_URL: (UNITS_CSV, "text/csv")})
+
+    response = client.post(
+        "/api/sources/preview",
+        json={"location": UNITS_URL, "table": {"columns": {"id": "Name"}}},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["entry"]["config"]["columns"] == {"id": "Name"}
+    assert [example["semantic_id"] for example in body["examples"]] == [
+        "units:Kilogram",
+        "units:Metre",
+    ]
