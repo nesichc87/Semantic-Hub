@@ -1,0 +1,152 @@
+"""Analysis of new sources for the preview: suggest a configuration.
+
+The suggestion is a starting point that the user can change before
+proposing the source. Hints are only taken where they are clear; the
+analysis does not load or register anything itself.
+"""
+
+import re
+from collections import Counter
+from urllib.parse import unquote, urlsplit
+
+from rdflib import Graph, URIRef
+from rdflib.namespace import RDF
+
+from app.sources.generic.formats import EXTENSIONS
+
+
+RDFS = "http://www.w3.org/2000/01/rdf-schema#"
+OWL = "http://www.w3.org/2002/07/owl#"
+SKOS = "http://www.w3.org/2004/02/skos/core#"
+DCTERMS = "http://purl.org/dc/terms/"
+SCHEMA = "https://schema.org/"
+QUDT = "http://qudt.org/schema/qudt/"
+
+# Fixed prefix names, used before the bindings of the analysed file.
+KNOWN_PREFIXES = {
+    "rdf": str(RDF),
+    "rdfs": RDFS,
+    "owl": OWL,
+    "skos": SKOS,
+    "dcterms": DCTERMS,
+    "schema": SCHEMA,
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+}
+
+CLASS_TYPES = (OWL + "Class", RDFS + "Class")
+LABELS = (RDFS + "label", SKOS + "prefLabel", SCHEMA + "name", DCTERMS + "title")
+# Order = priority; plain text descriptions come before ones that may contain markup.
+DESCRIPTIONS = (
+    SKOS + "definition",
+    QUDT + "plainTextDescription",
+    RDFS + "comment",
+    DCTERMS + "description",
+    SCHEMA + "description",
+)
+
+DEFAULT_SOURCE_ID = "source"
+
+
+def source_id_from_location(location: str) -> str:
+    """Source ID from the last path segment, without a known file extension.
+
+    Lower case; characters other than a-z, 0-9, ".", "_" and "-" become "-".
+    """
+    path = unquote(urlsplit(location).path).rstrip("/")
+    name = path.rsplit("/", 1)[-1].lower()
+    base, dot, extension = name.rpartition(".")
+    if dot and extension in EXTENSIONS:
+        name = base
+    name = re.sub(r"[^a-z0-9._-]+", "-", name).strip("-._")
+    return name or DEFAULT_SOURCE_ID
+
+
+def suggest_rdf_config(
+    graph: Graph,
+    location: str,
+    fmt: str,
+    source_id: str | None = None,
+    prefix: str | None = None,
+) -> dict:
+    """Suggest a configuration for a generic RDF source from a parsed graph.
+
+    Namespace: most frequent namespace of typed subjects. Types: owl:Class
+    or rdfs:Class if used there, else the most frequent type. Labels and
+    descriptions: the known predicates that the concepts actually use.
+    """
+    typed = {s for s in graph.subjects(RDF.type, None) if isinstance(s, URIRef)}
+    namespace_counts = Counter(_namespace_of(str(s)) for s in typed)
+    if not namespace_counts:
+        raise ValueError("No typed concepts found")
+    namespace = _most_frequent(namespace_counts)
+
+    in_namespace = [s for s in typed if str(s).startswith(namespace)]
+    type_counts = Counter(
+        str(o)
+        for s in in_namespace
+        for o in graph.objects(s, RDF.type)
+        if isinstance(o, URIRef)
+    )
+    if not type_counts:
+        raise ValueError("No typed concepts found")
+    types = [t for t in CLASS_TYPES if t in type_counts] or [_most_frequent(type_counts)]
+
+    type_refs = {URIRef(t) for t in types}
+    concepts = [
+        s for s in in_namespace if any(o in type_refs for o in graph.objects(s, RDF.type))
+    ]
+    used = {str(p) for s in concepts for p in graph.predicates(s, None)}
+    labels = [p for p in LABELS if p in used]
+    descriptions = [p for p in DESCRIPTIONS if p in used]
+
+    bindings = {str(ns): name for name, ns in graph.namespaces() if name}
+    source_id = source_id or source_id_from_location(location)
+    if prefix is None:
+        bound = bindings.get(namespace)
+        prefix = f"{bound}:" if bound else f"{source_id}:"
+
+    names = _PrefixedNames(bindings)
+    return {
+        "id": source_id,
+        "prefix": prefix,
+        "namespace": namespace,
+        "locations": [location],
+        "format": fmt,
+        "types": [names.short(t) for t in types],
+        "label": [names.short(p) for p in labels],
+        "description": [names.short(p) for p in descriptions],
+        "name_from": "label_or_local" if labels else "local_name",
+        "prefixes": names.used(),
+    }
+
+
+class _PrefixedNames:
+    """Writes IRIs as prefixed names and remembers which prefixes were used."""
+
+    def __init__(self, bindings: dict[str, str]):
+        file_prefixes = sorted(
+            (name, ns) for ns, name in bindings.items() if name not in KNOWN_PREFIXES
+        )
+        self._candidates = [*KNOWN_PREFIXES.items(), *file_prefixes]
+        self._used: dict[str, str] = {}
+
+    def short(self, iri: str) -> str:
+        for name, ns in self._candidates:
+            local = iri[len(ns):]
+            if iri.startswith(ns) and local and not re.search(r"[/#]", local):
+                self._used[name] = ns
+                return f"{name}:{local}"
+        return iri
+
+    def used(self) -> dict[str, str]:
+        return dict(sorted(self._used.items()))
+
+
+def _namespace_of(iri: str) -> str:
+    cut = max(iri.rfind("#"), iri.rfind("/"))
+    return iri[: cut + 1]
+
+
+def _most_frequent(counts: Counter) -> str:
+    """Most frequent key; ties are broken alphabetically, so the result is stable."""
+    return min(counts, key=lambda key: (-counts[key], key))
