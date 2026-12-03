@@ -93,6 +93,12 @@ class GenericXSDSource(SemanticSource):
         """Load the schema now (if not loaded yet); return the number of named types."""
         return len(self._get_types())
 
+    def semantic_ids(self) -> list[str]:
+        """Semantic IDs of all named types with a known prefix, sorted; loads if needed."""
+        types = self._get_types()
+        ids = (self._to_semantic_id(xsd_type) for xsd_type in types.values())
+        return sorted(semantic_id for semantic_id in ids if semantic_id is not None)
+
     # ---------- Loading ----------
 
     def _get_types(self) -> dict[tuple[str | None, str], _XsdType]:

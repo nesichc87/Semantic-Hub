@@ -77,6 +77,10 @@ class GenericTableSource(SemanticSource):
         """Load the table now (if not loaded yet); return the number of rows with an identifier."""
         return len(self._get_rows())
 
+    def semantic_ids(self) -> list[str]:
+        """Semantic IDs of all rows with an identifier, sorted; loads the table if needed."""
+        return sorted(self.config.prefix + key for key in self._get_rows())
+
     def equivalents(self) -> dict[str, set[str]]:
         """Entries of the equivalence column per semantic ID."""
         return {

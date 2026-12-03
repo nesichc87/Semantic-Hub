@@ -220,3 +220,9 @@ def test_load_fetches_immediately_and_returns_type_count():
 
     assert make_source(fetch).load() == 4  # Base, Wire, LengthValue, Positive
     assert fetch.calls == [(LOCATION, "xsd")]
+
+
+def test_semantic_ids_lists_named_types_sorted():
+    source = make_source(FakeFetch({LOCATION: MAIN}))
+
+    assert source.semantic_ids() == ["m:Base", "m:LengthValue", "m:Positive", "m:Wire"]
