@@ -1,16 +1,8 @@
 import pytest
-from sqlalchemy import create_engine
+
 
 from app.auth.settings import USER_PROPOSALS, SettingsStore
-from app.catalog.db import upgrade_database
 
-
-@pytest.fixture
-def engine(catalog_url):
-    upgrade_database(catalog_url)
-    engine = create_engine(catalog_url)
-    yield engine
-    engine.dispose()
 
 
 def test_user_proposals_are_off_by_default(engine):

@@ -2,10 +2,9 @@ from datetime import datetime, timezone
 
 import pytest
 from argon2 import PasswordHasher
-from sqlalchemy import create_engine, text
+from sqlalchemy import  text
 
 from app.auth.accounts import AccountStore
-from app.catalog.db import upgrade_database
 
 
 START = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
@@ -13,13 +12,6 @@ PASSWORD = "correct horse battery"
 # Weak parameters keep the tests fast; production uses the library defaults.
 FAST_HASHER = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
 
-
-@pytest.fixture
-def engine(catalog_url):
-    upgrade_database(catalog_url)
-    engine = create_engine(catalog_url)
-    yield engine
-    engine.dispose()
 
 
 @pytest.fixture

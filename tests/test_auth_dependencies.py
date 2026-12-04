@@ -1,26 +1,18 @@
 import pytest
-from argon2 import PasswordHasher
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
 
-from app.auth.accounts import AccountStore
 from app.auth.dependencies import (
     CSRF_HEADER,
     SESSION_COOKIE,
-    AuthServices,
     optional_session,
     require_admin,
     require_user,
 )
-from app.auth.rate_limit import LoginRateLimiter
-from app.auth.sessions import SessionStore
-from app.auth.settings import SettingsStore
-from app.catalog.db import upgrade_database
+
 
 
 PASSWORD = "correct horse battery"
-FAST_HASHER = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
 
 
 def make_app(auth):
@@ -45,19 +37,6 @@ def make_app(auth):
 
     return app
 
-
-@pytest.fixture
-def auth(catalog_url):
-    upgrade_database(catalog_url)
-    engine = create_engine(catalog_url)
-    yield AuthServices(
-        accounts=AccountStore(engine, hasher=FAST_HASHER),
-        sessions=SessionStore(engine),
-        limiter=LoginRateLimiter(),
-        settings=SettingsStore(engine),
-        cookie_secure=False,
-    )
-    engine.dispose()
 
 
 def log_in(auth, client, username, role):
