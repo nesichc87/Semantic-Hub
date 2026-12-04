@@ -1,9 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import create_engine
 
-from app.catalog.db import upgrade_database
 from app.catalog.repository import CatalogConflictError, SourceCatalog
 
 
@@ -21,13 +19,6 @@ class StepClock:
         self.calls += 1
         return value
 
-
-@pytest.fixture
-def engine(catalog_url):
-    upgrade_database(catalog_url)
-    engine = create_engine(catalog_url)
-    yield engine
-    engine.dispose()
 
 
 def make_catalog(engine, reserved_prefixes=()):

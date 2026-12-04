@@ -1,19 +1,13 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from argon2 import PasswordHasher
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
 
 from app.api.routes import auth as auth_routes
 from app.api.routes import sources as source_routes
-from app.auth.accounts import AccountStore
-from app.auth.dependencies import CSRF_COOKIE, CSRF_HEADER, AuthServices
-from app.auth.rate_limit import LoginRateLimiter
-from app.auth.sessions import SessionStore
-from app.auth.settings import USER_PROPOSALS, SettingsStore
-from app.catalog.db import upgrade_database
+from app.auth.dependencies import CSRF_COOKIE, CSRF_HEADER
+from app.auth.settings import USER_PROPOSALS
 from app.catalog.repository import SourceCatalog
 from app.catalog.runtime import BUILTIN_IDS, BUILTIN_PREFIXES, CatalogState
 from app.catalog.seed import SeedSource
@@ -21,7 +15,7 @@ from app.fetch.safe_fetcher import BlockedAddressError, FetchError, FetchResult
 
 
 PASSWORD = "correct horse battery"
-FAST_HASHER = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
+
 
 
 def rdf_entry(source_id="demo", prefix="demo:"):
@@ -36,24 +30,6 @@ def rdf_entry(source_id="demo", prefix="demo:"):
         },
     }
 
-
-@pytest.fixture
-def engine(catalog_url):
-    upgrade_database(catalog_url)
-    engine = create_engine(catalog_url)
-    yield engine
-    engine.dispose()
-
-
-@pytest.fixture
-def auth(engine):
-    return AuthServices(
-        accounts=AccountStore(engine, hasher=FAST_HASHER),
-        sessions=SessionStore(engine),
-        limiter=LoginRateLimiter(),
-        settings=SettingsStore(engine),
-        cookie_secure=False,
-    )
 
 
 @pytest.fixture

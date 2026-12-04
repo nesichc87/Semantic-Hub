@@ -2,11 +2,10 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from argon2 import PasswordHasher
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 
 from app.auth.accounts import AccountStore
 from app.auth.sessions import SessionStore
-from app.catalog.db import upgrade_database
 
 
 START = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
@@ -20,13 +19,6 @@ class Clock:
     def __call__(self) -> datetime:
         return self.now
 
-
-@pytest.fixture
-def engine(catalog_url):
-    upgrade_database(catalog_url)
-    engine = create_engine(catalog_url)
-    yield engine
-    engine.dispose()
 
 
 @pytest.fixture
