@@ -20,6 +20,8 @@ from app.catalog.repository import CatalogConflictError, SourceCatalog, SourceRe
 from app.catalog.seed import SeedSource, activate_seed
 from app.catalog.worker import LOADABLE_STATUSES, SourceWorker
 from app.fetch.safe_fetcher import BlockedAddressError, SafeFetcher
+from app.catalog.downloads import find_locations
+from app.sources.generic.context import describe_context
 from app.sources.generic.analyzer import (
     describe_rdf,
     describe_table,
@@ -294,6 +296,82 @@ def _prefetched(location: str, data: bytes, fetcher: SafeFetcher):
         return data if requested == location else fetcher(requested, fmt)
 
     return fetch
+
+CATALOG_SOURCES_UNCHECKED = "Catalog sources could not be checked"
+DOWNLOADS_UNAVAILABLE = "Download table unavailable"
+ABSOLUTE_IRI = ("http://", "https://")
+
+
+class ContextRequest(BaseModel):
+    """Location of a JSON-LD context to analyse."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    location: str = Field(min_length=1)
+
+
+class ContextNamespace(BaseModel):
+    """A namespace of the context with the known locations of its file."""
+
+    namespace: str
+    prefix: str | None
+    references: int
+    hits: list[dict]
+    try_preview: bool
+
+
+class ContextResponse(BaseModel):
+    """Namespaces and imported contexts of a JSON-LD context, with warnings."""
+
+    namespaces: list[ContextNamespace]
+    imports: list[str]
+    warnings: list[str]
+
+
+@router.post("/context", response_model=ContextResponse)
+def analyse_context(
+    body: ContextRequest,
+    request: Request,
+    active: ActiveSession = Depends(require_user),
+    auth: AuthServices = Depends(get_auth),
+    fetcher: SafeFetcher = Depends(get_fetcher),
+    catalog: SourceCatalog | None = Depends(optional_catalog),
+):
+    """List the namespaces of a JSON-LD context and where their files can be fetched.
+
+    Allowed for the same callers as the preview. Hits come from the sources
+    the caller may see, the seed list (admins only) and the download table.
+    A namespace without hits can be tried as a location in the preview.
+    """
+    if not _is_admin(active) and not auth.settings.user_proposals_enabled():
+        raise HTTPException(status_code=403, detail="User proposals are disabled")
+    try:
+        result = fetcher.fetch(raw_github_url(body.location), "json-ld")
+        context = describe_context(result.body)
+    except BlockedAddressError as exc:
+        raise HTTPException(status_code=422, detail=BLOCKED_LOCATION) from exc
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    warnings = []
+    records = []
+    if catalog is None:
+        warnings.append(CATALOG_SOURCES_UNCHECKED)
+    else:
+        visible = (_visible(record, active) for record in catalog.list_sources())
+        records = [record for record in visible if record is not None]
+    table = getattr(request.app.state, "downloads", None)
+    if table is None:
+        warnings.append(DOWNLOADS_UNAVAILABLE)
+        table = []
+    seeds = getattr(request.app.state, "seeds", None) if _is_admin(active) else None
+
+    namespaces = []
+    for row in context["namespaces"]:
+        hits = find_locations(row["namespace"], table, records, seeds or [])
+        try_preview = not hits and row["namespace"].startswith(ABSOLUTE_IRI)
+        namespaces.append({**row, "hits": hits, "try_preview": try_preview})
+    return {"namespaces": namespaces, "imports": context["imports"], "warnings": warnings}
 
 
 VISIBLE_LOADS = 10
