@@ -8,6 +8,7 @@ note. The note is only shown, never taken over. The file is only read.
 import json
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -26,7 +27,7 @@ class DownloadEntry(BaseModel):
     namespace: str = Field(min_length=1)
     name: str = Field(min_length=1)
     location: str = Field(min_length=1)
-    format: str | None = None
+    format: Literal["turtle", "json-ld", "xml", "xsd", "xlsx", "csv"] | None = None
     license_note: str | None = None
 
 

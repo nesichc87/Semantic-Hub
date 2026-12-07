@@ -53,9 +53,17 @@ def test_shipped_downloads_file_is_valid():
         [{**MINIMAL, "url": "https://example.org/other.ttl"}],
         [{key: value for key, value in MINIMAL.items() if key != "location"}],
         [{**MINIMAL, "name": ""}],
+        [{**MINIMAL, "format": "ttl"}],
         [MINIMAL, {**MINIMAL, "name": "Same namespace"}],
     ],
-    ids=["not-a-list", "unknown-field", "missing-location", "empty-name", "duplicate-namespace"],
+    ids=[
+        "not-a-list",
+        "unknown-field",
+        "missing-location",
+        "empty-name",
+        "unknown-format",
+        "duplicate-namespace",
+    ],
 )
 def test_load_downloads_rejects_invalid_file(tmp_path, data):
     with pytest.raises(ValueError):
