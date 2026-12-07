@@ -168,3 +168,27 @@ def test_fetcher_for_previews_is_available_while_app_is_running(tmp_path, monkey
         assert isinstance(app.state.fetcher, SafeFetcher)
 
     assert app.state.fetcher is None
+
+
+def test_download_table_is_available_while_app_is_running(tmp_path, monkeypatch):
+    monkeypatch.setenv("SEMANTIC_HUB_DATABASE_URL", sqlite_url(tmp_path / "catalog.db"))
+    monkeypatch.setenv("SEMANTIC_HUB_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.delenv("SEMANTIC_HUB_SEED_SOURCES", raising=False)
+
+    with TestClient(app):
+        assert app.state.downloads == []
+
+    assert app.state.downloads is None
+
+
+def test_app_starts_without_readable_download_table(tmp_path, monkeypatch):
+    monkeypatch.setenv("SEMANTIC_HUB_DATABASE_URL", sqlite_url(tmp_path / "catalog.db"))
+    monkeypatch.setenv("SEMANTIC_HUB_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.delenv("SEMANTIC_HUB_SEED_SOURCES", raising=False)
+    monkeypatch.setattr("app.main.DEFAULT_DOWNLOADS_PATH", tmp_path / "missing.json")
+
+    with TestClient(app) as client:
+        assert app.state.downloads is None
+        health = client.get("/health")
+
+    assert health.status_code == 200

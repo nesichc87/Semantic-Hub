@@ -132,6 +132,7 @@ GET  /api/sources
 GET  /api/sources/{id}
 POST /api/sources
 POST /api/sources/preview
+POST /api/sources/context
 POST /api/sources/{id}/approve
 POST /api/sources/{id}/reject
 POST /api/sources/{id}/reload
@@ -165,8 +166,8 @@ Error responses:
 - `403` – missing or wrong `X-CSRF-Token`, the admin role is needed, or user proposals are disabled
 - `404` – unknown or hidden source
 - `409` – source ID or prefix already taken, or the action is not allowed in the current status
-- `422` – invalid entry, configuration or request body; for the preview also a location or data that cannot be fetched or used
-- `503` – the catalog database, the source worker or (for the preview) the fetcher is not available
+- `422` – invalid entry, configuration or request body; for the preview and the context analysis also a location or data that cannot be fetched or used
+- `503` – the catalog database, the source worker or (for the preview and the context analysis) the fetcher is not available
 
 #### Preview
 
@@ -190,6 +191,19 @@ Response (`200`):
 - `warnings` – conflicts with existing or reserved source IDs and prefixes (the same rules as `POST /api/sources`), or a note that they could not be checked.
 
 The suggestion is a starting point: types, label and description predicates and the column mapping are derived from the data and should be checked. Data is fetched with the same limits as the source worker (see [Architecture](architecture.md#fetching-and-caching-in-development)). Problems with the location or the data answer `422` with a message; a location with a non-public address answers `422` without naming the address.
+
+#### Context analysis
+
+`POST /api/sources/context` lists the namespaces a JSON-LD context refers to and where their files can be fetched; nothing is stored. It is allowed for the same callers as the preview. The body is `{"location": "..."}`. The context is fetched like a preview location and read as plain JSON; imported contexts are listed but not fetched.
+
+The response (`200`) has the form `{"namespaces": [{"namespace": "https://schema.org/", "prefix": "schema", "references": 36, "hits": [], "try_preview": true}], "imports": [], "warnings": []}`:
+
+- `namespaces` – one row per namespace found in prefix definitions, scoped `@vocab` entries and full IRIs of terms; `prefix` is `null` if no prefix is bound to it. `references` counts the term definitions and `@vocab` entries that point to the namespace (datatypes in `@type` are not counted). Sorted by `references`, then by namespace.
+- `hits` – known locations of the namespace's file, compared exactly: catalog sources the caller may see (with their `status`), seed sources (admins only), then the download table. Each hit has `origin` (`catalog`, `seed` or `table`), `source_id`, `status`, `locations`, `format` and `license`. Only RDF sources carry a namespace, so XSD and table sources are only found through the download table. The built-in sources are not found yet.
+- `try_preview` – `true` if there is no hit; the namespace itself can then be tried as a location in the preview.
+- `warnings` – a note if the catalog or the download table could not be used.
+
+Problems with the location or the data answer `422` as in the preview, including data that is not a JSON-LD context.
 
 ### Seed sources (in development)
 

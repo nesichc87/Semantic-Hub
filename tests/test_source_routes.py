@@ -8,6 +8,7 @@ from app.api.routes import auth as auth_routes
 from app.api.routes import sources as source_routes
 from app.auth.dependencies import CSRF_COOKIE, CSRF_HEADER
 from app.auth.settings import USER_PROPOSALS
+from app.catalog.downloads import DownloadEntry
 from app.catalog.repository import SourceCatalog
 from app.catalog.runtime import BUILTIN_IDS, BUILTIN_PREFIXES, CatalogState
 from app.catalog.seed import SeedSource
@@ -881,3 +882,122 @@ def test_preview_without_catalog_says_conflicts_were_not_checked(auth):
     assert response.json()["warnings"] == [
         "Conflicts with existing sources could not be checked"
     ]
+
+
+CONTEXT_URL = "https://data.example/context.jsonld"
+CONTEXT_JSON = b"""{"@context": {
+    "demo": "https://data.example/demo#",
+    "units": "https://units.example/",
+    "codes": "https://codes.example/",
+    "Wire": "demo:Wire",
+    "metre": "units:metre",
+    "code": "codes:code"
+}}"""
+UNITS_DOWNLOAD = DownloadEntry(
+    namespace="https://units.example/",
+    name="Units",
+    location="https://units.example/units.ttl",
+    format="turtle",
+)
+
+
+def context_client(auth, catalog_state, role="admin", answers=None):
+    if answers is None:
+        answers = {CONTEXT_URL: (CONTEXT_JSON, "application/ld+json")}
+    return logged_in_client(auth, catalog_state, role, fetcher=FakeFetcher(answers))
+
+
+def test_context_lists_namespaces_with_hits(auth, catalog_state):
+    make_active(catalog_state.catalog)
+    client = context_client(auth, catalog_state)
+    client.app.state.downloads = [UNITS_DOWNLOAD]
+    client.app.state.seeds = demo_seeds()
+
+    response = client.post("/api/sources/context", json={"location": CONTEXT_URL})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [
+        (row["namespace"], row["prefix"], row["references"], row["try_preview"])
+        for row in body["namespaces"]
+    ] == [
+        ("https://codes.example/", "codes", 1, True),
+        ("https://data.example/demo#", "demo", 1, False),
+        ("https://units.example/", "units", 1, False),
+    ]
+    codes, demo, units = body["namespaces"]
+    assert codes["hits"] == []
+    assert [(hit["origin"], hit["source_id"], hit["status"]) for hit in demo["hits"]] == [
+        ("catalog", "demo", "active"),
+        ("seed", "demo", None),
+        ("seed", "other", None),
+    ]
+    assert units["hits"] == [
+        {
+            "origin": "table",
+            "source_id": None,
+            "status": None,
+            "locations": ["https://units.example/units.ttl"],
+            "format": "turtle",
+            "license": None,
+        }
+    ]
+    assert body["imports"] == []
+    assert body["warnings"] == []
+
+
+def test_context_shows_users_only_sources_they_may_see(auth, catalog_state):
+    auth.settings.set(USER_PROPOSALS, True)
+    add_proposals(catalog_state.catalog)
+    client = context_client(auth, catalog_state, "user")
+    client.app.state.seeds = demo_seeds()
+
+    response = client.post("/api/sources/context", json={"location": CONTEXT_URL})
+
+    assert response.status_code == 200
+    demo = response.json()["namespaces"][1]
+    assert demo["namespace"] == "https://data.example/demo#"
+    assert sorted(hit["source_id"] for hit in demo["hits"]) == ["failed", "mine", "theirs"]
+
+
+def test_context_by_user_needs_user_proposals(auth, catalog_state):
+    client = context_client(auth, catalog_state, "user")
+
+    response = client.post("/api/sources/context", json={"location": CONTEXT_URL})
+
+    assert response.status_code == 403
+
+
+def test_context_of_unparsable_data_is_422(auth, catalog_state):
+    client = context_client(
+        auth, catalog_state, answers={CONTEXT_URL: (b"not json", "application/json")}
+    )
+
+    response = client.post("/api/sources/context", json={"location": CONTEXT_URL})
+
+    assert response.status_code == 422
+    assert "Could not parse the data as JSON" in response.json()["detail"]
+
+
+def test_context_of_blocked_location_does_not_reveal_the_address(auth, catalog_state):
+    blocked = BlockedAddressError("Address not allowed for host intranet.example: 10.0.0.1")
+    client = context_client(auth, catalog_state, answers={CONTEXT_URL: blocked})
+
+    response = client.post("/api/sources/context", json={"location": CONTEXT_URL})
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == source_routes.BLOCKED_LOCATION
+
+
+def test_context_without_catalog_and_download_table_warns(auth):
+    client = context_client(auth, CatalogState())
+
+    response = client.post("/api/sources/context", json={"location": CONTEXT_URL})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["warnings"] == [
+        source_routes.CATALOG_SOURCES_UNCHECKED,
+        source_routes.DOWNLOADS_UNAVAILABLE,
+    ]
+    assert all(row["try_preview"] for row in body["namespaces"])

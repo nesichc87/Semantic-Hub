@@ -16,6 +16,7 @@ from app.auth.runtime import init_auth
 from app.catalog.runtime import check_database, init_catalog, start_worker
 from app.catalog.seed import DEFAULT_SEED_PATH, load_seed
 from app.fetch.safe_fetcher import SafeFetcher
+from app.catalog.downloads import DEFAULT_DOWNLOADS_PATH, load_downloads
 
 
 logger = logging.getLogger(__name__)
@@ -55,6 +56,14 @@ def _load_seeds():
         logger.warning("Seed list unavailable: %s", exc, exc_info=True)
         return None
 
+def _load_downloads():
+    """Read the download table; a broken file only removes its hits from context analysis."""
+    try:
+        return load_downloads(DEFAULT_DOWNLOADS_PATH)
+    except Exception as exc:
+        logger.warning("Download table unavailable: %s", exc, exc_info=True)
+        return None
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Set up catalog, seed list, preview fetcher, auth and source worker; stop them at shutdown.
@@ -67,6 +76,7 @@ async def lifespan(app: FastAPI):
     app.state.catalog = state
     app.state.worker = None
     app.state.seeds = _load_seeds()
+    app.state.downloads = _load_downloads()
     app.state.fetcher = SafeFetcher()
     try:
         app.state.auth = init_auth(state, os.environ)
@@ -79,6 +89,7 @@ async def lifespan(app: FastAPI):
         app.state.worker = None
         app.state.auth = None
         app.state.seeds = None
+        app.state.downloads = None
         app.state.fetcher = None
         state.close()
         app.state.catalog = None

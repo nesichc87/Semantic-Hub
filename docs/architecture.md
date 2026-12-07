@@ -229,6 +229,7 @@ The catalog in `app/catalog/` holds the generic sources with their configuration
 - Status values: `proposed`, `approved`, `loading`, `active`, `error`, `rejected`, `disabled`.
 - `SourceCatalog.add` validates an entry `{"type": ..., "config": {...}}` with the source factory without loading it and stores it as `proposed`. A source ID that already exists, or a prefix that equals, starts with or is the start of an existing or reserved prefix (e.g. `qudt:` and `qudt:unit:`), raises `CatalogConflictError`.
 - Seed list (`seed.json`): sources shipped as an offer. `activate_seed` copies one into the catalog as `approved` once its license is confirmed; `preselect_seed` activates the sources listed in `SEMANTIC_HUB_SEED_SOURCES` at the first start. Nothing is activated automatically otherwise.
+- Download table (`downloads.json`, `downloads.py`): namespace → file location, with an optional format and license note, for namespaces whose file is not at the namespace URL. It is maintained in the repository (empty for now) and read at start (`app.state.downloads`); a broken file only removes its hits. `find_locations` looks up a namespace exactly in catalog sources, seed sources and the table; only RDF configurations carry a namespace.
 - Status changes follow a fixed table: `proposed` → `approved` or `rejected`; `approved` → `loading` or `disabled`; `loading` → `active` or `error`; `active` and `error` → `loading` or `disabled`; `disabled` → `approved`. `rejected` is final. Other changes raise `ValueError`.
 - Source IDs and prefixes of the built-in sources (`mock`, `kbl`, `vec`, `qudt`, `dppo`; `kbl:`, `vec:`, `qudt:unit:`, `dppo:`) are reserved.
 
@@ -247,6 +248,8 @@ The preview (`POST /api/sources/preview`, see [REST API](api.md#preview)) sugges
 - Tables are read by `read_table` in `table.py`, the same function the table source type uses, so the same size and row limits apply.
 
 The route fetches the location once through the `SafeFetcher` (`app.state.fetcher`), analyses the bytes and lets the source load them from memory; further files (XSD includes and imports, more RDF locations) are fetched through the `SafeFetcher` as well. Conflicts are checked with `SourceCatalog.conflicts(entry)`, which applies the same rules as `add` without storing.
+
+The context analysis (`POST /api/sources/context`, see [REST API](api.md#context-analysis)) uses `context.py`: `describe_context` reads a JSON-LD context as plain JSON (remote contexts are never loaded) and lists its namespaces from prefix definitions, scoped `@vocab` entries and full IRIs, with the number of references. The route fetches the context through the `SafeFetcher` and adds the hits of `find_locations` for each namespace, using only the catalog sources the caller may see (`_visible`) and, for admins, the seed list. Whether a namespace URL itself delivers data is checked with the preview, not by a separate request.
 
 ## User accounts and login (in development)
 
@@ -287,6 +290,8 @@ Semantic-Hub/
 │   ├── catalog/
 │   │   ├── migrations/             # Alembic migrations, run from code
 │   │   ├── db.py                   # database setup, upgrade and downgrade
+│   │   ├── downloads.json          # shipped download table: namespace → file location (empty for now)
+│   │   ├── downloads.py            # download table: load, look up file locations for a namespace
 │   │   ├── models.py               # tables sources and source_loads, status transitions
 │   │   ├── repository.py           # source catalog with prefix conflict check and load records
 │   │   ├── runtime.py              # catalog and worker at application start
@@ -344,6 +349,7 @@ Semantic-Hub/
 │   │   └── generic/                # source types defined by configuration only
 │   │       ├── analyzer.py         # suggests configurations and samples entries for the source preview
 │   │       ├── config_schema.py    # configuration schemas of the RDF, XSD and table source types (Pydantic)
+│   │       ├── context.py          # reads JSON-LD contexts for the context analysis
 │   │       ├── factory.py          # builds a source from a catalog entry
 │   │       ├── formats.py          # detects formats from file extensions and content types
 │   │       ├── rdf.py              # generic RDF source type
