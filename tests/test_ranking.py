@@ -1,3 +1,5 @@
+import pytest
+
 from app.sources.ranking import rank_matches
 
 
@@ -48,3 +50,24 @@ def test_rank_matches_returns_empty_list_for_blank_query():
     candidates = {"x:a": ["Metre"]}
 
     assert rank_matches("   ", candidates) == []
+
+@pytest.mark.parametrize("query", ["part version", "part_version", "Part-Version", "partversion"])
+def test_rank_matches_ignores_case_spaces_underscores_and_hyphens(query):
+    candidates = {"x:a": ["PartVersion"]}
+
+    assert rank_matches(query, candidates) == ["x:a"]
+
+
+def test_rank_matches_ranks_after_ignoring_separators():
+    candidates = {
+        "x:a": ["Metre"],
+        "x:b": ["MetrePerSecond"],
+    }
+
+    assert rank_matches("metre per", candidates) == ["x:b"]
+
+
+def test_rank_matches_returns_empty_list_for_query_of_separators_only():
+    candidates = {"x:a": ["a_-b"]}
+
+    assert rank_matches(" _- ", candidates) == []
