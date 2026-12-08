@@ -21,7 +21,7 @@ The goal is an open and extensible service that resolves semantic identifiers fr
 ## What it does
 
 - **Resolve** a semantic identifier exactly (case-sensitive, nothing is guessed), e.g. `GET /api/resolve/kbl:Component`
-- **Suggest** matching identifiers for a search term across all sources, ranked per source (exact, prefix, substring)
+- **Suggest** matching identifiers for a search term across all sources, ranked per source (exact, prefix, substring), ignoring case, spaces, underscores and hyphens
 - **Two output formats**: `original` (source-oriented) and `iec61360` (IEC 61360-oriented; not a complete or conformant implementation)
 - **Common internal model** between the sources and the output formats, so a new source reuses the existing formatters and API
 - **Demo page** under `/ui/` (no external dependencies, German and English) and **Swagger UI** under `/docs`, both usable offline
