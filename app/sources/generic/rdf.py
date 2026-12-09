@@ -13,7 +13,7 @@ from rdflib import RDF, Graph, Literal, URIRef
 from app.models.semantic import SemanticConcept, SemanticProperty
 from app.sources.base import SemanticSource
 from app.sources.generic.config_schema import RDFSourceConfig
-from app.sources.ranking import rank_matches
+from app.sources.ranking import rank_scored
 
 
 Fetch = Callable[[str, str], bytes]
@@ -62,6 +62,9 @@ class GenericRDFSource(SemanticSource):
         )
 
     def suggest(self, query: str) -> list[str]:
+        return [semantic_id for _, semantic_id in self.suggest_ranked(query)]
+
+    def suggest_ranked(self, query: str) -> list[tuple[int, str]]:
         if not query.strip():
             return []
 
@@ -77,7 +80,7 @@ class GenericRDFSource(SemanticSource):
             ]
             for iri, entry in self._get_entries().items()
         }
-        return rank_matches(query, candidates)
+        return rank_scored(query, candidates)
 
     def load(self) -> int:
         """Load the source now (if not loaded yet); return the number of concepts."""

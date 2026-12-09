@@ -2,6 +2,7 @@ import pytest
 
 from app.sources.generic.config_schema import RDFSourceConfig
 from app.sources.generic.rdf import GenericRDFSource
+from app.sources.ranking import EXACT, SUBSTRING
 
 
 TTL = b"""
@@ -329,3 +330,9 @@ def test_semantic_ids_lists_concepts_sorted():
 
 def test_semantic_ids_respects_type_filter():
     assert make_source(FakeFetch(TTL)).semantic_ids() == ["ex:Metre"]
+
+
+def test_suggest_ranked_reports_the_rank_of_each_suggestion():
+    source = make_source(FakeFetch(SUGGEST_TTL))
+
+    assert source.suggest_ranked("gram") == [(EXACT, "ex:Gram"), (SUBSTRING, "ex:Kilogram")]

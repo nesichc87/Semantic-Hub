@@ -18,7 +18,7 @@ from app.models.semantic import SemanticConcept
 from app.sources.base import SemanticSource
 from app.sources.generic.config_schema import TableSourceConfig
 from app.sources.generic.rdf import Fetch
-from app.sources.ranking import rank_matches
+from app.sources.ranking import rank_scored
 
 
 logger = logging.getLogger(__name__)
@@ -72,6 +72,9 @@ class GenericTableSource(SemanticSource):
         )
 
     def suggest(self, query: str) -> list[str]:
+        return [semantic_id for _, semantic_id in self.suggest_ranked(query)]
+
+    def suggest_ranked(self, query: str) -> list[tuple[int, str]]:
         if not query.strip():
             return []
 
@@ -79,7 +82,7 @@ class GenericTableSource(SemanticSource):
             self.config.prefix + key: [row.name, key]
             for key, row in self._get_rows().items()
         }
-        return rank_matches(query, candidates)
+        return rank_scored(query, candidates)
 
     def load(self) -> int:
         """Load the table now (if not loaded yet); return the number of rows with an identifier."""

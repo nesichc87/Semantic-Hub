@@ -2,6 +2,7 @@ import pytest
 
 from app.sources.generic.config_schema import XSDSourceConfig
 from app.sources.generic.xsd import GenericXSDSource
+from app.sources.ranking import EXACT, SUBSTRING
 
 
 MAIN = b"""<?xml version="1.0"?>
@@ -226,3 +227,10 @@ def test_semantic_ids_lists_named_types_sorted():
     source = make_source(FakeFetch({LOCATION: MAIN}))
 
     assert source.semantic_ids() == ["m:Base", "m:LengthValue", "m:Positive", "m:Wire"]
+
+
+def test_suggest_ranked_reports_the_rank_of_each_suggestion():
+    source = make_source(FakeFetch({LOCATION: MAIN}))
+
+    assert source.suggest_ranked("wire") == [(EXACT, "m:Wire")]
+    assert source.suggest_ranked("value") == [(SUBSTRING, "m:LengthValue")]
