@@ -1,6 +1,6 @@
 import pytest
 
-from app.sources.ranking import rank_matches
+from app.sources.ranking import EXACT, PREFIX, SUBSTRING, rank_matches, rank_scored
 
 
 def test_rank_matches_orders_exact_before_prefix_before_substring():
@@ -71,3 +71,23 @@ def test_rank_matches_returns_empty_list_for_query_of_separators_only():
     candidates = {"x:a": ["a_-b"]}
 
     assert rank_matches(" _- ", candidates) == []
+
+
+def test_rank_scored_returns_each_identifier_with_its_rank():
+    candidates = {
+        "x:a": ["Millimetre"],
+        "x:b": ["Metre per Second"],
+        "x:c": ["Metre"],
+    }
+
+    assert rank_scored("metre", candidates) == [
+        (EXACT, "x:c"),
+        (PREFIX, "x:b"),
+        (SUBSTRING, "x:a"),
+    ]
+
+
+def test_rank_scored_returns_empty_list_for_blank_query():
+    candidates = {"x:a": ["Metre"]}
+
+    assert rank_scored("   ", candidates) == []
