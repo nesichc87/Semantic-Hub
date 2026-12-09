@@ -86,7 +86,7 @@ GET /api/suggest?query={text}
 
 Searches all registered semantic sources for semantic identifiers matching the query. `query` is required and must not be empty.
 
-Matching ignores case, spaces, underscores and hyphens, so `part version`, `part_version` and `PartVersion` find the same entries; resolution stays exact and case-sensitive. Within each source, results are ranked by their best matching search text: exact matches first, then prefix matches, then substring matches, each sorted alphabetically. Search texts are the type or class name (KBL, VEC, DPPO) and, for QUDT, the unit's local name and English or untagged labels. Results are grouped by source in registration order (KBL, VEC, QUDT, DPPO); there is no ranking across sources. A source that cannot be loaded is skipped.
+Matching ignores case, spaces, underscores and hyphens, so `part version`, `part_version` and `PartVersion` find the same entries; resolution stays exact and case-sensitive. Results are ranked across sources by their best matching search text: exact matches first, then prefix matches, then substring matches, each sorted alphabetically by identifier. Search texts are the type or class name (KBL, VEC, DPPO), for QUDT the unit's local name and English or untagged labels, and for catalog sources the names and labels their source type searches. The built-in sources (KBL, VEC, QUDT, DPPO) do not report ranks yet: their results follow all ranked results, in registration order and ranked within each source. As long as no catalog source is active, results are therefore grouped by source in registration order. A source that cannot be loaded is skipped.
 
 Response:
 

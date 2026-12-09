@@ -158,7 +158,7 @@ The sources are kept in an immutable tuple. A change builds a new tuple under a 
 
 The Registry uses `can_resolve()` to determine which source is able to resolve a given semantic identifier. If several sources can, the first one in registration order is used.
 
-For suggestions, the Registry delegates the search query to all registered sources and returns their results in registration order of the sources. The order within each source is kept, so each source ranks its own suggestions.
+For suggestions, the Registry asks every registered source for ranked suggestions (`suggest_ranked`, pairs of rank and identifier) and orders them across sources by rank (exact, prefix, substring, see `app/sources/ranking.py`), then alphabetically by identifier. The default `suggest_ranked` of `SemanticSource` gives every result of `suggest` the rank `UNRANKED`; such results come last, in registration order of the sources and in the order each source returned them. The generic source types report ranks; the built-in sources KBL, VEC, QUDT and DPPO do not yet, because they are planned to be replaced by catalog entries of the generic source types.
 
 If a source fails (e.g. because its source data cannot be loaded), it is skipped and a warning with its source ID is logged, so the suggestions of the other sources are still returned.
 
