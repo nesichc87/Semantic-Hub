@@ -5,20 +5,22 @@ from collections.abc import Iterable, Mapping
 EXACT = 0
 PREFIX = 1
 SUBSTRING = 2
+# For suggestions of sources that do not report a rank; after all ranked ones.
+UNRANKED = 3
 
 # Spaces, underscores and hyphens are ignored when comparing, so that
 # "part version", "part_version" and "PartVersion" match each other.
 SEPARATORS = re.compile(r"[\s_-]+")
 
 
-def rank_matches(query: str, candidates: Mapping[str, Iterable[str]]) -> list[str]:
+def rank_scored(query: str, candidates: Mapping[str, Iterable[str]]) -> list[tuple[int, str]]:
     """
-    Return the semantic identifiers whose search texts match the query.
+    Return (rank, semantic identifier) pairs for the candidates matching the query.
 
     Matching is case-insensitive and ignores spaces, underscores and
-    hyphens. Candidates are ranked by their best matching text: exact
-    match, then prefix match, then substring match. Within the same rank,
-    identifiers are sorted alphabetically. Candidates without a matching
+    hyphens. A candidate gets the rank of its best matching text: exact
+    match, then prefix match, then substring match. The pairs are sorted by
+    rank, then alphabetically by identifier. Candidates without a matching
     text are excluded.
     """
 
@@ -35,7 +37,13 @@ def rank_matches(query: str, candidates: Mapping[str, Iterable[str]]) -> list[st
         if rank is not None:
             ranked.append((rank, semantic_id))
 
-    return [semantic_id for _, semantic_id in sorted(ranked)]
+    return sorted(ranked)
+
+
+def rank_matches(query: str, candidates: Mapping[str, Iterable[str]]) -> list[str]:
+    """Return the semantic identifiers matching the query, in the order of rank_scored."""
+
+    return [semantic_id for _, semantic_id in rank_scored(query, candidates)]
 
 
 def _normalize(text: str) -> str:
