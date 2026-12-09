@@ -2,6 +2,7 @@ import pytest
 
 from app.registry.registry import SemanticRegistry
 from app.sources.base import SemanticSource
+from app.sources.ranking import EXACT, PREFIX, SUBSTRING
 
 
 class FakeSource(SemanticSource):
@@ -151,3 +152,31 @@ def test_running_suggest_is_not_affected_by_unregister():
 
     assert registry.suggest("query") == ["first:x", "second:x"]
     assert registry.source_ids() == ["first"]
+
+
+class RankedSource(FakeSource):
+    def __init__(self, ranked: list[tuple[int, str]]):
+        super().__init__([semantic_id for _, semantic_id in ranked])
+        self.ranked = ranked
+
+    def suggest_ranked(self, query: str) -> list[tuple[int, str]]:
+        self.queries.append(query)
+        return self.ranked
+
+
+def test_suggest_orders_across_sources_by_rank_then_id_and_keeps_unranked_last():
+    registry = SemanticRegistry()
+    registry.register("b", RankedSource([(SUBSTRING, "b:sub"), (EXACT, "b:exact")]))
+    registry.register("c", FakeSource(["c:second", "c:first"]))
+    registry.register("a", RankedSource([(PREFIX, "a:pre"), (EXACT, "a:exact")]))
+    registry.register("d", FakeSource(["d:only"]))
+
+    assert registry.suggest("query") == [
+        "a:exact",
+        "b:exact",
+        "a:pre",
+        "b:sub",
+        "c:second",
+        "c:first",
+        "d:only",
+    ]

@@ -2,6 +2,7 @@ import logging
 import threading
 
 from app.sources.base import SemanticSource
+from app.sources.ranking import UNRANKED
 
 
 logger = logging.getLogger(__name__)
@@ -61,20 +62,21 @@ class SemanticRegistry:
         """
         Collect semantic identifier suggestions from all registered sources.
 
-        Results are returned in registration order of the sources.
-        The order within each source is kept, so sources can rank
-        their own suggestions.
+        Suggestions are ordered across sources by rank (exact, prefix,
+        substring), then alphabetically by identifier. Suggestions of
+        sources that report no rank come last, in registration order of
+        the sources and in the order each source returned them.
 
         A source that fails (e.g. because its data cannot be loaded) is
         skipped and logged, so that it does not break the suggestions of
         the other sources.
         """
 
-        results = []
+        ranked = []
 
         for source_id, source in self._sources:
             try:
-                results.extend(source.suggest(query))
+                ranked.extend(source.suggest_ranked(query))
             except Exception:
                 logger.warning(
                     "Suggestions from source '%s' failed and were skipped",
@@ -82,4 +84,10 @@ class SemanticRegistry:
                     exc_info=True,
                 )
 
-        return results
+        return [semantic_id for _, semantic_id in sorted(ranked, key=_suggestion_order)]
+
+
+def _suggestion_order(pair: tuple[int, str]) -> tuple[int, str]:
+    """Sort key: rank, then identifier; unranked suggestions keep their order (stable sort)."""
+    rank, semantic_id = pair
+    return rank, semantic_id if rank != UNRANKED else ""
