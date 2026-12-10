@@ -78,6 +78,7 @@ async def lifespan(app: FastAPI):
     app.state.seeds = _load_seeds()
     app.state.downloads = _load_downloads()
     app.state.fetcher = SafeFetcher()
+    app.state.registry = semantic.registry
     try:
         app.state.auth = init_auth(state, os.environ)
         app.state.worker = start_worker(state, semantic.registry, os.environ)
@@ -91,6 +92,7 @@ async def lifespan(app: FastAPI):
         app.state.seeds = None
         app.state.downloads = None
         app.state.fetcher = None
+        app.state.registry = None
         state.close()
         app.state.catalog = None
 
