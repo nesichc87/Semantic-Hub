@@ -353,3 +353,21 @@ def test_suggest_ranked_reports_the_rank_of_each_suggestion():
 )
 def test_find_maps_iri_or_semantic_id_of_a_concept_to_its_semantic_id(reference, expected):
     assert make_source(FakeFetch(TTL)).find(reference) == expected
+
+
+def test_names_are_labels_in_configured_languages_else_short_name():
+    source = make_source(FakeFetch(NAMES_TTL))
+
+    assert source.names() == {"ex:Metre": ["meter"], "ex:Gram": ["Gram"]}
+
+
+def test_names_are_all_matching_labels_sorted():
+    source = make_source(FakeFetch(SUGGEST_TTL), languages=["en", "de"])
+
+    assert source.names()["ex:Metre"] == ["Meter", "metre"]
+
+
+def test_names_with_name_from_local_name_ignore_labels():
+    source = make_source(FakeFetch(NAMES_TTL), name_from="local_name")
+
+    assert source.names() == {"ex:Metre": ["Metre"], "ex:Gram": ["Gram"], "ex:Second": ["Second"]}

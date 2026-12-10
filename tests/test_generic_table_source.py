@@ -289,3 +289,11 @@ def test_suggest_ranked_reports_the_rank_of_each_suggestion():
 )
 def test_find_maps_semantic_id_of_a_row_to_itself(reference, expected):
     assert make_source(FakeFetch(CSV)).find(reference) == expected
+
+def test_names_are_the_row_names_as_resolved():
+    source = make_source(FakeFetch(CSV))
+
+    names = source.names()
+
+    assert names["t:m"] == ["Meter"]
+    assert names == {semantic_id: [source.resolve(semantic_id).name] for semantic_id in source.semantic_ids()}

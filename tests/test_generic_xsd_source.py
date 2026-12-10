@@ -249,3 +249,14 @@ def test_suggest_ranked_reports_the_rank_of_each_suggestion():
 )
 def test_find_maps_semantic_id_of_a_named_type_to_itself(reference, expected):
     assert make_source(FakeFetch({LOCATION: MAIN})).find(reference) == expected
+
+
+def test_names_are_the_type_names():
+    source = make_source(FakeFetch({LOCATION: MAIN}))
+
+    assert source.names() == {
+        "m:Base": ["Base"],
+        "m:LengthValue": ["LengthValue"],
+        "m:Positive": ["Positive"],
+        "m:Wire": ["Wire"],
+    }

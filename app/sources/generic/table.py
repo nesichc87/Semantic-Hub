@@ -100,6 +100,13 @@ class GenericTableSource(SemanticSource):
             if row.equivalents
         }
 
+    def names(self) -> dict[str, list[str]]:
+        """Name of each row per semantic ID, for comparing concepts across sources.
+
+        Loads the table if needed.
+        """
+        return {self.config.prefix + key: [row.name] for key, row in self._get_rows().items()}
+
     def find(self, reference: str) -> str | None:
         """Semantic ID of the row a semantic ID refers to, else None.
 

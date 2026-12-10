@@ -102,6 +102,24 @@ class GenericRDFSource(SemanticSource):
             if entry.equivalents
         }
 
+    def names(self) -> dict[str, list[str]]:
+        """Names per semantic ID, for comparing concepts across sources.
+
+        The labels in the configured languages, sorted and without
+        duplicates; the short name if there is none or if ``name_from``
+        is ``local_name``. Loads the source if needed.
+        """
+        use_labels = self.config.name_from != "local_name"
+        names = {}
+        for iri, entry in self._get_entries().items():
+            labels = {
+                text
+                for text, lang in entry.labels
+                if use_labels and lang in self.config.languages
+            }
+            names[self._to_semantic_id(iri)] = sorted(labels) or [self._short_name(iri)]
+        return names
+
     def find(self, reference: str) -> str | None:
         """Semantic ID of the concept a full IRI or a semantic ID refers to, else None.
 
