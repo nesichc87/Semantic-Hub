@@ -204,3 +204,7 @@ def test_registry_for_overlaps_is_available_while_app_is_running(tmp_path, monke
         assert app.state.registry is semantic.registry
 
     assert app.state.registry is None
+
+
+def test_overlap_report_route_is_included():
+    assert "/api/overlaps" in app.openapi()["paths"]
