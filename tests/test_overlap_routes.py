@@ -1,3 +1,4 @@
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -6,6 +7,8 @@ from app.api.routes import overlaps as overlap_routes
 from app.api.routes.sources import BLOCKED_LOCATION
 from app.auth.dependencies import CSRF_COOKIE, CSRF_HEADER
 from app.auth.settings import USER_PROPOSALS
+from app.catalog.repository import SourceCatalog
+from app.catalog.runtime import BUILTIN_IDS, BUILTIN_PREFIXES, CatalogState
 from app.fetch.safe_fetcher import BlockedAddressError, FetchError, FetchResult
 from app.registry.registry import SemanticRegistry
 from app.sources.base import SemanticSource
@@ -208,3 +211,61 @@ def test_blocked_location_is_rejected_with_422(auth):
 
     assert response.status_code == 422
     assert response.json()["detail"] == BLOCKED_LOCATION
+
+
+@pytest.fixture
+def catalog_state(engine):
+    catalog = SourceCatalog(
+        engine, reserved_prefixes=BUILTIN_PREFIXES, reserved_ids=BUILTIN_IDS
+    )
+    return CatalogState(engine=engine, catalog=catalog)
+
+
+def test_admin_checks_catalog_source_by_id(auth, catalog_state):
+    catalog_state.catalog.add(units_entry())
+    fetcher = FakeFetcher({UNITS_URL: UNITS_CSV})
+    client = logged_in_client(auth, "admin", make_registry(), fetcher, catalog_state)
+
+    response = client.post("/api/overlaps", json={"source_id": "ucum"})
+
+    assert response.status_code == 200
+    assert response.json() == UNITS_REPORT
+
+
+def test_registered_source_is_compared_without_catalog_and_loading(auth):
+    client = logged_in_client(auth, "admin", make_registry(), FakeFetcher({}))
+
+    response = client.post("/api/overlaps", json={"source_id": "si"})
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "confirmed": [{"source_a": "qudt", "a": "qudt:M", "source_b": "si", "b": "si:metre"}],
+        "external": [],
+        "candidates": [
+            {"name": "second", "source_a": "qudt", "a": "qudt:SEC", "source_b": "si", "b": "si:second"}
+        ],
+        "skipped": [{"source": "kbl", "reason": "unsupported"}],
+    }
+
+
+def test_unknown_source_id_is_answered_with_404(auth, catalog_state):
+    client = logged_in_client(auth, "admin", make_registry(), FakeFetcher({}), catalog_state)
+
+    assert client.post("/api/overlaps", json={"source_id": "nope"}).status_code == 404
+
+
+def test_user_may_not_check_by_source_id_even_with_user_proposals(auth, catalog_state):
+    auth.settings.set(USER_PROPOSALS, True)
+    client = logged_in_client(auth, "user", make_registry(), FakeFetcher({}), catalog_state)
+
+    assert client.post("/api/overlaps", json={"source_id": "si"}).status_code == 403
+
+
+def test_request_needs_exactly_one_of_source_id_and_entry(auth):
+    client = entry_client(auth)
+
+    both = client.post("/api/overlaps", json={"source_id": "si", "entry": units_entry()})
+    neither = client.post("/api/overlaps", json={})
+
+    assert both.status_code == 422
+    assert neither.status_code == 422
