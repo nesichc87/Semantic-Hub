@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 from app.auth.dependencies import CSRF_COOKIE, CSRF_HEADER
 from app.fetch.safe_fetcher import SafeFetcher
 from app.main import app
+from app.api.routes import semantic
 
 
 def sqlite_url(path) -> str:
@@ -192,3 +193,18 @@ def test_app_starts_without_readable_download_table(tmp_path, monkeypatch):
         health = client.get("/health")
 
     assert health.status_code == 200
+
+
+def test_registry_for_overlaps_is_available_while_app_is_running(tmp_path, monkeypatch):
+    monkeypatch.setenv("SEMANTIC_HUB_DATABASE_URL", sqlite_url(tmp_path / "catalog.db"))
+    monkeypatch.setenv("SEMANTIC_HUB_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.delenv("SEMANTIC_HUB_SEED_SOURCES", raising=False)
+
+    with TestClient(app):
+        assert app.state.registry is semantic.registry
+
+    assert app.state.registry is None
+
+
+def test_overlap_report_route_is_included():
+    assert "/api/overlaps" in app.openapi()["paths"]

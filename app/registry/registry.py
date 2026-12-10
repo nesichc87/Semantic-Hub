@@ -51,6 +51,10 @@ class SemanticRegistry:
         """Source IDs in registration order."""
         return [source_id for source_id, _ in self._sources]
 
+    def sources(self) -> list[tuple[str, SemanticSource]]:
+        """Source IDs and sources in registration order, as a snapshot."""
+        return list(self._sources)
+
     def get_source(self, semantic_id: str) -> SemanticSource | None:
         for _, source in self._sources:
             if source.can_resolve(semantic_id):

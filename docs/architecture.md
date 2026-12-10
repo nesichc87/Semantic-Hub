@@ -251,6 +251,12 @@ The route fetches the location once through the `SafeFetcher` (`app.state.fetche
 
 The context analysis (`POST /api/sources/context`, see [REST API](api.md#context-analysis)) uses `context.py`: `describe_context` reads a JSON-LD context as plain JSON (remote contexts are never loaded) and lists its namespaces from prefix definitions, scoped `@vocab` entries and full IRIs, with the number of references. The route fetches the context through the `SafeFetcher` and adds the hits of `find_locations` for each namespace, using only the catalog sources the caller may see (`_visible`) and, for admins, the seed list. Whether a namespace URL itself delivers data is checked with the preview, not by a separate request.
 
+## Overlap report (in development)
+
+`app/registry/overlaps.py` builds the report as a pure function `overlap_report(sources, candidate=None)` over pairs of source ID and source, usually `SemanticRegistry.sources()`. A source is compared if it offers `names()` (names per semantic identifier: labels in the configured languages or else the short name for RDF, the name column for tables, the type name for XSD) and `find(reference)` (the semantic identifier of the concept a full IRI or an identifier refers to, exact like `resolve`); `equivalents()` is optional. Equivalence targets that another compared source finds are confirmed; targets that no compared source finds count as external per namespace (`namespace_of`: an IRI up to its last `/` or `#`, an identifier up to its first `:`). Names are compared after the normalization of suggestions (`_normalize` in `ranking.py`). Sources without these methods (the built-in sources) are skipped as `unsupported`, sources that fail to load as `failed` (logged).
+
+The endpoints in `app/api/routes/overlaps.py` (see [REST API](api.md#overlap-report-in-development)) take the registry from `app.state.registry`. With a candidate, only pairs with it are reported, and the other sources look for their targets only in the candidate. A candidate that is not registered is built with `create_source` and loaded before the report, so that its errors are answered with 422 instead of being skipped. The preview does not include overlaps, so it stays fast.
+
 ## User accounts and login (in development)
 
 `app/auth/` adds user accounts with the roles `user` and `admin`. Its tables (`users`, `sessions`, `settings`) live in the catalog database and are created by the same migrations. Accounts are managed on the command line (`app/cli.py`); there is no registration endpoint.
@@ -275,6 +281,7 @@ Semantic-Hub/
 │   ├── api/
 │   │   └── routes/
 │   │       ├── auth.py             # login, logout and current user
+│   │       ├── overlaps.py         # overlap report over all sources or for one source
 │   │       ├── semantic.py         # REST endpoints (resolve, suggest)
 │   │       ├── settings.py         # read and change settings
 │   │       └── sources.py          # source catalog, admin actions and seed sources
@@ -314,6 +321,7 @@ Semantic-Hub/
 │   │   └── semantic.py             # internal semantic model
 │   │
 │   ├── registry/
+│   │   ├── overlaps.py             # overlap report: confirmed, external, candidates
 │   │   └── registry.py             # registration of semantic sources at runtime (copy-on-write)
 │   │
 │   ├── resolver/

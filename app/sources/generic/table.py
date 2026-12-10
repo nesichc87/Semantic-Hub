@@ -100,6 +100,25 @@ class GenericTableSource(SemanticSource):
             if row.equivalents
         }
 
+    def names(self) -> dict[str, list[str]]:
+        """Name of each row per semantic ID, for comparing concepts across sources.
+
+        Loads the table if needed.
+        """
+        return {self.config.prefix + key: [row.name] for key, row in self._get_rows().items()}
+
+    def find(self, reference: str) -> str | None:
+        """Semantic ID of the row a semantic ID refers to, else None.
+
+        The comparison is exact, like ``resolve``. A table has no namespace,
+        so full IRIs are never found. Loads the table if needed.
+        """
+        if not self.can_resolve(reference):
+            return None
+        if reference[len(self.config.prefix):] not in self._get_rows():
+            return None
+        return reference
+
     # ---------- Loading ----------
 
     def _get_rows(self) -> dict[str, _Row]:

@@ -102,6 +102,31 @@ class GenericXSDSource(SemanticSource):
         ids = (self._to_semantic_id(xsd_type) for xsd_type in types.values())
         return sorted(semantic_id for semantic_id in ids if semantic_id is not None)
 
+    def names(self) -> dict[str, list[str]]:
+        """Name of each named type with a known prefix per semantic ID.
+
+        For comparing concepts across sources. Loads the schema if needed.
+        """
+        names = {}
+        for xsd_type in self._get_types().values():
+            semantic_id = self._to_semantic_id(xsd_type)
+            if semantic_id is not None:
+                names[semantic_id] = [xsd_type.name]
+        return names
+
+    def find(self, reference: str) -> str | None:
+        """Semantic ID of the named type a semantic ID refers to, else None.
+
+        The comparison is exact, like ``resolve``. Full IRIs are never found,
+        because XSD types have no IRI. Loads the schema if needed.
+        """
+        if not self.can_resolve(reference):
+            return None
+        types = self._get_types()
+        if self._to_key(reference) not in types:
+            return None
+        return reference
+
     # ---------- Loading ----------
 
     def _get_types(self) -> dict[tuple[str | None, str], _XsdType]:
