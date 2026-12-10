@@ -73,6 +73,18 @@ def test_source_ids_in_registration_order():
 
     assert registry.source_ids() == ["kbl", "vec"]
 
+def test_sources_returns_ids_and_sources_in_registration_order_as_snapshot():
+    registry = SemanticRegistry()
+    kbl, vec = FakeSource([]), FakeSource([])
+    registry.register("kbl", kbl)
+    registry.register("vec", vec)
+
+    sources = registry.sources()
+    registry.unregister("kbl")
+
+    assert sources == [("kbl", kbl), ("vec", vec)]
+    assert registry.sources() == [("vec", vec)]
+
 
 def test_register_rejects_duplicate_id():
     registry = SemanticRegistry()
