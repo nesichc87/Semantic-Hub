@@ -3,7 +3,10 @@ from fastapi.testclient import TestClient
 
 from app.api.routes import auth as auth_routes
 from app.api.routes import overlaps as overlap_routes
+from app.api.routes.sources import BLOCKED_LOCATION
 from app.auth.dependencies import CSRF_COOKIE, CSRF_HEADER
+from app.auth.settings import USER_PROPOSALS
+from app.fetch.safe_fetcher import BlockedAddressError, FetchError, FetchResult
 from app.registry.registry import SemanticRegistry
 from app.sources.base import SemanticSource
 
@@ -104,3 +107,104 @@ def test_user_may_not_get_report(auth):
     client = logged_in_client(auth, "user", make_registry())
 
     assert client.get("/api/overlaps").status_code == 403
+
+
+class FakeFetcher:
+    """Answers with prepared bodies, or raises a prepared error."""
+
+    def __init__(self, answers):
+        self.answers = answers
+
+    def fetch(self, location, fmt=None):
+        answer = self.answers.get(location)
+        if answer is None:
+            raise FetchError(f"Fetching failed: {location}")
+        if isinstance(answer, Exception):
+            raise answer
+        return FetchResult(answer, "text/csv")
+
+    def __call__(self, location, fmt):
+        return self.fetch(location, fmt).body
+
+
+UNITS_URL = "https://data.example/units.csv"
+UNITS_CSV = b"""Code;Name;Definition;Same as
+m;metre;;
+kg;kilogram;;http://other.example/units/kg
+"""
+
+
+def units_entry():
+    return {
+        "type": "table",
+        "config": {
+            "id": "ucum",
+            "prefix": "ucum:",
+            "location": UNITS_URL,
+            "format": "csv",
+            "header_row": 1,
+            "columns": {"id": "Code", "name": "Name", "description": "Definition", "equivalence": "Same as"},
+        },
+    }
+
+
+UNITS_REPORT = {
+    "confirmed": [{"source_a": "qudt", "a": "qudt:M", "source_b": "ucum", "b": "ucum:m"}],
+    "external": [{"namespace": "http://other.example/units/", "references": 1}],
+    "candidates": [{"name": "metre", "source_a": "si", "a": "si:metre", "source_b": "ucum", "b": "ucum:m"}],
+    "skipped": [{"source": "kbl", "reason": "unsupported"}],
+}
+
+
+def entry_client(auth, role="admin", registry=None, answers=None):
+    fetcher = FakeFetcher({UNITS_URL: UNITS_CSV} if answers is None else answers)
+    return logged_in_client(auth, role, registry or make_registry(), fetcher)
+
+
+def test_admin_checks_entry_against_registered_sources(auth):
+    client = entry_client(auth)
+
+    response = client.post("/api/overlaps", json={"entry": units_entry()})
+
+    assert response.status_code == 200
+    assert response.json() == UNITS_REPORT
+
+
+def test_registered_source_with_the_same_id_is_not_compared(auth):
+    registry = make_registry()
+    registry.register(
+        "ucum", FakeSource({"ucum:m": ["metre"]}, {"ucum:m": {"http://other.example/units/m"}})
+    )
+    client = entry_client(auth, registry=registry)
+
+    response = client.post("/api/overlaps", json={"entry": units_entry()})
+
+    assert response.json() == UNITS_REPORT
+
+
+def test_user_checks_entry_only_with_user_proposals(auth):
+    client = entry_client(auth, role="user")
+
+    assert client.post("/api/overlaps", json={"entry": units_entry()}).status_code == 403
+    auth.settings.set(USER_PROPOSALS, True)
+    assert client.post("/api/overlaps", json={"entry": units_entry()}).status_code == 200
+
+
+def test_unusable_entry_is_rejected_with_422(auth):
+    client = entry_client(auth, answers={})
+
+    unreachable = client.post("/api/overlaps", json={"entry": units_entry()})
+    unknown_type = client.post("/api/overlaps", json={"entry": {"type": "pdf", "config": {}}})
+
+    assert unreachable.status_code == 422
+    assert "Fetching failed" in unreachable.json()["detail"]
+    assert unknown_type.status_code == 422
+
+
+def test_blocked_location_is_rejected_with_422(auth):
+    client = entry_client(auth, answers={UNITS_URL: BlockedAddressError("private address")})
+
+    response = client.post("/api/overlaps", json={"entry": units_entry()})
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == BLOCKED_LOCATION
