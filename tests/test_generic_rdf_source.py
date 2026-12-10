@@ -336,3 +336,20 @@ def test_suggest_ranked_reports_the_rank_of_each_suggestion():
     source = make_source(FakeFetch(SUGGEST_TTL))
 
     assert source.suggest_ranked("gram") == [(EXACT, "ex:Gram"), (SUBSTRING, "ex:Kilogram")]
+
+
+@pytest.mark.parametrize(
+    ("reference", "expected"),
+    [
+        ("https://example.org/vocab/Metre", "ex:Metre"),
+        ("ex:Metre", "ex:Metre"),
+        ("https://example.org/vocab/Thing", None),
+        ("ex:Thing", None),
+        ("ex:metre", None),
+        ("https://example.org/vocab/metre", None),
+        ("https://other.org/vocab/Metre", None),
+        ("other:Metre", None),
+    ],
+)
+def test_find_maps_iri_or_semantic_id_of_a_concept_to_its_semantic_id(reference, expected):
+    assert make_source(FakeFetch(TTL)).find(reference) == expected

@@ -100,6 +100,18 @@ class GenericTableSource(SemanticSource):
             if row.equivalents
         }
 
+    def find(self, reference: str) -> str | None:
+        """Semantic ID of the row a semantic ID refers to, else None.
+
+        The comparison is exact, like ``resolve``. A table has no namespace,
+        so full IRIs are never found. Loads the table if needed.
+        """
+        if not self.can_resolve(reference):
+            return None
+        if reference[len(self.config.prefix):] not in self._get_rows():
+            return None
+        return reference
+
     # ---------- Loading ----------
 
     def _get_rows(self) -> dict[str, _Row]:

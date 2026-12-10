@@ -274,3 +274,18 @@ def test_suggest_ranked_reports_the_rank_of_each_suggestion():
 
     assert source.suggest_ranked("kg") == [(EXACT, "t:kg")]
     assert source.suggest_ranked("kilo") == [(PREFIX, "t:kg")]
+
+
+@pytest.mark.parametrize(
+    ("reference", "expected"),
+    [
+        ("t:m", "t:m"),
+        ("t:mm  Hg", "t:mm  Hg"),
+        ("t:M", None),
+        ("t:x", None),
+        ("other:m", None),
+        ("http://qudt.org/vocab/unit/M", None),
+    ],
+)
+def test_find_maps_semantic_id_of_a_row_to_itself(reference, expected):
+    assert make_source(FakeFetch(CSV)).find(reference) == expected

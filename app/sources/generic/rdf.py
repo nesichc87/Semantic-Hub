@@ -102,6 +102,21 @@ class GenericRDFSource(SemanticSource):
             if entry.equivalents
         }
 
+    def find(self, reference: str) -> str | None:
+        """Semantic ID of the concept a full IRI or a semantic ID refers to, else None.
+
+        The comparison is exact, like ``resolve``. Loads the source if needed.
+        """
+        if reference.startswith(self.config.namespace):
+            iri = reference
+        elif self.can_resolve(reference):
+            iri = self._to_iri(reference)
+        else:
+            return None
+        if iri not in self._get_entries():
+            return None
+        return self._to_semantic_id(iri)
+
     # ---------- Loading ----------
 
     def _get_entries(self) -> dict[str, _Entry]:
