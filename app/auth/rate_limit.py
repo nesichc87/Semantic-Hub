@@ -2,7 +2,8 @@
 
 Failures are counted per username and per client address within a time
 window. Counters are lost on restart; behind a proxy, all clients share
-the proxy's address.
+the proxy's address unless uvicorn trusts the proxy (FORWARDED_ALLOW_IPS,
+see docs/development.md).
 """
 
 import threading

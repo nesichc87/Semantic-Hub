@@ -151,6 +151,8 @@ The API listens on port 8000 (change it with the environment variable `SEMANTIC_
 
 To start the optional web application as well, add the Compose profile: `docker compose --profile frontend up -d --build`. It is then available at `http://localhost:8080/`; change the port with `SEMANTIC_HUB_FRONTEND_PORT` (it must differ from `SEMANTIC_HUB_PORT`).
 
+Behind the frontend, the application takes the client address (used by the login rate limit) from the `X-Forwarded-For` header, but only for requests from the frontend container: `FORWARDED_ALLOW_IPS` in `docker-compose.yml` trusts its fixed address `172.28.0.10` in the subnet `172.28.0.0/24`. Direct requests on port 8000 cannot fake the header. If this subnet collides with another network on the Docker host, change the subnet, the frontend address and `FORWARDED_ALLOW_IPS` together.
+
 ### Check
 
 ```
@@ -217,6 +219,8 @@ docker compose up -d --build
 ```
 
 When updating from `v0.1.1` (no database) to a release with database, create `.env` from `.env.example` first.
+
+The Compose network has a fixed subnet since the frontend container was added. When updating an installation that is already running, stop it first with `docker compose --profile frontend down` and then start it again; otherwise Compose recreates the network while the containers start, and the application may not reach the database until it is restarted.
 
 ## Branches and releases
 
