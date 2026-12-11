@@ -15,6 +15,10 @@ services:
       SEMANTIC_HUB_DATABASE_URL: postgresql+pg8000://hub:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env, see .env.example}@db:5432/hub
       SEMANTIC_HUB_SEED_SOURCES: ${SEMANTIC_HUB_SEED_SOURCES:-}
       SEMANTIC_HUB_COOKIE_SECURE: ${SEMANTIC_HUB_COOKIE_SECURE:-}
+      # Uvicorn takes the client address from X-Forwarded-For only for requests
+      # from the frontend container (fixed address below); direct requests on
+      # the published port cannot fake it. Keep both addresses in sync.
+      FORWARDED_ALLOW_IPS: 172.28.0.10
     volumes:
       # Raw data of the catalog sources, so that they load without network after a restart.
       - cache-data:/data/cache
@@ -48,8 +52,18 @@ services:
       - "${SEMANTIC_HUB_FRONTEND_PORT:-8080}:80"
     depends_on:
       - semantic-hub
+    networks:
+      default:
+        ipv4_address: 172.28.0.10
     restart: unless-stopped
 
 volumes:
   db-data:
   cache-data:
+
+# Fixed subnet so that the frontend container has a known address (see FORWARDED_ALLOW_IPS).
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
