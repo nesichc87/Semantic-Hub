@@ -86,3 +86,38 @@ test('treats an expired session on logout as logged out', async () => {
   fireEvent.click(await within(header).findByRole('button', { name: 'Log out' }))
   expect(await within(header).findByRole('link', { name: 'Log in' })).toBeDefined()
 })
+
+function submitLogin(username: string, password: string) {
+  const main = screen.getByRole('main')
+  fireEvent.change(within(main).getByLabelText('Username'), { target: { value: username } })
+  fireEvent.change(within(main).getByLabelText('Password'), { target: { value: password } })
+  fireEvent.click(within(main).getByRole('button', { name: 'Log in' }))
+}
+
+test('logs in and goes to the sources page', async () => {
+  renderAt('/login', { '/api/auth/login': ALICE })
+  submitLogin('alice', 'secret')
+  expect(await screen.findByRole('heading', { level: 2, name: 'Sources' })).toBeDefined()
+  expect(within(screen.getByRole('banner')).getByText('alice')).toBeDefined()
+  const request = requestTo('/api/auth/login')
+  expect(request?.method).toBe('POST')
+  expect(JSON.parse(String(request?.body))).toEqual({ username: 'alice', password: 'secret' })
+})
+
+test('reports wrong credentials', async () => {
+  renderAt('/login', {
+    '/api/auth/login': () => jsonResponse(401, { detail: 'Invalid username or password' }),
+  })
+  submitLogin('alice', 'wrong')
+  expect((await screen.findByRole('alert')).textContent).toBe('Invalid username or password.')
+})
+
+test('reports too many failed attempts', async () => {
+  renderAt('/login', {
+    '/api/auth/login': () => jsonResponse(429, { detail: 'Too many failed login attempts' }),
+  })
+  submitLogin('alice', 'wrong')
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Too many failed login attempts. Please try again later.',
+  )
+})

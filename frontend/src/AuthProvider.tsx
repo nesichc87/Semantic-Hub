@@ -13,7 +13,8 @@ function AuthProvider({ children }: { children: ReactNode }) {
       .catch(() => null)
       .then((result) => {
         if (active) {
-          setUser(result)
+            // A login or logout may have answered first; that answer is newer.
+          setUser((current) => (current === undefined ? result : current))
         }
       })
     return () => {

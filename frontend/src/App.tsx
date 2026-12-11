@@ -1,6 +1,7 @@
 import { Navigate, NavLink, Route, Routes } from 'react-router'
 import AuthProvider from './AuthProvider'
 import UserStatus from './components/UserStatus'
+import LoginPage from './pages/LoginPage'
 import SourcesPage from './pages/SourcesPage'
 
 function App() {
@@ -17,6 +18,7 @@ function App() {
         <Routes>
           <Route path="/" element={<Navigate to="/sources" replace />} />
           <Route path="/sources" element={<SourcesPage />} />
+          <Route path="/login" element={<LoginPage />} />
         </Routes>
       </main>
     </AuthProvider>
