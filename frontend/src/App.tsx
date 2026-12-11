@@ -1,17 +1,17 @@
-import { Navigate, NavLink, Route, Routes } from 'react-router'
+import { Navigate, Route, Routes } from 'react-router'
 import AuthProvider from './AuthProvider'
 import UserStatus from './components/UserStatus'
 import LoginPage from './pages/LoginPage'
+import SeedSourcesPage from './pages/SeedSourcesPage'
 import SourcesPage from './pages/SourcesPage'
+import MainNav from './components/MainNav'
 
 function App() {
   return (
     <AuthProvider>
       <header>
         <h1>Semantic Hub</h1>
-        <nav>
-          <NavLink to="/sources">Sources</NavLink>
-        </nav>
+          <MainNav />
         <UserStatus />
       </header>
       <main>
@@ -19,6 +19,7 @@ function App() {
           <Route path="/" element={<Navigate to="/sources" replace />} />
           <Route path="/sources" element={<SourcesPage />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/seed-sources" element={<SeedSourcesPage />} />
         </Routes>
       </main>
     </AuthProvider>
