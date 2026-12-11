@@ -1,45 +1,20 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
+import { cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import App from './App'
+import {
+  ALICE,
+  ANONYMOUS,
+  BOB,
+  callsTo,
+  jsonResponse,
+  NO_CONTENT,
+  renderAt,
+  requestTo,
+} from './test-utils'
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
 })
-
-function jsonResponse(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  })
-}
-
-const ANONYMOUS = () => jsonResponse(401, { detail: 'Not authenticated' })
-const ALICE = () => jsonResponse(200, { username: 'alice', role: 'admin' })
-const NO_CONTENT = () => new Response(null, { status: 204 })
-
-type Responses = Record<string, () => Response>
-
-function renderAt(path: string, responses: Responses = {}) {
-  const all: Responses = { '/api/auth/me': ANONYMOUS, ...responses }
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockImplementation(async (url: string) =>
-      url in all ? all[url]() : jsonResponse(404, { detail: 'Not Found' }),
-    ),
-  )
-  return render(
-    <MemoryRouter initialEntries={[path]}>
-      <App />
-    </MemoryRouter>,
-  )
-}
-
-function requestTo(url: string): RequestInit | undefined {
-  const call = vi.mocked(fetch).mock.calls.find(([called]) => called === url)
-  return call?.[1]
-}
 
 test('shows the application title as main heading', () => {
   renderAt('/sources')
@@ -122,7 +97,6 @@ test('reports too many failed attempts', async () => {
   )
 })
 
-
 const UCUM = {
   id: 'ucum',
   type: 'table',
@@ -137,10 +111,6 @@ const UCUM = {
 }
 
 const SOURCES = () => jsonResponse(200, [UCUM])
-
-function callsTo(url: string): number {
-  return vi.mocked(fetch).mock.calls.filter(([called]) => called === url).length
-}
 
 test('lists the catalog sources', async () => {
   renderAt('/sources', { '/api/sources': SOURCES })
@@ -176,8 +146,6 @@ test('loads the source list again after logout', async () => {
   await within(header).findByRole('link', { name: 'Log in' })
   await vi.waitFor(() => expect(callsTo('/api/sources')).toBe(2))
 })
-
-const BOB = () => jsonResponse(200, { username: 'bob', role: 'user' })
 
 test('shows the seed sources link to admins', async () => {
   renderAt('/sources', { '/api/auth/me': ALICE })
