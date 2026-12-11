@@ -121,3 +121,58 @@ test('reports too many failed attempts', async () => {
     'Too many failed login attempts. Please try again later.',
   )
 })
+
+
+const UCUM = {
+  id: 'ucum',
+  type: 'table',
+  config: {},
+  prefixes: ['ucum'],
+  status: 'active',
+  status_reason: null,
+  license: 'UCUM License 1.1',
+  created_at: '2026-12-01T10:00:00Z',
+  updated_at: '2026-12-01T10:00:00Z',
+  proposed_by: null,
+}
+
+const SOURCES = () => jsonResponse(200, [UCUM])
+
+function callsTo(url: string): number {
+  return vi.mocked(fetch).mock.calls.filter(([called]) => called === url).length
+}
+
+test('lists the catalog sources', async () => {
+  renderAt('/sources', { '/api/sources': SOURCES })
+  const table = await screen.findByRole('table')
+  const rows = within(table).getAllByRole('row')
+  expect(rows).toHaveLength(2)
+  const cells = within(rows[1]).getAllByRole('cell').map((cell) => cell.textContent)
+  expect(cells).toEqual(['ucum', 'table', 'ucum', 'active', 'UCUM License 1.1'])
+})
+
+test('says so when the catalog is empty', async () => {
+  renderAt('/sources', { '/api/sources': () => jsonResponse(200, []) })
+  expect(await screen.findByText('No sources in the catalog yet.')).toBeDefined()
+})
+
+test('reports when the source list cannot be loaded', async () => {
+  renderAt('/sources', {
+    '/api/sources': () => jsonResponse(503, { detail: 'Source catalog is unavailable' }),
+  })
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'The source list could not be loaded.',
+  )
+})
+
+test('loads the source list again after logout', async () => {
+  renderAt('/sources', {
+    '/api/auth/me': ALICE,
+    '/api/auth/logout': NO_CONTENT,
+    '/api/sources': SOURCES,
+  })
+  const header = screen.getByRole('banner')
+  fireEvent.click(await within(header).findByRole('button', { name: 'Log out' }))
+  await within(header).findByRole('link', { name: 'Log in' })
+  await vi.waitFor(() => expect(callsTo('/api/sources')).toBe(2))
+})
