@@ -160,3 +160,18 @@ test('hides the seed sources link from other users', async () => {
   const nav = screen.getByRole('navigation')
   expect(within(nav).queryByRole('link', { name: 'Seed sources' })).toBeNull()
 })
+
+
+test('points admins to the seed sources when the catalog is empty', async () => {
+  renderAt('/sources', { '/api/auth/me': ALICE, '/api/sources': () => jsonResponse(200, []) })
+  const main = screen.getByRole('main')
+  const link = await within(main).findByRole('link', { name: 'Seed sources' })
+  expect(link.getAttribute('href')).toBe('/seed-sources')
+})
+
+test('does not point other users to the seed sources', async () => {
+  renderAt('/sources', { '/api/auth/me': BOB, '/api/sources': () => jsonResponse(200, []) })
+  const main = screen.getByRole('main')
+  await within(main).findByText('No sources in the catalog yet.')
+  expect(within(main).queryByRole('link', { name: 'Seed sources' })).toBeNull()
+})

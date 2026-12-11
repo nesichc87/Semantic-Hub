@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import { apiFetch } from '../api'
 import { useAuth, type AuthState } from '../auth-context'
 
@@ -61,8 +62,16 @@ function SourcesPage() {
       <h2>Sources</h2>
       {state.kind === 'loading' && <p>Loading…</p>}
       {state.kind === 'error' && <p role="alert">The source list could not be loaded.</p>}
-      {state.kind === 'loaded' && state.sources.length === 0 && (
-        <p>No sources in the catalog yet.</p>
+            {state.kind === 'loaded' && state.sources.length === 0 && (
+        <>
+          <p>No sources in the catalog yet.</p>
+          {user?.role === 'admin' && (
+            <p>
+              Activate sources shipped with the hub on the page{' '}
+              <Link to="/seed-sources">Seed sources</Link>.
+            </p>
+          )}
+        </>
       )}
       {state.kind === 'loaded' && state.sources.length > 0 && (
         <table>
