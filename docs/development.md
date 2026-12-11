@@ -91,6 +91,18 @@ Switch `SEMANTIC_HUB_COOKIE_SECURE` on when the hub is served over HTTPS; browse
 
 Admins can always add sources. Users may propose sources only after an admin switched this on with `PATCH /api/settings` and `{"user_proposals_enabled": true}` (see [REST API](api.md#settings-in-development)).
 
+## Frontend (in development)
+
+The web application for managing sources is built with React, TypeScript and Vite and lives in the folder `frontend/`. It is optional: the API, Swagger UI and the demo page work without it. Developing it requires Node.js 20.19+ or 22.12+ (developed with Node.js 24).
+
+In the folder `frontend/`:
+
+- `npm install` installs the dependencies from `package-lock.json`.
+- `npm run dev` starts the development server with live reload.
+- `npm test` runs the tests (Vitest with jsdom).
+- `npm run lint` checks the code (Oxlint).
+- `npm run build` checks the types and builds the application into `frontend/dist/`.
+
 ## Running the demo offline
 
 `scripts/start-demo.ps1` (Windows PowerShell) starts the application with local copies of all four sources and loads them before the first request, so that the first visitor does not have to wait for the source data to be parsed.

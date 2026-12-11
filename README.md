@@ -68,7 +68,7 @@ The sources load their data from the internet on first use. For offline use, loc
 - [Architecture](docs/architecture.md) – layers, request flow, source interface, registry, resolver, formatters, user accounts and login, project structure
 - [Semantic sources](docs/sources.md) – KBL, VEC, QUDT, DPPO, ECLASS: scope and limitations
 - [REST API](docs/api.md) – endpoints, responses and error codes
-- [Development](docs/development.md) – setup, tests, source URL configuration, user accounts, offline demo, deployment with Docker
+- [Development](docs/development.md) – setup, tests, source URL configuration, user accounts, frontend, offline demo, deployment with Docker
 
 ## Planned
 
