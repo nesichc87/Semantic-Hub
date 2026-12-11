@@ -103,6 +103,8 @@ In the folder `frontend/`:
 - `npm run lint` checks the code (Oxlint).
 - `npm run build` checks the types and builds the application into `frontend/dist/`.
 
+So far the application has a navigation bar, a login page (`/login`) for the accounts created with the CLI (see [User accounts](#user-accounts-in-development)) and a list of the catalog sources (`/sources`), whose content depends on who is logged in (see [API](api.md#source-catalog-in-development)). It calls the API only through `src/api.ts`, which sends the CSRF token with changing requests. The tests replace `fetch` with `vi.stubGlobal` (see `src/App.test.tsx`); the interface texts are in English for now.
+
 ## Running the demo offline
 
 `scripts/start-demo.ps1` (Windows PowerShell) starts the application with local copies of all four sources and loads them before the first request, so that the first visitor does not have to wait for the source data to be parsed.
