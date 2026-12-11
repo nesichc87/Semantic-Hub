@@ -98,7 +98,7 @@ The web application for managing sources is built with React, TypeScript and Vit
 In the folder `frontend/`:
 
 - `npm install` installs the dependencies from `package-lock.json`.
-- `npm run dev` starts the development server with live reload.
+- `npm run dev` starts the development server with live reload at `http://localhost:5173/`. It forwards requests to `/api` to the API at `http://127.0.0.1:8000`, so start the API first (`uvicorn app.main:app --reload`).
 - `npm test` runs the tests (Vitest with jsdom).
 - `npm run lint` checks the code (Oxlint).
 - `npm run build` checks the types and builds the application into `frontend/dist/`.
