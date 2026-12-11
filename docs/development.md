@@ -123,15 +123,15 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start-demo.ps1 -SourceDir <fo
 
 ## Deployment
 
-The Semantic Hub runs as two Docker containers: `semantic-hub` with the FastAPI application (resolver, registry, the four built-in sources, demo page) and `db` with PostgreSQL for the source catalog. The application image only packages the state of the checked-out tag; it contains no source data.
+The Semantic Hub runs as two Docker containers: `semantic-hub` with the FastAPI application (resolver, registry, the four built-in sources, demo page) and `db` with PostgreSQL for the source catalog. A third container, `frontend`, is optional: nginx serves the web application and forwards `/api` to `semantic-hub`; it is only started with the Compose profile `frontend`. The images only package the state of the checked-out tag; they contain no source data.
 
 ```
-┌──────────────────────────────┐      ┌──────────────────────┐
-│ semantic-hub (port 8000)     │      │ db                   │
-│  FastAPI, Resolver/Registry  │ ───► │  PostgreSQL 18       │
-│  Semantic Sources            │      │  source catalog      │
-│  /ui/, /docs, /health        │      │  volume db-data      │
-└──────────────────────────────┘      └──────────────────────┘
+┌──────────────────────────┐      ┌──────────────────────────────┐      ┌──────────────────────┐
+│ frontend (port 8080)     │      │ semantic-hub (port 8000)     │      │ db                   │
+│  nginx, web application  │ ───► │  FastAPI, Resolver/Registry  │ ───► │  PostgreSQL 18       │
+│  /api/ → semantic-hub    │      │  Semantic Sources            │      │  source catalog      │
+│  optional (profile)      │      │  /ui/, /docs, /health        │      │  volume db-data      │
+└──────────────────────────┘      └──────────────────────────────┘      └──────────────────────┘
 ```
 
 Requirements: Docker with Docker Compose v2, and network access to the source servers (prostep ECAD wiki, qudt.org, liusemweb.github.io) unless local copies are configured (see below).
@@ -149,6 +149,8 @@ Without `POSTGRES_PASSWORD` in `.env`, `docker compose` stops with a message. Th
 
 The API listens on port 8000 (change it with the environment variable `SEMANTIC_HUB_PORT`, e.g. `SEMANTIC_HUB_PORT=8080`).
 
+To start the optional web application as well, add the Compose profile: `docker compose --profile frontend up -d --build`. It is then available at `http://localhost:8080/`; change the port with `SEMANTIC_HUB_FRONTEND_PORT` (it must differ from `SEMANTIC_HUB_PORT`).
+
 ### Check
 
 ```
@@ -160,6 +162,7 @@ curl "http://localhost:8000/api/resolve/vec:PartVersion"
 - `docker compose ps` shows the state `healthy` once the health check on `/health` succeeds.
 - `/health` returns `{"status": "ok", "database": "ok"}`. If the catalog database cannot be reached, it returns 503 with `{"status": "degraded", "database": "unavailable"}`, and the container is reported as `unhealthy`; the demo page and the built-in sources keep working.
 - The demo page is at `http://localhost:8000/ui/`, Swagger UI at `http://localhost:8000/docs`.
+- With the profile `frontend`, `docker compose --profile frontend ps` also lists `frontend`. `http://localhost:8080/` shows the web application, and `http://localhost:8080/api/resolve/vec:PartVersion` reaches the API through nginx.
 - The sources load their data on first use, so the first request per source takes longer. A source that cannot be loaded returns 503 and does not affect the others.
 
 ### User accounts

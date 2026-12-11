@@ -39,6 +39,17 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # Optional web application: docker compose --profile frontend up -d
+  frontend:
+    build: ./frontend
+    image: semantic-hub-frontend:local
+    profiles: [ "frontend" ]
+    ports:
+      - "${SEMANTIC_HUB_FRONTEND_PORT:-8080}:80"
+    depends_on:
+      - semantic-hub
+    restart: unless-stopped
+
 volumes:
   db-data:
   cache-data:
