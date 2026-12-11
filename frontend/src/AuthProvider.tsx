@@ -21,7 +21,7 @@ function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  return <AuthContext value={user}>{children}</AuthContext>
+    return <AuthContext value={{ user, setUser }}>{children}</AuthContext>
 }
 
 export default AuthProvider

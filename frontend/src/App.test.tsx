@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import App from './App'
@@ -17,12 +17,16 @@ function jsonResponse(status: number, body: unknown): Response {
 
 const ANONYMOUS = () => jsonResponse(401, { detail: 'Not authenticated' })
 const ALICE = () => jsonResponse(200, { username: 'alice', role: 'admin' })
+const NO_CONTENT = () => new Response(null, { status: 204 })
 
-function renderAt(path: string, me: () => Response = ANONYMOUS) {
+type Responses = Record<string, () => Response>
+
+function renderAt(path: string, responses: Responses = {}) {
+  const all: Responses = { '/api/auth/me': ANONYMOUS, ...responses }
   vi.stubGlobal(
     'fetch',
     vi.fn().mockImplementation(async (url: string) =>
-      url === '/api/auth/me' ? me() : jsonResponse(404, { detail: 'Not Found' }),
+      url in all ? all[url]() : jsonResponse(404, { detail: 'Not Found' }),
     ),
   )
   return render(
@@ -30,6 +34,11 @@ function renderAt(path: string, me: () => Response = ANONYMOUS) {
       <App />
     </MemoryRouter>,
   )
+}
+
+function requestTo(url: string): RequestInit | undefined {
+  const call = vi.mocked(fetch).mock.calls.find(([called]) => called === url)
+  return call?.[1]
 }
 
 test('shows the application title as main heading', () => {
@@ -50,7 +59,7 @@ test('redirects the start page to the sources page', () => {
 })
 
 test('shows the logged-in user and a logout button', async () => {
-  renderAt('/sources', ALICE)
+  renderAt('/sources', { '/api/auth/me': ALICE })
   const header = screen.getByRole('banner')
   expect(await within(header).findByText('alice')).toBeDefined()
   expect(within(header).getByRole('button', { name: 'Log out' })).toBeDefined()
@@ -61,4 +70,19 @@ test('offers a login link when nobody is logged in', async () => {
   const header = screen.getByRole('banner')
   const link = await within(header).findByRole('link', { name: 'Log in' })
   expect(link.getAttribute('href')).toBe('/login')
+})
+
+test('logs out and then offers the login link', async () => {
+  renderAt('/sources', { '/api/auth/me': ALICE, '/api/auth/logout': NO_CONTENT })
+  const header = screen.getByRole('banner')
+  fireEvent.click(await within(header).findByRole('button', { name: 'Log out' }))
+  expect(await within(header).findByRole('link', { name: 'Log in' })).toBeDefined()
+  expect(requestTo('/api/auth/logout')?.method).toBe('POST')
+})
+
+test('treats an expired session on logout as logged out', async () => {
+  renderAt('/sources', { '/api/auth/me': ALICE, '/api/auth/logout': ANONYMOUS })
+  const header = screen.getByRole('banner')
+  fireEvent.click(await within(header).findByRole('button', { name: 'Log out' }))
+  expect(await within(header).findByRole('link', { name: 'Log in' })).toBeDefined()
 })

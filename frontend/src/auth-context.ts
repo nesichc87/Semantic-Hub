@@ -8,8 +8,16 @@ export interface CurrentUser {
 /** undefined: still loading; null: nobody is logged in. */
 export type AuthState = CurrentUser | null | undefined
 
-export const AuthContext = createContext<AuthState>(undefined)
+export interface AuthValue {
+  user: AuthState
+  setUser: (user: CurrentUser | null) => void
+}
 
-export function useAuth(): AuthState {
+export const AuthContext = createContext<AuthValue>({
+  user: undefined,
+  setUser: () => {},
+})
+
+export function useAuth(): AuthValue {
   return useContext(AuthContext)
 }
