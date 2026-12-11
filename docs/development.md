@@ -103,7 +103,7 @@ In the folder `frontend/`:
 - `npm run lint` checks the code (Oxlint).
 - `npm run build` checks the types and builds the application into `frontend/dist/`.
 
-So far the application has a navigation bar, a login page (`/login`) for the accounts created with the CLI (see [User accounts](#user-accounts-in-development)) and a list of the catalog sources (`/sources`), whose content depends on who is logged in (see [API](api.md#source-catalog-in-development)). It calls the API only through `src/api.ts`, which sends the CSRF token with changing requests. The tests replace `fetch` with `vi.stubGlobal` (see `src/App.test.tsx`); the interface texts are in English for now.
+So far the application has a navigation bar, a login page (`/login`) for the accounts created with the CLI (see [User accounts](#user-accounts-in-development)), a list of the catalog sources (`/sources`), whose content depends on who is logged in (see [API](api.md#source-catalog-in-development)), and, for admins, a page with the seed sources (`/seed-sources`), where each one is activated after accepting its license (see [API](api.md#seed-sources-in-development)). When the catalog is empty, the sources page points admins to that page. The application calls the API only through `src/api.ts`, which sends the CSRF token with changing requests. The tests replace `fetch` with `vi.stubGlobal`; shared helpers are in `src/test-utils.ts`. The interface texts are in English for now.
 
 ## Running the demo offline
 
