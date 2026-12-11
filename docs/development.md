@@ -206,7 +206,7 @@ docker compose restart
 docker compose down
 ```
 
-Both containers restart automatically after a reboot of the Docker host (`restart: unless-stopped`). The application keeps no data; sources are loaded again after every restart. The source catalog is kept in the volume `db-data`, the raw data of catalog sources in the volume `cache-data`; `docker compose down -v` deletes both.
+All containers restart automatically after a reboot of the Docker host (`restart: unless-stopped`). With the web application, add `--profile frontend` to these commands and to the update commands below; without it, `docker compose down` leaves the `frontend` container running. The application keeps no data; sources are loaded again after every restart. The source catalog is kept in the volume `db-data`, the raw data of catalog sources in the volume `cache-data`; `docker compose down -v` deletes both.
 
 ### Update
 
