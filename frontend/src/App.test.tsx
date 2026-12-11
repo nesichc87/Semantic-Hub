@@ -176,3 +176,19 @@ test('loads the source list again after logout', async () => {
   await within(header).findByRole('link', { name: 'Log in' })
   await vi.waitFor(() => expect(callsTo('/api/sources')).toBe(2))
 })
+
+const BOB = () => jsonResponse(200, { username: 'bob', role: 'user' })
+
+test('shows the seed sources link to admins', async () => {
+  renderAt('/sources', { '/api/auth/me': ALICE })
+  const nav = screen.getByRole('navigation')
+  const link = await within(nav).findByRole('link', { name: 'Seed sources' })
+  expect(link.getAttribute('href')).toBe('/seed-sources')
+})
+
+test('hides the seed sources link from other users', async () => {
+  renderAt('/sources', { '/api/auth/me': BOB })
+  await within(screen.getByRole('banner')).findByText('bob')
+  const nav = screen.getByRole('navigation')
+  expect(within(nav).queryByRole('link', { name: 'Seed sources' })).toBeNull()
+})
