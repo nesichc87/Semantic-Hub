@@ -1,6 +1,6 @@
-import { cleanup, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import { ALICE, BOB, callsTo, jsonResponse, renderAt } from '../test-utils'
+import { ALICE, BOB, callsTo, jsonResponse, renderAt, requestTo } from '../test-utils'
 
 afterEach(() => {
   cleanup()
@@ -58,4 +58,54 @@ test('reports when the seed list cannot be loaded', async () => {
     '/api/seed-sources': () => jsonResponse(503, { detail: 'Seed list is unavailable' }),
   })
   expect((await screen.findByRole('alert')).textContent).toBe('The seed list could not be loaded.')
+})
+
+
+async function findRow(id: string): Promise<HTMLElement> {
+  const table = await screen.findByRole('table')
+  const row = within(table)
+    .getAllByRole('row')
+    .find((candidate) => within(candidate).queryByText(id) !== null)
+  if (row === undefined) {
+    throw new Error(`No row for ${id}`)
+  }
+  return row
+}
+
+test('enables activation only after the license is accepted', async () => {
+  renderAt('/seed-sources', { '/api/auth/me': ALICE, '/api/seed-sources': SEEDS })
+  const row = await findRow('alpha')
+  const button = within(row).getByRole('button', { name: 'Activate' }) as HTMLButtonElement
+  expect(button.disabled).toBe(true)
+  fireEvent.click(within(row).getByRole('checkbox', { name: 'I accept the license' }))
+  expect(button.disabled).toBe(false)
+})
+
+test('activates a seed source with the confirmed license', async () => {
+  renderAt('/seed-sources', {
+    '/api/auth/me': ALICE,
+    '/api/seed-sources': SEEDS,
+    '/api/seed-sources/alpha/activate': () => jsonResponse(202, { id: 'alpha', status: 'approved' }),
+  })
+  const row = await findRow('alpha')
+  fireEvent.click(within(row).getByRole('checkbox', { name: 'I accept the license' }))
+  fireEvent.click(within(row).getByRole('button', { name: 'Activate' }))
+  expect(await screen.findByText('alpha was activated and is being loaded.')).toBeDefined()
+  expect(within(row).getAllByRole('cell')[3].textContent).toBe('In catalog')
+  const request = requestTo('/api/seed-sources/alpha/activate')
+  expect(request?.method).toBe('POST')
+  expect(JSON.parse(String(request?.body))).toEqual({ license_confirmed: true })
+})
+
+test('reports a seed source that is already in the catalog', async () => {
+  renderAt('/seed-sources', {
+    '/api/auth/me': ALICE,
+    '/api/seed-sources': SEEDS,
+    '/api/seed-sources/alpha/activate': () =>
+      jsonResponse(409, { detail: 'Source alpha is already in the catalog' }),
+  })
+  const row = await findRow('alpha')
+  fireEvent.click(within(row).getByRole('checkbox', { name: 'I accept the license' }))
+  fireEvent.click(within(row).getByRole('button', { name: 'Activate' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('alpha is already in the catalog.')
 })
