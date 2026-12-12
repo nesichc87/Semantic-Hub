@@ -304,3 +304,47 @@ test('sends the table settings when checking again', async () => {
     },
   })
 })
+
+test('leaves out columns that are set to none', async () => {
+  await submitPreview(() => jsonResponse(200, TABLE_PREVIEW))
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  fireEvent.change(within(settings).getByLabelText('Description'), { target: { value: '' } })
+  fireEvent.click(within(settings).getByRole('button', { name: 'Check again' }))
+  const body = (await lastPreviewBody(2)) as { table: { columns: Record<string, string> } }
+  expect(body.table.columns).toEqual({ id: 'UCUM_CODE', name: UCUM_NAME })
+})
+
+test('offers no sheet for a csv table and sends none', async () => {
+  const csv = {
+    ...TABLE_PREVIEW,
+    entry: {
+      type: 'table',
+      config: { ...TABLE_PREVIEW.entry.config, format: 'csv', sheet: undefined },
+    },
+    facts: { ...TABLE_PREVIEW.facts, sheets: [] as string[] },
+  }
+  await submitPreview(() => jsonResponse(200, csv))
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  expect(within(settings).queryByLabelText('Sheet')).toBeNull()
+  fireEvent.click(within(settings).getByRole('button', { name: 'Check again' }))
+  const body = (await lastPreviewBody(2)) as { table: Record<string, unknown> }
+  expect(body.table).not.toHaveProperty('sheet')
+})
+
+test('lets the server suggest the columns again when the header row changes', async () => {
+  await submitPreview(() => jsonResponse(200, TABLE_PREVIEW))
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  fireEvent.change(within(settings).getByLabelText('Header row'), { target: { value: '3' } })
+  fireEvent.click(within(settings).getByRole('button', { name: 'Check again' }))
+  const body = (await lastPreviewBody(2)) as { table: Record<string, unknown> }
+  expect(body.table).toEqual({ sheet: 'Example UCUM v1.5 2020_June', header_row: 3 })
+})
+
+test('lets the server suggest the columns again when the sheet changes', async () => {
+  await submitPreview(() => jsonResponse(200, TABLE_PREVIEW))
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  fireEvent.change(within(settings).getByLabelText('Sheet'), { target: { value: 'PREFACE' } })
+  fireEvent.click(within(settings).getByRole('button', { name: 'Check again' }))
+  const body = (await lastPreviewBody(2)) as { table: Record<string, unknown> }
+  expect(body.table).toEqual({ sheet: 'PREFACE', header_row: 2 })
+})

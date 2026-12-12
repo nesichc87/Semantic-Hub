@@ -150,7 +150,7 @@ interface TableFacts {
 interface TableHints {
   sheet?: string
   header_row: number
-  columns: Record<string, string>
+  columns?: Record<string, string>
 }
 
 /** Keys of the column mapping and their labels (TableColumns in the API). */
@@ -199,7 +199,12 @@ function TableSettings({
       aria-labelledby={headingId}
       onSubmit={(event) => {
         event.preventDefault()
-        onCheck(tableHints(sheet, headerRow, columns))
+        const hints = tableHints(sheet, headerRow, columns)
+        // Column names belong to one header row; after a change the server suggests them again.
+        if (sheet !== (config.sheet ?? '') || Number(headerRow) !== facts.header_row) {
+          delete hints.columns
+        }
+        onCheck(hints)
       }}
     >
       <h3 id={headingId}>Table settings</h3>
