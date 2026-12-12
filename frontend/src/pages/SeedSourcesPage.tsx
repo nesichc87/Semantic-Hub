@@ -44,7 +44,7 @@ function SeedRow({
 
   return (
     <tr>
-      <td>{seed.id}</td>
+      <td className="code">{seed.id}</td>
       <td>{seed.description}</td>
       <td>{seed.license}</td>
       <td>
