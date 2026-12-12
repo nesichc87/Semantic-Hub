@@ -6,7 +6,8 @@ import {
   callsTo,
   jsonResponse,
   renderAt,
-  requestTo,
+   requestTo,
+  requestsTo,
   type Responses,
 } from '../test-utils'
 
@@ -281,4 +282,25 @@ test('shows no table settings for other previews', async () => {
   await submitPreview(() => jsonResponse(200, PREVIEW))
   await screen.findByRole('table', { name: 'Overview' })
   expect(screen.queryByRole('form', { name: 'Table settings' })).toBeNull()
+})
+
+/** Wait for `count` preview requests and return the body of the last one. */
+async function lastPreviewBody(count: number) {
+  await waitFor(() => expect(callsTo('/api/sources/preview')).toBe(count))
+  const sent = requestsTo('/api/sources/preview')
+  return JSON.parse(sent[sent.length - 1]?.body as string) as unknown
+}
+
+test('sends the table settings when checking again', async () => {
+  await submitPreview(() => jsonResponse(200, TABLE_PREVIEW))
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  fireEvent.click(within(settings).getByRole('button', { name: 'Check again' }))
+  expect(await lastPreviewBody(2)).toEqual({
+    location: DPPO_LOCATION,
+    table: {
+      sheet: 'Example UCUM v1.5 2020_June',
+      header_row: 2,
+      columns: { id: 'UCUM_CODE', name: UCUM_NAME, description: 'Comment' },
+    },
+  })
 })

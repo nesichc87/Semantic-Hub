@@ -146,6 +146,13 @@ interface TableFacts {
   columns: { name: string; examples: string[] }[]
 }
 
+/** Settings for analysing a table (TableHints in the API). */
+interface TableHints {
+  sheet?: string
+  header_row: number
+  columns: Record<string, string>
+}
+
 /** Keys of the column mapping and their labels (TableColumns in the API). */
 const COLUMN_KEYS: [string, string][] = [
   ['id', 'Identifier'],
@@ -159,7 +166,25 @@ function oneLine(value: string): string {
   return value.replace(/\s+/g, ' ').trim()
 }
 
-function TableSettings({ preview }: { preview: Preview }) {
+/** Table settings for the preview; no sheet (csv) and unassigned columns are left out. */
+function tableHints(sheet: string, headerRow: string, columns: Record<string, string>): TableHints {
+  const hints: TableHints = {
+    header_row: Number(headerRow),
+    columns: Object.fromEntries(Object.entries(columns).filter(([, column]) => column !== '')),
+  }
+  if (sheet) {
+    hints.sheet = sheet
+  }
+  return hints
+}
+
+function TableSettings({
+  preview,
+  onCheck,
+}: {
+  preview: Preview
+  onCheck: (table: TableHints) => void
+}) {
   const headingId = useId()
   const facts = preview.facts as unknown as TableFacts
   const { config } = preview.entry
@@ -169,7 +194,14 @@ function TableSettings({ preview }: { preview: Preview }) {
     ...(config.columns as Record<string, string> | undefined),
   }))
   return (
-    <form className="wide" aria-labelledby={headingId}>
+    <form
+      className="wide"
+      aria-labelledby={headingId}
+      onSubmit={(event) => {
+        event.preventDefault()
+        onCheck(tableHints(sheet, headerRow, columns))
+      }}
+    >
       <h3 id={headingId}>Table settings</h3>
       {facts.sheets.length > 0 && (
         <label>
@@ -218,6 +250,7 @@ function TableSettings({ preview }: { preview: Preview }) {
           </select>
         </label>
       ))}
+      <button type="submit">Check again</button>
     </form>
   )
 }
@@ -230,8 +263,10 @@ function PreviewForm() {
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<Preview | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Fields of the last preview from the form; checking again sends them with the table settings.
+  const [sent, setSent] = useState<Record<string, string>>({})
 
-  async function preview() {
+  async function preview(body: Record<string, unknown>) {
     setBusy(true)
     setResult(null)
     setError(null)
@@ -239,7 +274,7 @@ function PreviewForm() {
       const response = await apiFetch('/api/sources/preview', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(previewBody(location, format, sourceId, prefix)),
+        body: JSON.stringify(body),
       })
       if (response.ok) {
         setResult((await response.json()) as Preview)
@@ -268,7 +303,9 @@ function PreviewForm() {
         className="wide"
         onSubmit={(event) => {
           event.preventDefault()
-          void preview()
+          const body = previewBody(location, format, sourceId, prefix)
+          setSent(body)
+          void preview(body)
         }}
       >
         <label>
@@ -309,8 +346,8 @@ function PreviewForm() {
       </form>
       {error && <p role="alert">{error}</p>}
       {result && <PreviewResult preview={result} />}
-       {result?.entry.type === 'table' && result.facts !== null && (
-           <TableSettings preview={result} />
+      {result?.entry.type === 'table' && result.facts !== null && (
+        <TableSettings preview={result} onCheck={(table) => void preview({ ...sent, table })} />
       )}
     </>
   )
