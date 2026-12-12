@@ -176,3 +176,36 @@ test('shows facts and entry as JSON on demand', async () => {
   const entry = screen.getByText('Catalog entry').closest('details')
   expect(entry?.querySelector('pre')?.textContent).toBe(JSON.stringify(PREVIEW.entry, null, 2))
 })
+
+test('reports the message of a rejected preview', async () => {
+  const detail = 'The location is not allowed (only public http and https addresses)'
+  await submitPreview(() => jsonResponse(422, { detail }))
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toBe(`The preview failed: ${detail}`)
+})
+
+test('falls back to the status for structured validation errors', async () => {
+  await submitPreview(() => jsonResponse(422, { detail: [{ msg: 'Field required' }] }))
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toBe('The preview failed (status 422).')
+})
+
+test('tells users when proposing sources was disabled meanwhile', async () => {
+  await submitPreview(() => jsonResponse(403, { detail: 'User proposals are disabled' }))
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toBe('Proposing sources is currently disabled.')
+})
+
+test('reports other failures with their status', async () => {
+  await submitPreview(() => jsonResponse(500, { detail: 'Internal Server Error' }))
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toBe('The preview failed (status 500).')
+})
+
+test('reports when the server cannot be reached', async () => {
+  await submitPreview(() => {
+    throw new TypeError('Failed to fetch')
+  })
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toBe('The preview failed: the server could not be reached.')
+})

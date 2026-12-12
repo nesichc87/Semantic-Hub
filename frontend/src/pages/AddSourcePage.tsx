@@ -145,11 +145,13 @@ function PreviewForm() {
   const [sourceId, setSourceId] = useState('')
   const [prefix, setPrefix] = useState('')
   const [busy, setBusy] = useState(false)
-  const [result, setResult] = useState<Preview | null>(null)
+    const [result, setResult] = useState<Preview | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
   async function preview() {
     setBusy(true)
     setResult(null)
+    setError(null)
     try {
       const response = await apiFetch('/api/sources/preview', {
         method: 'POST',
@@ -158,7 +160,20 @@ function PreviewForm() {
       })
       if (response.ok) {
         setResult((await response.json()) as Preview)
+      } else if (response.status === 403) {
+        setError('Proposing sources is currently disabled.')
+      } else {
+        // 422 answers of the preview carry a message for users; validation errors carry a list.
+        const body = (await response.json().catch(() => null)) as { detail?: unknown } | null
+        const detail = response.status === 422 ? body?.detail : undefined
+        setError(
+          typeof detail === 'string'
+            ? `The preview failed: ${detail}`
+            : `The preview failed (status ${response.status}).`,
+        )
       }
+    } catch {
+      setError('The preview failed: the server could not be reached.')
     } finally {
       setBusy(false)
     }
@@ -208,6 +223,7 @@ function PreviewForm() {
           Preview
         </button>
       </form>
+      {error && <p role="alert">{error}</p>}
       {result && <PreviewResult preview={result} />}
     </>
   )
