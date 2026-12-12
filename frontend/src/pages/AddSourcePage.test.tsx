@@ -348,3 +348,45 @@ test('lets the server suggest the columns again when the sheet changes', async (
   const body = (await lastPreviewBody(2)) as { table: Record<string, unknown> }
   expect(body.table).toEqual({ sheet: 'PREFACE', header_row: 2 })
 })
+
+test('keeps the preview and the table settings after a failed check', async () => {
+  const detail = `Column 'Row # (not a code)' not found in header row 2: ${UCUM_LOCATION}`
+  const answers = [
+    () => jsonResponse(200, TABLE_PREVIEW),
+    () => jsonResponse(422, { detail }),
+  ]
+  let calls = 0
+  await submitPreview(() => answers[calls++]())
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  fireEvent.change(within(settings).getByLabelText('Equivalence'), {
+    target: { value: 'Row # (not a code)' },
+  })
+  fireEvent.click(within(settings).getByRole('button', { name: 'Check again' }))
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toBe(`The preview failed: ${detail}`)
+  expect(screen.getByRole('table', { name: 'Overview' })).toBeTruthy()
+  const kept = screen.getByRole('form', { name: 'Table settings' })
+  expect(valueOf(kept, 'Equivalence')).toBe('Row # (not a code)')
+})
+
+test('shows the new preview and settings after a successful check', async () => {
+  const checked = {
+    ...TABLE_PREVIEW,
+    entry: {
+      type: 'table',
+      config: { ...TABLE_PREVIEW.entry.config, header_row: 3, columns: { id: 'Comment' } },
+    },
+    facts: { ...TABLE_PREVIEW.facts, header_row: 3 },
+    concepts: 12,
+  }
+  const answers = [() => jsonResponse(200, TABLE_PREVIEW), () => jsonResponse(200, checked)]
+  let calls = 0
+  await submitPreview(() => answers[calls++]())
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  fireEvent.click(within(settings).getByRole('button', { name: 'Check again' }))
+  await screen.findByRole('row', { name: 'Concepts 12' })
+  const updated = screen.getByRole('form', { name: 'Table settings' })
+  expect(valueOf(updated, 'Header row')).toBe('3')
+  expect(valueOf(updated, 'Identifier')).toBe('Comment')
+  expect(valueOf(updated, 'Name')).toBe('')
+})

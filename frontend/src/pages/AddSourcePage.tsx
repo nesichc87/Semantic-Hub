@@ -180,9 +180,11 @@ function tableHints(sheet: string, headerRow: string, columns: Record<string, st
 
 function TableSettings({
   preview,
+  busy,
   onCheck,
 }: {
   preview: Preview
+  busy: boolean
   onCheck: (table: TableHints) => void
 }) {
   const headingId = useId()
@@ -255,7 +257,9 @@ function TableSettings({
           </select>
         </label>
       ))}
-      <button type="submit">Check again</button>
+      <button type="submit" disabled={busy}>
+        Check again
+      </button>
     </form>
   )
 }
@@ -270,10 +274,15 @@ function PreviewForm() {
   const [error, setError] = useState<string | null>(null)
   // Fields of the last preview from the form; checking again sends them with the table settings.
   const [sent, setSent] = useState<Record<string, string>>({})
+  // Counts the answers so that the table settings start again from each new one.
+  const [version, setVersion] = useState(0)
 
-  async function preview(body: Record<string, unknown>) {
+  /** Send a preview; with `keep`, the last result stays visible until a new one arrives. */
+  async function preview(body: Record<string, unknown>, keep = false) {
     setBusy(true)
-    setResult(null)
+    if (!keep) {
+      setResult(null)
+    }
     setError(null)
     try {
       const response = await apiFetch('/api/sources/preview', {
@@ -283,6 +292,7 @@ function PreviewForm() {
       })
       if (response.ok) {
         setResult((await response.json()) as Preview)
+        setVersion((count) => count + 1)
       } else if (response.status === 403) {
         setError('Proposing sources is currently disabled.')
       } else {
@@ -352,7 +362,12 @@ function PreviewForm() {
       {error && <p role="alert">{error}</p>}
       {result && <PreviewResult preview={result} />}
       {result?.entry.type === 'table' && result.facts !== null && (
-        <TableSettings preview={result} onCheck={(table) => void preview({ ...sent, table })} />
+        <TableSettings
+          key={version}
+          preview={result}
+          busy={busy}
+          onCheck={(table) => void preview({ ...sent, table }, true)}
+        />
       )}
     </>
   )
