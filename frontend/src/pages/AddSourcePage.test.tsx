@@ -1,0 +1,211 @@
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+import {
+  ALICE,
+  BOB,
+  callsTo,
+  jsonResponse,
+  renderAt,
+  requestTo,
+  type Responses,
+} from '../test-utils'
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+const PROPOSALS_ON = () => jsonResponse(200, { user_proposals_enabled: true })
+const PROPOSALS_OFF = () => jsonResponse(200, { user_proposals_enabled: false })
+const DPPO_LOCATION = 'https://liusemweb.github.io/DPPO/ontology/dpp-core/0.1/dpp-core.ttl'
+
+/** Open the page as admin and wait for the form. */
+async function openForm(responses: Responses = {}) {
+  renderAt('/sources/new', { '/api/auth/me': ALICE, ...responses })
+  await screen.findByRole('textbox', { name: 'Location' })
+}
+
+function fill(label: string, value: string) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } })
+}
+
+/** Wait for the preview request and return its options. */
+async function previewRequest(): Promise<RequestInit | undefined> {
+  await waitFor(() => expect(callsTo('/api/sources/preview')).toBe(1))
+  return requestTo('/api/sources/preview')
+}
+
+/** A preview response shaped like the real one for DPPO dpp-core (shortened). */
+const PREVIEW = {
+  entry: {
+    type: 'rdf',
+    config: {
+      id: 'dpp-core',
+      prefix: 'dpp-core:',
+      namespace: 'http://w3id.org/dppo/ontology/dpp-core/',
+    },
+  },
+  complete: true,
+  facts: { triples: 98 },
+  concepts: 8,
+  examples: [
+    {
+      semantic_id: 'dpp-core:Component',
+      name: 'Component',
+      description: 'A part of another product.',
+      properties: 0,
+    },
+    {
+      semantic_id: 'dpp-core:Material',
+      name: 'Material',
+      description: 'A material sold as a product.',
+      properties: 0,
+    },
+  ],
+  warnings: [] as string[],
+}
+
+/** Submit the form with a location; the preview answers with `response`. */
+async function submitPreview(response: () => Response) {
+  await openForm({ '/api/sources/preview': response })
+  fill('Location', DPPO_LOCATION)
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+}
+
+test('asks visitors to log in', async () => {
+  renderAt('/sources/new')
+  const main = screen.getByRole('main')
+  const link = await within(main).findByRole('link', { name: 'Log in' })
+  expect(link.getAttribute('href')).toBe('/login')
+})
+
+test('tells users when proposing sources is disabled', async () => {
+  renderAt('/sources/new', { '/api/auth/me': BOB, '/api/settings': PROPOSALS_OFF })
+  expect(await screen.findByText('Proposing sources is currently disabled.')).toBeTruthy()
+  expect(screen.queryByRole('textbox', { name: 'Location' })).toBeNull()
+})
+
+test('shows the form to users when proposing sources is enabled', async () => {
+  renderAt('/sources/new', { '/api/auth/me': BOB, '/api/settings': PROPOSALS_ON })
+  expect(await screen.findByRole('textbox', { name: 'Location' })).toBeTruthy()
+})
+
+test('shows the form to admins without reading the settings', async () => {
+  renderAt('/sources/new', { '/api/auth/me': ALICE })
+  expect(await screen.findByRole('textbox', { name: 'Location' })).toBeTruthy()
+  expect(callsTo('/api/settings')).toBe(0)
+})
+
+test('reports when the settings cannot be loaded', async () => {
+  renderAt('/sources/new', {
+    '/api/auth/me': BOB,
+    '/api/settings': () => jsonResponse(503, { detail: 'Unavailable' }),
+  })
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toBe('The settings could not be loaded.')
+})
+
+test('sends the location and the chosen fields to the preview', async () => {
+  await openForm()
+  fill('Location', DPPO_LOCATION)
+  fill('Format', 'turtle')
+  fill('Source ID', 'dpp-core')
+  fill('Prefix', 'dpp-core:')
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+  const init = await previewRequest()
+  expect(init?.method).toBe('POST')
+  expect(JSON.parse(init?.body as string)).toEqual({
+    location: DPPO_LOCATION,
+    format: 'turtle',
+    source_id: 'dpp-core',
+    prefix: 'dpp-core:',
+  })
+})
+
+test('leaves out empty optional fields', async () => {
+  await openForm()
+  fill('Location', DPPO_LOCATION)
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+  const init = await previewRequest()
+  expect(JSON.parse(init?.body as string)).toEqual({ location: DPPO_LOCATION })
+})
+
+test('shows the overview and examples of a preview', async () => {
+  await submitPreview(() => jsonResponse(200, PREVIEW))
+  const overview = await screen.findByRole('table', { name: 'Overview' })
+  expect(within(overview).getByRole('row', { name: 'Type rdf' })).toBeTruthy()
+  expect(within(overview).getByRole('row', { name: 'ID dpp-core' })).toBeTruthy()
+  expect(within(overview).getByRole('row', { name: 'Prefix dpp-core:' })).toBeTruthy()
+  expect(within(overview).getByRole('row', { name: 'Concepts 8' })).toBeTruthy()
+  expect(within(overview).getByRole('row', { name: 'Complete Yes' })).toBeTruthy()
+  const examples = screen.getByRole('table', { name: 'Examples' })
+  const rows = within(examples).getAllByRole('row')
+  expect(rows).toHaveLength(3)
+  expect(within(rows[1]).getByText('dpp-core:Component')).toBeTruthy()
+  expect(within(rows[2]).getByText('A material sold as a product.')).toBeTruthy()
+})
+
+test('lists the warnings of a preview', async () => {
+  const warnings = ['The prefix dpp-core: is already used.', 'The ID dpp-core is reserved.']
+  await submitPreview(() => jsonResponse(200, { ...PREVIEW, warnings }))
+  const list = await screen.findByRole('list', { name: 'Warnings' })
+  const items = within(list).getAllByRole('listitem').map((item) => item.textContent)
+  expect(items).toEqual(warnings)
+})
+
+test('shows an incomplete preview without examples', async () => {
+  await submitPreview(() =>
+    jsonResponse(200, {
+      ...PREVIEW,
+      complete: false,
+      concepts: null,
+      examples: null,
+      warnings: ['Assign the identifier column.'],
+    }),
+  )
+  const overview = await screen.findByRole('table', { name: 'Overview' })
+  expect(within(overview).getByRole('row', { name: 'Complete No' })).toBeTruthy()
+  expect(within(overview).getByRole('row', { name: 'Concepts –' })).toBeTruthy()
+  expect(screen.queryByRole('table', { name: 'Examples' })).toBeNull()
+})
+
+test('shows facts and entry as JSON on demand', async () => {
+  await submitPreview(() => jsonResponse(200, PREVIEW))
+  const facts = (await screen.findByText('Facts')).closest('details')
+  expect(facts?.querySelector('pre')?.textContent).toBe(JSON.stringify(PREVIEW.facts, null, 2))
+  const entry = screen.getByText('Catalog entry').closest('details')
+  expect(entry?.querySelector('pre')?.textContent).toBe(JSON.stringify(PREVIEW.entry, null, 2))
+})
+
+test('reports the message of a rejected preview', async () => {
+  const detail = 'The location is not allowed (only public http and https addresses)'
+  await submitPreview(() => jsonResponse(422, { detail }))
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toBe(`The preview failed: ${detail}`)
+})
+
+test('falls back to the status for structured validation errors', async () => {
+  await submitPreview(() => jsonResponse(422, { detail: [{ msg: 'Field required' }] }))
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toBe('The preview failed (status 422).')
+})
+
+test('tells users when proposing sources was disabled meanwhile', async () => {
+  await submitPreview(() => jsonResponse(403, { detail: 'User proposals are disabled' }))
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toBe('Proposing sources is currently disabled.')
+})
+
+test('reports other failures with their status', async () => {
+  await submitPreview(() => jsonResponse(500, { detail: 'Internal Server Error' }))
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toBe('The preview failed (status 500).')
+})
+
+test('reports when the server cannot be reached', async () => {
+  await submitPreview(() => {
+    throw new TypeError('Failed to fetch')
+  })
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toBe('The preview failed: the server could not be reached.')
+})

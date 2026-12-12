@@ -1,0 +1,293 @@
+import { useEffect, useId, useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
+import { apiFetch } from '../api'
+import { useAuth, type AuthState } from '../auth-context'
+
+/** Whether a user who is not an admin may propose sources (GET /api/settings). */
+type Access = { kind: 'error' } | { kind: 'loaded'; enabled: boolean }
+
+/** An access result together with the login status it was loaded for. */
+interface Loaded {
+  user: AuthState
+  access: Access
+}
+
+/** One of the first concepts of a preview (PreviewResponse.examples in the API). */
+interface Example {
+  semantic_id: string
+  name: string
+  description: string | null
+  properties: number
+}
+
+/** The answer of POST /api/sources/preview (PreviewResponse in the API). */
+interface Preview {
+  entry: { type: string; config: Record<string, unknown> }
+  complete: boolean
+  facts: Record<string, unknown> | null
+  concepts: number | null
+  examples: Example[] | null
+  warnings: string[]
+}
+
+/** Formats the preview accepts (PreviewRequest.format in the API); empty means detect. */
+const FORMATS: [string, string][] = [
+  ['', 'Detect automatically'],
+  ['turtle', 'Turtle'],
+  ['json-ld', 'JSON-LD'],
+  ['xml', 'RDF/XML'],
+  ['xsd', 'XML Schema (XSD)'],
+  ['xlsx', 'Excel (xlsx)'],
+  ['csv', 'CSV'],
+]
+
+/** Body of POST /api/sources/preview; empty optional fields are left out. */
+function previewBody(location: string, format: string, sourceId: string, prefix: string) {
+  const body: Record<string, string> = { location: location.trim() }
+  if (format) {
+    body.format = format
+  }
+  if (sourceId.trim()) {
+    body.source_id = sourceId.trim()
+  }
+  if (prefix.trim()) {
+    body.prefix = prefix.trim()
+  }
+  return body
+}
+
+/** A config value as text; anything else than a string is shown as missing. */
+function text(value: unknown): string {
+  return typeof value === 'string' ? value : '–'
+}
+
+function PreviewResult({ preview }: { preview: Preview }) {
+  const warningsId = useId()
+  const { config } = preview.entry
+  return (
+    <section>
+      <h3>Preview</h3>
+      {preview.warnings.length > 0 && (
+        <>
+          <h4 id={warningsId}>Warnings</h4>
+          <ul aria-labelledby={warningsId}>
+            {preview.warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      <table className="overview">
+        <caption>Overview</caption>
+        <tbody>
+          <tr>
+            <th scope="row">Type</th>
+            <td className="code">{preview.entry.type}</td>
+          </tr>
+          <tr>
+            <th scope="row">ID</th>
+            <td className="code">{text(config.id)}</td>
+          </tr>
+          <tr>
+            <th scope="row">Prefix</th>
+            <td className="code">{text(config.prefix)}</td>
+          </tr>
+          <tr>
+            <th scope="row">Concepts</th>
+            <td>{preview.concepts ?? '–'}</td>
+          </tr>
+          <tr>
+            <th scope="row">Complete</th>
+            <td>{preview.complete ? 'Yes' : 'No'}</td>
+          </tr>
+        </tbody>
+      </table>
+      {preview.examples !== null && (
+        <table>
+          <caption>Examples</caption>
+          <thead>
+            <tr>
+              <th>Semantic ID</th>
+              <th>Name</th>
+              <th>Description</th>
+              <th>Properties</th>
+            </tr>
+          </thead>
+          <tbody>
+            {preview.examples.map((example) => (
+              <tr key={example.semantic_id}>
+                <td className="code">{example.semantic_id}</td>
+                <td>{example.name}</td>
+                <td>{example.description ?? '–'}</td>
+                <td>{example.properties}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {preview.facts !== null && (
+        <details>
+          <summary>Facts</summary>
+          <pre>{JSON.stringify(preview.facts, null, 2)}</pre>
+        </details>
+      )}
+      <details>
+        <summary>Catalog entry</summary>
+        <pre>{JSON.stringify(preview.entry, null, 2)}</pre>
+      </details>
+    </section>
+  )
+}
+
+function PreviewForm() {
+  const [location, setLocation] = useState('')
+  const [format, setFormat] = useState('')
+  const [sourceId, setSourceId] = useState('')
+  const [prefix, setPrefix] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<Preview | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  async function preview() {
+    setBusy(true)
+    setResult(null)
+    setError(null)
+    try {
+      const response = await apiFetch('/api/sources/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(previewBody(location, format, sourceId, prefix)),
+      })
+      if (response.ok) {
+        setResult((await response.json()) as Preview)
+      } else if (response.status === 403) {
+        setError('Proposing sources is currently disabled.')
+      } else {
+        // 422 answers of the preview carry a message for users; validation errors carry a list.
+        const body = (await response.json().catch(() => null)) as { detail?: unknown } | null
+        const detail = response.status === 422 ? body?.detail : undefined
+        setError(
+          typeof detail === 'string'
+            ? `The preview failed: ${detail}`
+            : `The preview failed (status ${response.status}).`,
+        )
+      }
+    } catch {
+      setError('The preview failed: the server could not be reached.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <form
+        className="wide"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void preview()
+        }}
+      >
+        <label>
+          Location
+          <input
+            type="url"
+            name="location"
+            required
+            value={location}
+            onChange={(event) => setLocation(event.target.value)}
+          />
+        </label>
+        <label>
+          Format
+          <select name="format" value={format} onChange={(event) => setFormat(event.target.value)}>
+            {FORMATS.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Source ID
+          <input
+            name="source_id"
+            value={sourceId}
+            onChange={(event) => setSourceId(event.target.value)}
+          />
+        </label>
+        <label>
+          Prefix
+          <input name="prefix" value={prefix} onChange={(event) => setPrefix(event.target.value)} />
+        </label>
+        <button type="submit" disabled={busy}>
+          Preview
+        </button>
+      </form>
+      {error && <p role="alert">{error}</p>}
+      {result && <PreviewResult preview={result} />}
+    </>
+  )
+}
+
+function AddSourcePage() {
+  const { user } = useAuth()
+  const isAdmin = user?.role === 'admin'
+  const [loaded, setLoaded] = useState<Loaded | null>(null)
+
+  useEffect(() => {
+    // Admins may always propose sources; other users only while proposals are enabled.
+    if (!user || isAdmin) {
+      return
+    }
+    let active = true
+    const done = (access: Access) => {
+      if (active) {
+        setLoaded({ user, access })
+      }
+    }
+    apiFetch('/api/settings')
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error(`Status ${response.status}`)
+        }
+        return (await response.json()) as { user_proposals_enabled: boolean }
+      })
+      .then(
+        (settings) => done({ kind: 'loaded', enabled: settings.user_proposals_enabled }),
+        () => done({ kind: 'error' }),
+      )
+    return () => {
+      active = false
+    }
+  }, [isAdmin, user])
+
+  // Settings loaded for another login status are outdated.
+  const access: Access | null = loaded !== null && loaded.user === user ? loaded.access : null
+
+  let content: ReactNode = null
+  if (user === null) {
+    content = (
+      <p>
+        <Link to="/login">Log in</Link> to propose a source.
+      </p>
+    )
+  } else if (isAdmin || (access?.kind === 'loaded' && access.enabled)) {
+    content = <PreviewForm />
+  } else if (access?.kind === 'loaded') {
+    content = <p>Proposing sources is currently disabled.</p>
+  } else if (access?.kind === 'error') {
+    content = <p role="alert">The settings could not be loaded.</p>
+  } else if (user !== undefined) {
+    content = <p>Loading…</p>
+  }
+
+  return (
+    <section>
+      <h2>Add source</h2>
+      {content}
+    </section>
+  )
+}
+
+export default AddSourcePage

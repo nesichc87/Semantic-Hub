@@ -87,9 +87,9 @@ function SourcesPage() {
           <tbody>
             {state.sources.map((source) => (
               <tr key={source.id}>
-                <td>{source.id}</td>
-                <td>{source.type}</td>
-                <td>{source.prefixes.join(', ')}</td>
+                <td className="code">{source.id}</td>
+                <td className="code">{source.type}</td>
+                <td className="code">{source.prefixes.join(', ')}</td>
                 <td>{source.status}</td>
                 <td>{source.license ?? '–'}</td>
               </tr>

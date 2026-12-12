@@ -162,6 +162,20 @@ test('hides the seed sources link from other users', async () => {
 })
 
 
+test('shows the add source link to logged-in users', async () => {
+  renderAt('/sources', { '/api/auth/me': BOB })
+  const nav = screen.getByRole('navigation')
+  const link = await within(nav).findByRole('link', { name: 'Add source' })
+  expect(link.getAttribute('href')).toBe('/sources/new')
+})
+
+test('hides the add source link when nobody is logged in', async () => {
+  renderAt('/sources', { '/api/auth/me': ANONYMOUS })
+  await within(screen.getByRole('banner')).findByRole('link', { name: 'Log in' })
+  const nav = screen.getByRole('navigation')
+  expect(within(nav).queryByRole('link', { name: 'Add source' })).toBeNull()
+})
+
 test('points admins to the seed sources when the catalog is empty', async () => {
   renderAt('/sources', { '/api/auth/me': ALICE, '/api/sources': () => jsonResponse(200, []) })
   const main = screen.getByRole('main')
