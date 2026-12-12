@@ -139,6 +139,89 @@ function PreviewResult({ preview }: { preview: Preview }) {
   )
 }
 
+/** Facts of a table preview (describe_table in the API). */
+interface TableFacts {
+  sheets: string[]
+  header_row: number
+  columns: { name: string; examples: string[] }[]
+}
+
+/** Keys of the column mapping and their labels (TableColumns in the API). */
+const COLUMN_KEYS: [string, string][] = [
+  ['id', 'Identifier'],
+  ['name', 'Name'],
+  ['description', 'Description'],
+  ['equivalence', 'Equivalence'],
+]
+
+/** A header text on one line; header cells may contain line breaks. */
+function oneLine(value: string): string {
+  return value.replace(/\s+/g, ' ').trim()
+}
+
+function TableSettings({ preview }: { preview: Preview }) {
+  const headingId = useId()
+  const facts = preview.facts as unknown as TableFacts
+  const { config } = preview.entry
+  const [sheet, setSheet] = useState(typeof config.sheet === 'string' ? config.sheet : '')
+  const [headerRow, setHeaderRow] = useState(String(facts.header_row))
+  const [columns, setColumns] = useState<Record<string, string>>(() => ({
+    ...(config.columns as Record<string, string> | undefined),
+  }))
+  return (
+    <form className="wide" aria-labelledby={headingId}>
+      <h3 id={headingId}>Table settings</h3>
+      {facts.sheets.length > 0 && (
+        <label>
+          Sheet
+          <select name="sheet" value={sheet} onChange={(event) => setSheet(event.target.value)}>
+            {facts.sheets.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label>
+        Header row
+        <input
+          type="number"
+          name="header_row"
+          min={1}
+          required
+          value={headerRow}
+          onChange={(event) => setHeaderRow(event.target.value)}
+        />
+      </label>
+      {COLUMN_KEYS.map(([key, label]) => (
+        <label key={key}>
+          {label}
+          <select
+            name={key}
+            required={key === 'id'}
+            value={columns[key] ?? ''}
+            onChange={(event) => setColumns({ ...columns, [key]: event.target.value })}
+          >
+            {key === 'id' ? (
+              <option value="" disabled>
+                Choose a column
+              </option>
+            ) : (
+              <option value="">— none —</option>
+            )}
+            {facts.columns.map((column) => (
+              <option key={column.name} value={column.name}>
+                {oneLine(column.name)}
+              </option>
+            ))}
+          </select>
+        </label>
+      ))}
+    </form>
+  )
+}
+
 function PreviewForm() {
   const [location, setLocation] = useState('')
   const [format, setFormat] = useState('')
@@ -226,6 +309,9 @@ function PreviewForm() {
       </form>
       {error && <p role="alert">{error}</p>}
       {result && <PreviewResult preview={result} />}
+       {result?.entry.type === 'table' && result.facts !== null && (
+           <TableSettings preview={result} />
+      )}
     </>
   )
 }

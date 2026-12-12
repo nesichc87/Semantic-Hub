@@ -65,6 +65,54 @@ const PREVIEW = {
   warnings: [] as string[],
 }
 
+
+const UCUM_LOCATION =
+  'https://raw.githubusercontent.com/ucum-org/ucum/main/common-units/TableOfExampleUcumCodesForElectronicMessaging.xlsx'
+const UCUM_NAME = 'Description of the Unit \n(using UCUM descriptions where they exist)'
+
+/** A preview response shaped like the real one for the UCUM table (shortened). */
+const TABLE_PREVIEW = {
+  entry: {
+    type: 'table',
+    config: {
+      id: 'ucum',
+      prefix: 'ucum:',
+      location: UCUM_LOCATION,
+      format: 'xlsx',
+      header_row: 2,
+      columns: { id: 'UCUM_CODE', name: UCUM_NAME, description: 'Comment' },
+      sheet: 'Example UCUM v1.5 2020_June',
+    },
+  },
+  complete: true,
+  facts: {
+    sheets: ['Example UCUM v1.5 2020_June', 'PREFACE', 'REVISIONS LOG'],
+    header_row: 2,
+    columns: [
+      { name: 'Row # (not a code)', examples: ['1', '2', '3'] },
+      { name: 'UCUM_CODE', examples: ['10.L/min', '10.L/(min.m2)'] },
+      { name: UCUM_NAME, examples: ['10 liter per minute'] },
+      { name: 'Comment', examples: ['A made-up comment.'] },
+    ],
+    row_count: 848,
+    licenses_in_file: [] as string[],
+  },
+  concepts: 846,
+  examples: [{ semantic_id: 'ucum:%', name: 'percent', description: null, properties: 0 }],
+  warnings: [] as string[],
+}
+
+/** Value of the input or select with this label inside `container`. */
+function valueOf(container: HTMLElement, label: string) {
+  return (within(container).getByLabelText(label) as HTMLInputElement | HTMLSelectElement).value
+}
+
+/** Texts of the options of the select with this label inside `container`. */
+function optionsOf(container: HTMLElement, label: string) {
+  const select = within(container).getByLabelText(label)
+  return within(select).getAllByRole('option').map((option) => option.textContent)
+}
+
 /** Submit the form with a location; the preview answers with `response`. */
 async function submitPreview(response: () => Response) {
   await openForm({ '/api/sources/preview': response })
@@ -208,4 +256,29 @@ test('reports when the server cannot be reached', async () => {
   })
   const alert = await screen.findByRole('alert')
   expect(alert.textContent).toBe('The preview failed: the server could not be reached.')
+})
+
+test('shows the table settings of a table preview', async () => {
+  await submitPreview(() => jsonResponse(200, TABLE_PREVIEW))
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  expect(valueOf(settings, 'Sheet')).toBe('Example UCUM v1.5 2020_June')
+  expect(optionsOf(settings, 'Sheet')).toEqual(TABLE_PREVIEW.facts.sheets)
+  expect(valueOf(settings, 'Header row')).toBe('2')
+  expect(valueOf(settings, 'Identifier')).toBe('UCUM_CODE')
+  expect(valueOf(settings, 'Name')).toBe(UCUM_NAME)
+  expect(valueOf(settings, 'Description')).toBe('Comment')
+  expect(valueOf(settings, 'Equivalence')).toBe('')
+  expect(optionsOf(settings, 'Name')).toEqual([
+    '— none —',
+    'Row # (not a code)',
+    'UCUM_CODE',
+    'Description of the Unit (using UCUM descriptions where they exist)',
+    'Comment',
+  ])
+})
+
+test('shows no table settings for other previews', async () => {
+  await submitPreview(() => jsonResponse(200, PREVIEW))
+  await screen.findByRole('table', { name: 'Overview' })
+  expect(screen.queryByRole('form', { name: 'Table settings' })).toBeNull()
 })
