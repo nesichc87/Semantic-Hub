@@ -150,6 +150,7 @@ interface TableFacts {
 interface TableHints {
   sheet?: string
   header_row: number
+  delimiter?: string
   columns?: Record<string, string>
 }
 
@@ -161,19 +162,36 @@ const COLUMN_KEYS: [string, string][] = [
   ['equivalence', 'Equivalence'],
 ]
 
+/** Delimiters offered for csv tables; empty means the server detects it. */
+const DELIMITERS: [string, string][] = [
+  ['', 'Detect automatically'],
+  [',', 'Comma (,)'],
+  [';', 'Semicolon (;)'],
+  ['\t', 'Tab'],
+  ['|', 'Pipe (|)'],
+]
+
 /** A header text on one line; header cells may contain line breaks. */
 function oneLine(value: string): string {
   return value.replace(/\s+/g, ' ').trim()
 }
 
-/** Table settings for the preview; no sheet (csv) and unassigned columns are left out. */
-function tableHints(sheet: string, headerRow: string, columns: Record<string, string>): TableHints {
+/** Table settings for the preview; unset sheet and delimiter and unassigned columns are left out. */
+function tableHints(
+  sheet: string,
+  headerRow: string,
+  delimiter: string,
+  columns: Record<string, string>,
+): TableHints {
   const hints: TableHints = {
     header_row: Number(headerRow),
     columns: Object.fromEntries(Object.entries(columns).filter(([, column]) => column !== '')),
   }
   if (sheet) {
     hints.sheet = sheet
+  }
+  if (delimiter) {
+    hints.delimiter = delimiter
   }
   return hints
 }
@@ -192,6 +210,9 @@ function TableSettings({
   const { config } = preview.entry
   const [sheet, setSheet] = useState(typeof config.sheet === 'string' ? config.sheet : '')
   const [headerRow, setHeaderRow] = useState(String(facts.header_row))
+  const [delimiter, setDelimiter] = useState(
+    typeof config.delimiter === 'string' ? config.delimiter : '',
+  )
   const [columns, setColumns] = useState<Record<string, string>>(() => ({
     ...(config.columns as Record<string, string> | undefined),
   }))
@@ -201,9 +222,13 @@ function TableSettings({
       aria-labelledby={headingId}
       onSubmit={(event) => {
         event.preventDefault()
-        const hints = tableHints(sheet, headerRow, columns)
+        const hints = tableHints(sheet, headerRow, delimiter, columns)
         // Column names belong to one header row; after a change the server suggests them again.
-        if (sheet !== (config.sheet ?? '') || Number(headerRow) !== facts.header_row) {
+        if (
+          sheet !== (config.sheet ?? '') ||
+          Number(headerRow) !== facts.header_row ||
+          delimiter !== (config.delimiter ?? '')
+        ) {
           delete hints.columns
         }
         onCheck(hints)
@@ -233,6 +258,22 @@ function TableSettings({
           onChange={(event) => setHeaderRow(event.target.value)}
         />
       </label>
+      {config.format === 'csv' && (
+        <label>
+          Delimiter
+          <select
+            name="delimiter"
+            value={delimiter}
+            onChange={(event) => setDelimiter(event.target.value)}
+          >
+            {DELIMITERS.map(([value, label]) => (
+              <option key={label} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {COLUMN_KEYS.map(([key, label]) => (
         <label key={key}>
           {label}

@@ -390,3 +390,56 @@ test('shows the new preview and settings after a successful check', async () => 
   expect(valueOf(updated, 'Identifier')).toBe('Comment')
   expect(valueOf(updated, 'Name')).toBe('')
 })
+
+/** TABLE_PREVIEW as a csv table, with `config` added to the entry. */
+function csvPreview(config: Record<string, unknown> = {}) {
+  return {
+    ...TABLE_PREVIEW,
+    entry: {
+      type: 'table',
+      config: { ...TABLE_PREVIEW.entry.config, format: 'csv', sheet: undefined, ...config },
+    },
+    facts: { ...TABLE_PREVIEW.facts, sheets: [] as string[] },
+  }
+}
+
+test('offers a delimiter for csv tables', async () => {
+  await submitPreview(() => jsonResponse(200, csvPreview()))
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  expect(valueOf(settings, 'Delimiter')).toBe('')
+  expect(optionsOf(settings, 'Delimiter')).toEqual([
+    'Detect automatically',
+    'Comma (,)',
+    'Semicolon (;)',
+    'Tab',
+    'Pipe (|)',
+  ])
+})
+
+test('offers no delimiter for xlsx tables', async () => {
+  await submitPreview(() => jsonResponse(200, TABLE_PREVIEW))
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  expect(within(settings).queryByLabelText('Delimiter')).toBeNull()
+})
+
+test('sends a chosen delimiter and lets the server suggest the columns again', async () => {
+  await submitPreview(() => jsonResponse(200, csvPreview()))
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  fireEvent.change(within(settings).getByLabelText('Delimiter'), { target: { value: ';' } })
+  fireEvent.click(within(settings).getByRole('button', { name: 'Check again' }))
+  const body = (await lastPreviewBody(2)) as { table: Record<string, unknown> }
+  expect(body.table).toEqual({ header_row: 2, delimiter: ';' })
+})
+
+test('keeps a given delimiter and the columns when nothing changes', async () => {
+  await submitPreview(() => jsonResponse(200, csvPreview({ delimiter: ';' })))
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  expect(valueOf(settings, 'Delimiter')).toBe(';')
+  fireEvent.click(within(settings).getByRole('button', { name: 'Check again' }))
+  const body = (await lastPreviewBody(2)) as { table: Record<string, unknown> }
+  expect(body.table).toEqual({
+    header_row: 2,
+    delimiter: ';',
+    columns: { id: 'UCUM_CODE', name: UCUM_NAME, description: 'Comment' },
+  })
+})
