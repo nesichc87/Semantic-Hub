@@ -443,3 +443,19 @@ test('keeps a given delimiter and the columns when nothing changes', async () =>
     columns: { id: 'UCUM_CODE', name: UCUM_NAME, description: 'Comment' },
   })
 })
+
+test('lists the columns of the file with examples', async () => {
+  await submitPreview(() => jsonResponse(200, TABLE_PREVIEW))
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  const table = within(settings).getByRole('table', { name: 'Columns in the file' })
+  const rows = within(table)
+    .getAllByRole('row')
+    .map((row) => Array.from(row.children).map((cell) => cell.textContent))
+  expect(rows).toEqual([
+    ['Column', 'Examples'],
+    ['Row # (not a code)', '1 · 2 · 3'],
+    ['UCUM_CODE', '10.L/min · 10.L/(min.m2)'],
+    ['Description of the Unit (using UCUM descriptions where they exist)', '10 liter per minute'],
+    ['Comment', 'A made-up comment.'],
+  ])
+})

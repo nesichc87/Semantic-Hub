@@ -274,6 +274,23 @@ function TableSettings({
           </select>
         </label>
       )}
+            <table>
+        <caption>Columns in the file</caption>
+        <thead>
+          <tr>
+            <th>Column</th>
+            <th>Examples</th>
+          </tr>
+        </thead>
+        <tbody>
+          {facts.columns.map((column) => (
+            <tr key={column.name}>
+              <td>{oneLine(column.name)}</td>
+              <td>{column.examples.join(' · ')}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
       {COLUMN_KEYS.map(([key, label]) => (
         <label key={key}>
           {label}
