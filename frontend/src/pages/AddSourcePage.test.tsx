@@ -6,7 +6,8 @@ import {
   callsTo,
   jsonResponse,
   renderAt,
-  requestTo,
+   requestTo,
+  requestsTo,
   type Responses,
 } from '../test-utils'
 
@@ -63,6 +64,54 @@ const PREVIEW = {
     },
   ],
   warnings: [] as string[],
+}
+
+
+const UCUM_LOCATION =
+  'https://raw.githubusercontent.com/ucum-org/ucum/main/common-units/TableOfExampleUcumCodesForElectronicMessaging.xlsx'
+const UCUM_NAME = 'Description of the Unit \n(using UCUM descriptions where they exist)'
+
+/** A preview response shaped like the real one for the UCUM table (shortened). */
+const TABLE_PREVIEW = {
+  entry: {
+    type: 'table',
+    config: {
+      id: 'ucum',
+      prefix: 'ucum:',
+      location: UCUM_LOCATION,
+      format: 'xlsx',
+      header_row: 2,
+      columns: { id: 'UCUM_CODE', name: UCUM_NAME, description: 'Comment' },
+      sheet: 'Example UCUM v1.5 2020_June',
+    },
+  },
+  complete: true,
+  facts: {
+    sheets: ['Example UCUM v1.5 2020_June', 'PREFACE', 'REVISIONS LOG'],
+    header_row: 2,
+    columns: [
+      { name: 'Row # (not a code)', examples: ['1', '2', '3'] },
+      { name: 'UCUM_CODE', examples: ['10.L/min', '10.L/(min.m2)'] },
+      { name: UCUM_NAME, examples: ['10 liter per minute'] },
+      { name: 'Comment', examples: ['A made-up comment.'] },
+    ],
+    row_count: 848,
+    licenses_in_file: [] as string[],
+  },
+  concepts: 846,
+  examples: [{ semantic_id: 'ucum:%', name: 'percent', description: null, properties: 0 }],
+  warnings: [] as string[],
+}
+
+/** Value of the input or select with this label inside `container`. */
+function valueOf(container: HTMLElement, label: string) {
+  return (within(container).getByLabelText(label) as HTMLInputElement | HTMLSelectElement).value
+}
+
+/** Texts of the options of the select with this label inside `container`. */
+function optionsOf(container: HTMLElement, label: string) {
+  const select = within(container).getByLabelText(label)
+  return within(select).getAllByRole('option').map((option) => option.textContent)
 }
 
 /** Submit the form with a location; the preview answers with `response`. */
@@ -208,4 +257,237 @@ test('reports when the server cannot be reached', async () => {
   })
   const alert = await screen.findByRole('alert')
   expect(alert.textContent).toBe('The preview failed: the server could not be reached.')
+})
+
+test('shows the table settings of a table preview', async () => {
+  await submitPreview(() => jsonResponse(200, TABLE_PREVIEW))
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  expect(valueOf(settings, 'Sheet')).toBe('Example UCUM v1.5 2020_June')
+  expect(optionsOf(settings, 'Sheet')).toEqual(TABLE_PREVIEW.facts.sheets)
+  expect(valueOf(settings, 'Header row')).toBe('2')
+  expect(valueOf(settings, 'Identifier')).toBe('UCUM_CODE')
+  expect(valueOf(settings, 'Name')).toBe(UCUM_NAME)
+  expect(valueOf(settings, 'Description')).toBe('Comment')
+  expect(valueOf(settings, 'Equivalence')).toBe('')
+  expect(optionsOf(settings, 'Name')).toEqual([
+    '— none —',
+    'Row # (not a code)',
+    'UCUM_CODE',
+    'Description of the Unit (using UCUM descriptions where they exist)',
+    'Comment',
+  ])
+})
+
+test('shows no table settings for other previews', async () => {
+  await submitPreview(() => jsonResponse(200, PREVIEW))
+  await screen.findByRole('table', { name: 'Overview' })
+  expect(screen.queryByRole('form', { name: 'Table settings' })).toBeNull()
+})
+
+/** Wait for `count` preview requests and return the body of the last one. */
+async function lastPreviewBody(count: number) {
+  await waitFor(() => expect(callsTo('/api/sources/preview')).toBe(count))
+  const sent = requestsTo('/api/sources/preview')
+  return JSON.parse(sent[sent.length - 1]?.body as string) as unknown
+}
+
+test('sends the table settings when checking again', async () => {
+  await submitPreview(() => jsonResponse(200, TABLE_PREVIEW))
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  fireEvent.click(within(settings).getByRole('button', { name: 'Check again' }))
+  expect(await lastPreviewBody(2)).toEqual({
+    location: DPPO_LOCATION,
+    table: {
+      sheet: 'Example UCUM v1.5 2020_June',
+      header_row: 2,
+      columns: { id: 'UCUM_CODE', name: UCUM_NAME, description: 'Comment' },
+    },
+  })
+})
+
+test('leaves out columns that are set to none', async () => {
+  await submitPreview(() => jsonResponse(200, TABLE_PREVIEW))
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  fireEvent.change(within(settings).getByLabelText('Description'), { target: { value: '' } })
+  fireEvent.click(within(settings).getByRole('button', { name: 'Check again' }))
+  const body = (await lastPreviewBody(2)) as { table: { columns: Record<string, string> } }
+  expect(body.table.columns).toEqual({ id: 'UCUM_CODE', name: UCUM_NAME })
+})
+
+test('offers no sheet for a csv table and sends none', async () => {
+  const csv = {
+    ...TABLE_PREVIEW,
+    entry: {
+      type: 'table',
+      config: { ...TABLE_PREVIEW.entry.config, format: 'csv', sheet: undefined },
+    },
+    facts: { ...TABLE_PREVIEW.facts, sheets: [] as string[] },
+  }
+  await submitPreview(() => jsonResponse(200, csv))
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  expect(within(settings).queryByLabelText('Sheet')).toBeNull()
+  fireEvent.click(within(settings).getByRole('button', { name: 'Check again' }))
+  const body = (await lastPreviewBody(2)) as { table: Record<string, unknown> }
+  expect(body.table).not.toHaveProperty('sheet')
+})
+
+test('lets the server suggest the columns again when the header row changes', async () => {
+  await submitPreview(() => jsonResponse(200, TABLE_PREVIEW))
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  fireEvent.change(within(settings).getByLabelText('Header row'), { target: { value: '3' } })
+  fireEvent.click(within(settings).getByRole('button', { name: 'Check again' }))
+  const body = (await lastPreviewBody(2)) as { table: Record<string, unknown> }
+  expect(body.table).toEqual({ sheet: 'Example UCUM v1.5 2020_June', header_row: 3 })
+})
+
+test('lets the server suggest the columns again when the sheet changes', async () => {
+  await submitPreview(() => jsonResponse(200, TABLE_PREVIEW))
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  fireEvent.change(within(settings).getByLabelText('Sheet'), { target: { value: 'PREFACE' } })
+  fireEvent.click(within(settings).getByRole('button', { name: 'Check again' }))
+  const body = (await lastPreviewBody(2)) as { table: Record<string, unknown> }
+  expect(body.table).toEqual({ sheet: 'PREFACE', header_row: 2 })
+})
+
+test('keeps the preview and the table settings after a failed check', async () => {
+  const detail = `Column 'Row # (not a code)' not found in header row 2: ${UCUM_LOCATION}`
+  const answers = [
+    () => jsonResponse(200, TABLE_PREVIEW),
+    () => jsonResponse(422, { detail }),
+  ]
+  let calls = 0
+  await submitPreview(() => answers[calls++]())
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  fireEvent.change(within(settings).getByLabelText('Equivalence'), {
+    target: { value: 'Row # (not a code)' },
+  })
+  fireEvent.click(within(settings).getByRole('button', { name: 'Check again' }))
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toBe(`The preview failed: ${detail}`)
+  expect(screen.getByRole('table', { name: 'Overview' })).toBeTruthy()
+  const kept = screen.getByRole('form', { name: 'Table settings' })
+  expect(valueOf(kept, 'Equivalence')).toBe('Row # (not a code)')
+})
+
+test('shows the new preview and settings after a successful check', async () => {
+  const checked = {
+    ...TABLE_PREVIEW,
+    entry: {
+      type: 'table',
+      config: { ...TABLE_PREVIEW.entry.config, header_row: 3, columns: { id: 'Comment' } },
+    },
+    facts: { ...TABLE_PREVIEW.facts, header_row: 3 },
+    concepts: 12,
+  }
+  const answers = [() => jsonResponse(200, TABLE_PREVIEW), () => jsonResponse(200, checked)]
+  let calls = 0
+  await submitPreview(() => answers[calls++]())
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  fireEvent.click(within(settings).getByRole('button', { name: 'Check again' }))
+  await screen.findByRole('row', { name: 'Concepts 12' })
+  const updated = screen.getByRole('form', { name: 'Table settings' })
+  expect(valueOf(updated, 'Header row')).toBe('3')
+  expect(valueOf(updated, 'Identifier')).toBe('Comment')
+  expect(valueOf(updated, 'Name')).toBe('')
+})
+
+/** TABLE_PREVIEW as a csv table, with `config` added to the entry. */
+function csvPreview(config: Record<string, unknown> = {}) {
+  return {
+    ...TABLE_PREVIEW,
+    entry: {
+      type: 'table',
+      config: { ...TABLE_PREVIEW.entry.config, format: 'csv', sheet: undefined, ...config },
+    },
+    facts: { ...TABLE_PREVIEW.facts, sheets: [] as string[] },
+  }
+}
+
+test('offers a delimiter for csv tables', async () => {
+  await submitPreview(() => jsonResponse(200, csvPreview()))
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  expect(valueOf(settings, 'Delimiter')).toBe('')
+  expect(optionsOf(settings, 'Delimiter')).toEqual([
+    'Detect automatically',
+    'Comma (,)',
+    'Semicolon (;)',
+    'Tab',
+    'Pipe (|)',
+  ])
+})
+
+test('offers no delimiter for xlsx tables', async () => {
+  await submitPreview(() => jsonResponse(200, TABLE_PREVIEW))
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  expect(within(settings).queryByLabelText('Delimiter')).toBeNull()
+})
+
+test('sends a chosen delimiter and lets the server suggest the columns again', async () => {
+  await submitPreview(() => jsonResponse(200, csvPreview()))
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  fireEvent.change(within(settings).getByLabelText('Delimiter'), { target: { value: ';' } })
+  fireEvent.click(within(settings).getByRole('button', { name: 'Check again' }))
+  const body = (await lastPreviewBody(2)) as { table: Record<string, unknown> }
+  expect(body.table).toEqual({ header_row: 2, delimiter: ';' })
+})
+
+test('keeps a given delimiter and the columns when nothing changes', async () => {
+  await submitPreview(() => jsonResponse(200, csvPreview({ delimiter: ';' })))
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  expect(valueOf(settings, 'Delimiter')).toBe(';')
+  fireEvent.click(within(settings).getByRole('button', { name: 'Check again' }))
+  const body = (await lastPreviewBody(2)) as { table: Record<string, unknown> }
+  expect(body.table).toEqual({
+    header_row: 2,
+    delimiter: ';',
+    columns: { id: 'UCUM_CODE', name: UCUM_NAME, description: 'Comment' },
+  })
+})
+
+test('lists the columns of the file with examples', async () => {
+  await submitPreview(() => jsonResponse(200, TABLE_PREVIEW))
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  const table = within(settings).getByRole('table', { name: 'Columns in the file' })
+  const rows = within(table)
+    .getAllByRole('row')
+    .map((row) => Array.from(row.children).map((cell) => cell.textContent))
+  expect(rows).toEqual([
+    ['Column', 'Examples'],
+    ['Row # (not a code)', '1 · 2 · 3'],
+    ['UCUM_CODE', '10.L/min · 10.L/(min.m2)'],
+    ['Description of the Unit (using UCUM descriptions where they exist)', '10 liter per minute'],
+    ['Comment', 'A made-up comment.'],
+  ])
+})
+
+test('shows the table settings between the examples and the facts', async () => {
+  await submitPreview(() => jsonResponse(200, TABLE_PREVIEW))
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  const examples = screen.getByRole('table', { name: 'Examples' })
+  const facts = screen.getByText('Facts')
+  expect(examples.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(settings.compareDocumentPosition(facts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+test('shows each example of a column once and shortens long ones', async () => {
+  const comment =
+    '(**anticardiolipin can also be called "biologic activity of anticardiolipin" or "antiphospholipid")'
+  const repeated = {
+    ...TABLE_PREVIEW,
+    facts: {
+      ...TABLE_PREVIEW.facts,
+      columns: [
+        { name: 'Comment', examples: [comment, comment, comment] },
+        { name: 'Corrected by', examples: ['RG', 'RG', 'AB'] },
+      ],
+    },
+  }
+  await submitPreview(() => jsonResponse(200, repeated))
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  const table = within(settings).getByRole('table', { name: 'Columns in the file' })
+  const cells = within(table)
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) => row.children[1].textContent)
+  expect(cells).toEqual(['(**anticardiolipin can also be called "biologic activity of…', 'RG · AB'])
 })

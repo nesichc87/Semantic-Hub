@@ -39,6 +39,15 @@ export function requestTo(url: string): RequestInit | undefined {
   return call?.[1]
 }
 
+
+/** Options of all requests to a URL, in order. */
+export function requestsTo(url: string): (RequestInit | undefined)[] {
+  return vi
+    .mocked(fetch)
+    .mock.calls.filter(([called]) => called === url)
+    .map(([, init]) => init)
+}
+
 /** Number of requests to a URL. */
 export function callsTo(url: string): number {
   return vi.mocked(fetch).mock.calls.filter(([called]) => called === url).length

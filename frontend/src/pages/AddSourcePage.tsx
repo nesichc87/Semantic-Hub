@@ -61,7 +61,8 @@ function text(value: unknown): string {
   return typeof value === 'string' ? value : '–'
 }
 
-function PreviewResult({ preview }: { preview: Preview }) {
+/** The preview; `children` (e.g. the table settings) are shown between the examples and the facts. */
+function PreviewResult({ preview, children }: { preview: Preview; children?: ReactNode }) {
   const warningsId = useId()
   const { config } = preview.entry
   return (
@@ -125,6 +126,7 @@ function PreviewResult({ preview }: { preview: Preview }) {
           </tbody>
         </table>
       )}
+      {children}
       {preview.facts !== null && (
         <details>
           <summary>Facts</summary>
@@ -139,6 +141,201 @@ function PreviewResult({ preview }: { preview: Preview }) {
   )
 }
 
+/** Facts of a table preview (describe_table in the API). */
+interface TableFacts {
+  sheets: string[]
+  header_row: number
+  columns: { name: string; examples: string[] }[]
+}
+
+/** Settings for analysing a table (TableHints in the API). */
+interface TableHints {
+  sheet?: string
+  header_row: number
+  delimiter?: string
+  columns?: Record<string, string>
+}
+
+/** Keys of the column mapping and their labels (TableColumns in the API). */
+const COLUMN_KEYS: [string, string][] = [
+  ['id', 'Identifier'],
+  ['name', 'Name'],
+  ['description', 'Description'],
+  ['equivalence', 'Equivalence'],
+]
+
+/** Delimiters offered for csv tables; empty means the server detects it. */
+const DELIMITERS: [string, string][] = [
+  ['', 'Detect automatically'],
+  [',', 'Comma (,)'],
+  [';', 'Semicolon (;)'],
+  ['\t', 'Tab'],
+  ['|', 'Pipe (|)'],
+]
+
+/** Longest example of a column that is shown in full. */
+const EXAMPLE_LENGTH = 60
+
+/** A header text on one line; header cells may contain line breaks. */
+function oneLine(value: string): string {
+  return value.replace(/\s+/g, ' ').trim()
+}
+
+/** Examples of a column, each shown once; long ones are shortened. */
+function exampleText(examples: string[]): string {
+  return [...new Set(examples)]
+    .map((value) =>
+      value.length > EXAMPLE_LENGTH ? `${value.slice(0, EXAMPLE_LENGTH).trimEnd()}…` : value,
+    )
+    .join(' · ')
+}
+
+/** Table settings for the preview; unset sheet and delimiter and unassigned columns are left out. */
+function tableHints(
+  sheet: string,
+  headerRow: string,
+  delimiter: string,
+  columns: Record<string, string>,
+): TableHints {
+  const hints: TableHints = {
+    header_row: Number(headerRow),
+    columns: Object.fromEntries(Object.entries(columns).filter(([, column]) => column !== '')),
+  }
+  if (sheet) {
+    hints.sheet = sheet
+  }
+  if (delimiter) {
+    hints.delimiter = delimiter
+  }
+  return hints
+}
+
+function TableSettings({
+  preview,
+  busy,
+  onCheck,
+}: {
+  preview: Preview
+  busy: boolean
+  onCheck: (table: TableHints) => void
+}) {
+  const headingId = useId()
+  const facts = preview.facts as unknown as TableFacts
+  const { config } = preview.entry
+  const [sheet, setSheet] = useState(typeof config.sheet === 'string' ? config.sheet : '')
+  const [headerRow, setHeaderRow] = useState(String(facts.header_row))
+  const [delimiter, setDelimiter] = useState(
+    typeof config.delimiter === 'string' ? config.delimiter : '',
+  )
+  const [columns, setColumns] = useState<Record<string, string>>(() => ({
+    ...(config.columns as Record<string, string> | undefined),
+  }))
+  return (
+    <form
+      className="wide"
+      aria-labelledby={headingId}
+      onSubmit={(event) => {
+        event.preventDefault()
+        const hints = tableHints(sheet, headerRow, delimiter, columns)
+        // Column names belong to one header row; after a change the server suggests them again.
+        if (
+          sheet !== (config.sheet ?? '') ||
+          Number(headerRow) !== facts.header_row ||
+          delimiter !== (config.delimiter ?? '')
+        ) {
+          delete hints.columns
+        }
+        onCheck(hints)
+      }}
+    >
+      <h3 id={headingId}>Table settings</h3>
+      {facts.sheets.length > 0 && (
+        <label>
+          Sheet
+          <select name="sheet" value={sheet} onChange={(event) => setSheet(event.target.value)}>
+            {facts.sheets.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label>
+        Header row
+        <input
+          type="number"
+          name="header_row"
+          min={1}
+          required
+          value={headerRow}
+          onChange={(event) => setHeaderRow(event.target.value)}
+        />
+      </label>
+      {config.format === 'csv' && (
+        <label>
+          Delimiter
+          <select
+            name="delimiter"
+            value={delimiter}
+            onChange={(event) => setDelimiter(event.target.value)}
+          >
+            {DELIMITERS.map(([value, label]) => (
+              <option key={label} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <table>
+        <caption>Columns in the file</caption>
+        <thead>
+          <tr>
+            <th>Column</th>
+            <th>Examples</th>
+          </tr>
+        </thead>
+        <tbody>
+          {facts.columns.map((column) => (
+            <tr key={column.name}>
+              <td>{oneLine(column.name)}</td>
+              <td>{exampleText(column.examples)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {COLUMN_KEYS.map(([key, label]) => (
+        <label key={key}>
+          {label}
+          <select
+            name={key}
+            required={key === 'id'}
+            value={columns[key] ?? ''}
+            onChange={(event) => setColumns({ ...columns, [key]: event.target.value })}
+          >
+            {key === 'id' ? (
+              <option value="" disabled>
+                Choose a column
+              </option>
+            ) : (
+              <option value="">— none —</option>
+            )}
+            {facts.columns.map((column) => (
+              <option key={column.name} value={column.name}>
+                {oneLine(column.name)}
+              </option>
+            ))}
+          </select>
+        </label>
+      ))}
+      <button type="submit" disabled={busy}>
+        Check again
+      </button>
+    </form>
+  )
+}
+
 function PreviewForm() {
   const [location, setLocation] = useState('')
   const [format, setFormat] = useState('')
@@ -147,19 +344,27 @@ function PreviewForm() {
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<Preview | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Fields of the last preview from the form; checking again sends them with the table settings.
+  const [sent, setSent] = useState<Record<string, string>>({})
+  // Counts the answers so that the table settings start again from each new one.
+  const [version, setVersion] = useState(0)
 
-  async function preview() {
+  /** Send a preview; with `keep`, the last result stays visible until a new one arrives. */
+  async function preview(body: Record<string, unknown>, keep = false) {
     setBusy(true)
-    setResult(null)
+    if (!keep) {
+      setResult(null)
+    }
     setError(null)
     try {
       const response = await apiFetch('/api/sources/preview', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(previewBody(location, format, sourceId, prefix)),
+        body: JSON.stringify(body),
       })
       if (response.ok) {
         setResult((await response.json()) as Preview)
+        setVersion((count) => count + 1)
       } else if (response.status === 403) {
         setError('Proposing sources is currently disabled.')
       } else {
@@ -185,7 +390,9 @@ function PreviewForm() {
         className="wide"
         onSubmit={(event) => {
           event.preventDefault()
-          void preview()
+          const body = previewBody(location, format, sourceId, prefix)
+          setSent(body)
+          void preview(body)
         }}
       >
         <label>
@@ -225,7 +432,18 @@ function PreviewForm() {
         </button>
       </form>
       {error && <p role="alert">{error}</p>}
-      {result && <PreviewResult preview={result} />}
+      {result && (
+        <PreviewResult preview={result}>
+          {result.entry.type === 'table' && result.facts !== null && (
+            <TableSettings
+              key={version}
+              preview={result}
+              busy={busy}
+              onCheck={(table) => void preview({ ...sent, table }, true)}
+            />
+          )}
+        </PreviewResult>
+      )}
     </>
   )
 }

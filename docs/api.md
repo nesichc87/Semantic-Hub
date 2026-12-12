@@ -178,6 +178,8 @@ Error responses:
 
 Without `format`, the format is taken from the file extension, then from the content type of the response (`turtle`, `json-ld`, `xml`, `xsd`, `xlsx`, `csv`). An ambiguous hint such as `.xml` gives no format; then `format` must be given. GitHub view links (`…/blob/…`) are fetched from the raw file.
 
+For tables, `table` sets how the file is read: `sheet` (xlsx only; default: the first sheet), `header_row` (1-based; default: suggested), `delimiter` (csv only, one character; default: detected) and `columns`, the column mapping by header text with the keys `id` (required), `name`, `description` and `equivalence`. A given `columns` replaces the suggested mapping completely; without it, the mapping is suggested for the chosen sheet and header row. A header text that is not found answers `422`.
+
 Response (`200`):
 
 ```json
