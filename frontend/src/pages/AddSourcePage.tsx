@@ -77,20 +77,20 @@ function PreviewResult({ preview }: { preview: Preview }) {
           </ul>
         </>
       )}
-      <table>
+      <table className="overview">
         <caption>Overview</caption>
         <tbody>
           <tr>
             <th scope="row">Type</th>
-            <td>{preview.entry.type}</td>
+            <td className="code">{preview.entry.type}</td>
           </tr>
           <tr>
             <th scope="row">ID</th>
-            <td>{text(config.id)}</td>
+            <td className="code">{text(config.id)}</td>
           </tr>
           <tr>
             <th scope="row">Prefix</th>
-            <td>{text(config.prefix)}</td>
+            <td className="code">{text(config.prefix)}</td>
           </tr>
           <tr>
             <th scope="row">Concepts</th>
@@ -116,7 +116,7 @@ function PreviewResult({ preview }: { preview: Preview }) {
           <tbody>
             {preview.examples.map((example) => (
               <tr key={example.semantic_id}>
-                <td>{example.semantic_id}</td>
+                <td className="code">{example.semantic_id}</td>
                 <td>{example.name}</td>
                 <td>{example.description ?? '–'}</td>
                 <td>{example.properties}</td>
@@ -145,7 +145,7 @@ function PreviewForm() {
   const [sourceId, setSourceId] = useState('')
   const [prefix, setPrefix] = useState('')
   const [busy, setBusy] = useState(false)
-    const [result, setResult] = useState<Preview | null>(null)
+  const [result, setResult] = useState<Preview | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   async function preview() {
@@ -182,6 +182,7 @@ function PreviewForm() {
   return (
     <>
       <form
+        className="wide"
         onSubmit={(event) => {
           event.preventDefault()
           void preview()
