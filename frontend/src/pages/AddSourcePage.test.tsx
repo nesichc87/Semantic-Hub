@@ -459,3 +459,35 @@ test('lists the columns of the file with examples', async () => {
     ['Comment', 'A made-up comment.'],
   ])
 })
+
+test('shows the table settings between the examples and the facts', async () => {
+  await submitPreview(() => jsonResponse(200, TABLE_PREVIEW))
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  const examples = screen.getByRole('table', { name: 'Examples' })
+  const facts = screen.getByText('Facts')
+  expect(examples.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(settings.compareDocumentPosition(facts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+test('shows each example of a column once and shortens long ones', async () => {
+  const comment =
+    '(**anticardiolipin can also be called "biologic activity of anticardiolipin" or "antiphospholipid")'
+  const repeated = {
+    ...TABLE_PREVIEW,
+    facts: {
+      ...TABLE_PREVIEW.facts,
+      columns: [
+        { name: 'Comment', examples: [comment, comment, comment] },
+        { name: 'Corrected by', examples: ['RG', 'RG', 'AB'] },
+      ],
+    },
+  }
+  await submitPreview(() => jsonResponse(200, repeated))
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  const table = within(settings).getByRole('table', { name: 'Columns in the file' })
+  const cells = within(table)
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) => row.children[1].textContent)
+  expect(cells).toEqual(['(**anticardiolipin can also be called "biologic activity of…', 'RG · AB'])
+})

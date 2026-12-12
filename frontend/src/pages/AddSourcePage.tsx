@@ -61,7 +61,8 @@ function text(value: unknown): string {
   return typeof value === 'string' ? value : '–'
 }
 
-function PreviewResult({ preview }: { preview: Preview }) {
+/** The preview; `children` (e.g. the table settings) are shown between the examples and the facts. */
+function PreviewResult({ preview, children }: { preview: Preview; children?: ReactNode }) {
   const warningsId = useId()
   const { config } = preview.entry
   return (
@@ -125,6 +126,7 @@ function PreviewResult({ preview }: { preview: Preview }) {
           </tbody>
         </table>
       )}
+      {children}
       {preview.facts !== null && (
         <details>
           <summary>Facts</summary>
@@ -171,9 +173,21 @@ const DELIMITERS: [string, string][] = [
   ['|', 'Pipe (|)'],
 ]
 
+/** Longest example of a column that is shown in full. */
+const EXAMPLE_LENGTH = 60
+
 /** A header text on one line; header cells may contain line breaks. */
 function oneLine(value: string): string {
   return value.replace(/\s+/g, ' ').trim()
+}
+
+/** Examples of a column, each shown once; long ones are shortened. */
+function exampleText(examples: string[]): string {
+  return [...new Set(examples)]
+    .map((value) =>
+      value.length > EXAMPLE_LENGTH ? `${value.slice(0, EXAMPLE_LENGTH).trimEnd()}…` : value,
+    )
+    .join(' · ')
 }
 
 /** Table settings for the preview; unset sheet and delimiter and unassigned columns are left out. */
@@ -274,7 +288,7 @@ function TableSettings({
           </select>
         </label>
       )}
-            <table>
+      <table>
         <caption>Columns in the file</caption>
         <thead>
           <tr>
@@ -286,7 +300,7 @@ function TableSettings({
           {facts.columns.map((column) => (
             <tr key={column.name}>
               <td>{oneLine(column.name)}</td>
-              <td>{column.examples.join(' · ')}</td>
+              <td>{exampleText(column.examples)}</td>
             </tr>
           ))}
         </tbody>
@@ -418,14 +432,17 @@ function PreviewForm() {
         </button>
       </form>
       {error && <p role="alert">{error}</p>}
-      {result && <PreviewResult preview={result} />}
-      {result?.entry.type === 'table' && result.facts !== null && (
-        <TableSettings
-          key={version}
-          preview={result}
-          busy={busy}
-          onCheck={(table) => void preview({ ...sent, table }, true)}
-        />
+      {result && (
+        <PreviewResult preview={result}>
+          {result.entry.type === 'table' && result.facts !== null && (
+            <TableSettings
+              key={version}
+              preview={result}
+              busy={busy}
+              onCheck={(table) => void preview({ ...sent, table }, true)}
+            />
+          )}
+        </PreviewResult>
       )}
     </>
   )
