@@ -12,6 +12,98 @@ interface Loaded {
   access: Access
 }
 
+/** Formats the preview accepts (PreviewRequest.format in the API); empty means detect. */
+const FORMATS: [string, string][] = [
+  ['', 'Detect automatically'],
+  ['turtle', 'Turtle'],
+  ['json-ld', 'JSON-LD'],
+  ['xml', 'RDF/XML'],
+  ['xsd', 'XML Schema (XSD)'],
+  ['xlsx', 'Excel (xlsx)'],
+  ['csv', 'CSV'],
+]
+
+/** Body of POST /api/sources/preview; empty optional fields are left out. */
+function previewBody(location: string, format: string, sourceId: string, prefix: string) {
+  const body: Record<string, string> = { location: location.trim() }
+  if (format) {
+    body.format = format
+  }
+  if (sourceId.trim()) {
+    body.source_id = sourceId.trim()
+  }
+  if (prefix.trim()) {
+    body.prefix = prefix.trim()
+  }
+  return body
+}
+
+function PreviewForm() {
+  const [location, setLocation] = useState('')
+  const [format, setFormat] = useState('')
+  const [sourceId, setSourceId] = useState('')
+  const [prefix, setPrefix] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function preview() {
+    setBusy(true)
+    try {
+      await apiFetch('/api/sources/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(previewBody(location, format, sourceId, prefix)),
+      })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault()
+        void preview()
+      }}
+    >
+      <label>
+        Location
+        <input
+          type="url"
+          name="location"
+          required
+          value={location}
+          onChange={(event) => setLocation(event.target.value)}
+        />
+      </label>
+      <label>
+        Format
+        <select name="format" value={format} onChange={(event) => setFormat(event.target.value)}>
+          {FORMATS.map(([value, text]) => (
+            <option key={value} value={value}>
+              {text}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Source ID
+        <input
+          name="source_id"
+          value={sourceId}
+          onChange={(event) => setSourceId(event.target.value)}
+        />
+      </label>
+      <label>
+        Prefix
+        <input name="prefix" value={prefix} onChange={(event) => setPrefix(event.target.value)} />
+      </label>
+      <button type="submit" disabled={busy}>
+        Preview
+      </button>
+    </form>
+  )
+}
+
 function AddSourcePage() {
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin'
@@ -55,14 +147,7 @@ function AddSourcePage() {
       </p>
     )
   } else if (isAdmin || (access?.kind === 'loaded' && access.enabled)) {
-    content = (
-      <form>
-        <label>
-          Location
-          <input type="url" name="location" />
-        </label>
-      </form>
-    )
+    content = <PreviewForm />
   } else if (access?.kind === 'loaded') {
     content = <p>Proposing sources is currently disabled.</p>
   } else if (access?.kind === 'error') {
