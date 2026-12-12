@@ -35,6 +35,43 @@ async function previewRequest(): Promise<RequestInit | undefined> {
   return requestTo('/api/sources/preview')
 }
 
+/** A preview response shaped like the real one for DPPO dpp-core (shortened). */
+const PREVIEW = {
+  entry: {
+    type: 'rdf',
+    config: {
+      id: 'dpp-core',
+      prefix: 'dpp-core:',
+      namespace: 'http://w3id.org/dppo/ontology/dpp-core/',
+    },
+  },
+  complete: true,
+  facts: { triples: 98 },
+  concepts: 8,
+  examples: [
+    {
+      semantic_id: 'dpp-core:Component',
+      name: 'Component',
+      description: 'A part of another product.',
+      properties: 0,
+    },
+    {
+      semantic_id: 'dpp-core:Material',
+      name: 'Material',
+      description: 'A material sold as a product.',
+      properties: 0,
+    },
+  ],
+  warnings: [] as string[],
+}
+
+/** Submit the form with a location; the preview answers with `response`. */
+async function submitPreview(response: () => Response) {
+  await openForm({ '/api/sources/preview': response })
+  fill('Location', DPPO_LOCATION)
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+}
+
 test('asks visitors to log in', async () => {
   renderAt('/sources/new')
   const main = screen.getByRole('main')
@@ -91,4 +128,51 @@ test('leaves out empty optional fields', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
   const init = await previewRequest()
   expect(JSON.parse(init?.body as string)).toEqual({ location: DPPO_LOCATION })
+})
+
+test('shows the overview and examples of a preview', async () => {
+  await submitPreview(() => jsonResponse(200, PREVIEW))
+  const overview = await screen.findByRole('table', { name: 'Overview' })
+  expect(within(overview).getByRole('row', { name: 'Type rdf' })).toBeTruthy()
+  expect(within(overview).getByRole('row', { name: 'ID dpp-core' })).toBeTruthy()
+  expect(within(overview).getByRole('row', { name: 'Prefix dpp-core:' })).toBeTruthy()
+  expect(within(overview).getByRole('row', { name: 'Concepts 8' })).toBeTruthy()
+  expect(within(overview).getByRole('row', { name: 'Complete Yes' })).toBeTruthy()
+  const examples = screen.getByRole('table', { name: 'Examples' })
+  const rows = within(examples).getAllByRole('row')
+  expect(rows).toHaveLength(3)
+  expect(within(rows[1]).getByText('dpp-core:Component')).toBeTruthy()
+  expect(within(rows[2]).getByText('A material sold as a product.')).toBeTruthy()
+})
+
+test('lists the warnings of a preview', async () => {
+  const warnings = ['The prefix dpp-core: is already used.', 'The ID dpp-core is reserved.']
+  await submitPreview(() => jsonResponse(200, { ...PREVIEW, warnings }))
+  const list = await screen.findByRole('list', { name: 'Warnings' })
+  const items = within(list).getAllByRole('listitem').map((item) => item.textContent)
+  expect(items).toEqual(warnings)
+})
+
+test('shows an incomplete preview without examples', async () => {
+  await submitPreview(() =>
+    jsonResponse(200, {
+      ...PREVIEW,
+      complete: false,
+      concepts: null,
+      examples: null,
+      warnings: ['Assign the identifier column.'],
+    }),
+  )
+  const overview = await screen.findByRole('table', { name: 'Overview' })
+  expect(within(overview).getByRole('row', { name: 'Complete No' })).toBeTruthy()
+  expect(within(overview).getByRole('row', { name: 'Concepts –' })).toBeTruthy()
+  expect(screen.queryByRole('table', { name: 'Examples' })).toBeNull()
+})
+
+test('shows facts and entry as JSON on demand', async () => {
+  await submitPreview(() => jsonResponse(200, PREVIEW))
+  const facts = (await screen.findByText('Facts')).closest('details')
+  expect(facts?.querySelector('pre')?.textContent).toBe(JSON.stringify(PREVIEW.facts, null, 2))
+  const entry = screen.getByText('Catalog entry').closest('details')
+  expect(entry?.querySelector('pre')?.textContent).toBe(JSON.stringify(PREVIEW.entry, null, 2))
 })

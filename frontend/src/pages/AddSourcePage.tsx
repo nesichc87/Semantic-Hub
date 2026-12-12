@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { apiFetch } from '../api'
 import { useAuth, type AuthState } from '../auth-context'
@@ -10,6 +10,24 @@ type Access = { kind: 'error' } | { kind: 'loaded'; enabled: boolean }
 interface Loaded {
   user: AuthState
   access: Access
+}
+
+/** One of the first concepts of a preview (PreviewResponse.examples in the API). */
+interface Example {
+  semantic_id: string
+  name: string
+  description: string | null
+  properties: number
+}
+
+/** The answer of POST /api/sources/preview (PreviewResponse in the API). */
+interface Preview {
+  entry: { type: string; config: Record<string, unknown> }
+  complete: boolean
+  facts: Record<string, unknown> | null
+  concepts: number | null
+  examples: Example[] | null
+  warnings: string[]
 }
 
 /** Formats the preview accepts (PreviewRequest.format in the API); empty means detect. */
@@ -38,69 +56,160 @@ function previewBody(location: string, format: string, sourceId: string, prefix:
   return body
 }
 
+/** A config value as text; anything else than a string is shown as missing. */
+function text(value: unknown): string {
+  return typeof value === 'string' ? value : '–'
+}
+
+function PreviewResult({ preview }: { preview: Preview }) {
+  const warningsId = useId()
+  const { config } = preview.entry
+  return (
+    <section>
+      <h3>Preview</h3>
+      {preview.warnings.length > 0 && (
+        <>
+          <h4 id={warningsId}>Warnings</h4>
+          <ul aria-labelledby={warningsId}>
+            {preview.warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      <table>
+        <caption>Overview</caption>
+        <tbody>
+          <tr>
+            <th scope="row">Type</th>
+            <td>{preview.entry.type}</td>
+          </tr>
+          <tr>
+            <th scope="row">ID</th>
+            <td>{text(config.id)}</td>
+          </tr>
+          <tr>
+            <th scope="row">Prefix</th>
+            <td>{text(config.prefix)}</td>
+          </tr>
+          <tr>
+            <th scope="row">Concepts</th>
+            <td>{preview.concepts ?? '–'}</td>
+          </tr>
+          <tr>
+            <th scope="row">Complete</th>
+            <td>{preview.complete ? 'Yes' : 'No'}</td>
+          </tr>
+        </tbody>
+      </table>
+      {preview.examples !== null && (
+        <table>
+          <caption>Examples</caption>
+          <thead>
+            <tr>
+              <th>Semantic ID</th>
+              <th>Name</th>
+              <th>Description</th>
+              <th>Properties</th>
+            </tr>
+          </thead>
+          <tbody>
+            {preview.examples.map((example) => (
+              <tr key={example.semantic_id}>
+                <td>{example.semantic_id}</td>
+                <td>{example.name}</td>
+                <td>{example.description ?? '–'}</td>
+                <td>{example.properties}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {preview.facts !== null && (
+        <details>
+          <summary>Facts</summary>
+          <pre>{JSON.stringify(preview.facts, null, 2)}</pre>
+        </details>
+      )}
+      <details>
+        <summary>Catalog entry</summary>
+        <pre>{JSON.stringify(preview.entry, null, 2)}</pre>
+      </details>
+    </section>
+  )
+}
+
 function PreviewForm() {
   const [location, setLocation] = useState('')
   const [format, setFormat] = useState('')
   const [sourceId, setSourceId] = useState('')
   const [prefix, setPrefix] = useState('')
   const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<Preview | null>(null)
 
   async function preview() {
     setBusy(true)
+    setResult(null)
     try {
-      await apiFetch('/api/sources/preview', {
+      const response = await apiFetch('/api/sources/preview', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(previewBody(location, format, sourceId, prefix)),
       })
+      if (response.ok) {
+        setResult((await response.json()) as Preview)
+      }
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault()
-        void preview()
-      }}
-    >
-      <label>
-        Location
-        <input
-          type="url"
-          name="location"
-          required
-          value={location}
-          onChange={(event) => setLocation(event.target.value)}
-        />
-      </label>
-      <label>
-        Format
-        <select name="format" value={format} onChange={(event) => setFormat(event.target.value)}>
-          {FORMATS.map(([value, text]) => (
-            <option key={value} value={value}>
-              {text}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Source ID
-        <input
-          name="source_id"
-          value={sourceId}
-          onChange={(event) => setSourceId(event.target.value)}
-        />
-      </label>
-      <label>
-        Prefix
-        <input name="prefix" value={prefix} onChange={(event) => setPrefix(event.target.value)} />
-      </label>
-      <button type="submit" disabled={busy}>
-        Preview
-      </button>
-    </form>
+    <>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          void preview()
+        }}
+      >
+        <label>
+          Location
+          <input
+            type="url"
+            name="location"
+            required
+            value={location}
+            onChange={(event) => setLocation(event.target.value)}
+          />
+        </label>
+        <label>
+          Format
+          <select name="format" value={format} onChange={(event) => setFormat(event.target.value)}>
+            {FORMATS.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Source ID
+          <input
+            name="source_id"
+            value={sourceId}
+            onChange={(event) => setSourceId(event.target.value)}
+          />
+        </label>
+        <label>
+          Prefix
+          <input name="prefix" value={prefix} onChange={(event) => setPrefix(event.target.value)} />
+        </label>
+        <button type="submit" disabled={busy}>
+          Preview
+        </button>
+      </form>
+      {result && <PreviewResult preview={result} />}
+    </>
   )
 }
 
