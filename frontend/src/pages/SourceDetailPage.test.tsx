@@ -250,3 +250,70 @@ test('reports a failed rejection', async () => {
     'The rejection failed: Status change not allowed',
   )
 })
+
+
+test('offers admins to reload and disable an active source', async () => {
+  renderSource(ALICE, { ...ACTIVE, loads: [] })
+  expect(await screen.findByRole('heading', { level: 3, name: 'Maintenance' })).toBeDefined()
+  expect(screen.getByRole('button', { name: 'Reload' })).toBeDefined()
+  expect(screen.getByRole('button', { name: 'Disable' })).toBeDefined()
+})
+
+test('offers only disabling for an approved source', async () => {
+  renderSource(ALICE, { ...PROPOSED, status: 'approved' })
+  expect(await screen.findByRole('button', { name: 'Disable' })).toBeDefined()
+  expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull()
+})
+
+test('offers no maintenance for a proposed source', async () => {
+  renderSource(ALICE, PROPOSED)
+  await screen.findByRole('button', { name: 'Approve' })
+  expect(screen.queryByRole('heading', { level: 3, name: 'Maintenance' })).toBeNull()
+})
+
+test('offers no maintenance to other users', async () => {
+  renderSource(BOB, { ...ACTIVE, loads: null })
+  await screen.findByText('Type', { selector: 'dt' })
+  expect(screen.queryByRole('heading', { level: 3, name: 'Maintenance' })).toBeNull()
+})
+
+test('reloads a source and loads its details again', async () => {
+  renderSource(ALICE, { ...ACTIVE, loads: [] }, {
+    '/api/sources/ucum/reload': () => jsonResponse(202, ACTIVE),
+  })
+  fireEvent.click(await screen.findByRole('button', { name: 'Reload' }))
+  expect((await screen.findByRole('status')).textContent).toBe(
+    'The source was queued for loading again.',
+  )
+  expect(requestTo('/api/sources/ucum/reload')?.method).toBe('POST')
+  await waitFor(() => expect(callsTo('/api/sources/ucum')).toBe(2))
+})
+
+test('disables a source and shows the new status', async () => {
+  let disabled = false
+  renderAt('/sources/ucum', {
+    '/api/auth/me': ALICE,
+    '/api/sources/ucum': () => jsonResponse(200, { ...ACTIVE, status: disabled ? 'disabled' : 'active', loads: [] }),
+    '/api/sources/ucum/disable': () => {
+      disabled = true
+      return jsonResponse(200, { ...ACTIVE, status: 'disabled' })
+    },
+  })
+  fireEvent.click(await screen.findByRole('button', { name: 'Disable' }))
+  expect((await screen.findByRole('status')).textContent).toBe('The source was disabled.')
+  await waitFor(() => expect(field('Status')).toBe('disabled'))
+  expect(requestTo('/api/sources/ucum/disable')?.method).toBe('POST')
+  expect(screen.queryByRole('heading', { level: 3, name: 'Maintenance' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Approve' })).toBeDefined()
+})
+
+test('reports a failed reload', async () => {
+  renderSource(ALICE, { ...ACTIVE, loads: [] }, {
+    '/api/sources/ucum/reload': () =>
+      jsonResponse(409, { detail: "Source 'ucum' cannot be loaded in status loading" }),
+  })
+  fireEvent.click(await screen.findByRole('button', { name: 'Reload' }))
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    "The reload failed: Source 'ucum' cannot be loaded in status loading",
+  )
+})

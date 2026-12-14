@@ -120,6 +120,32 @@ const APPROVABLE = ['proposed', 'disabled']
 /** Text when an admin action is not allowed (403). */
 const FORBIDDEN = 'Only admins can change sources.'
 
+/** Status values in which a source can be loaded again or disabled (shown under "Maintenance"). */
+const RELOADABLE = ['active', 'error']
+const DISABLEABLE = ['approved', 'active', 'error']
+
+/**
+ * Send an admin action for a source: POST /api/sources/{id}/{action}. Returns null on
+ * success, otherwise the failure message for `subject`.
+ */
+async function sendAction(
+  source: SourceDetails,
+  action: string,
+  subject: string,
+  withDetail: number[],
+  body?: Record<string, string>,
+): Promise<string | null> {
+  try {
+    const response = await apiFetch(`/api/sources/${encodeURIComponent(source.id)}/${action}`, {
+      method: 'POST',
+      ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    })
+    return response.ok ? null : await failureText(response, subject, withDetail, FORBIDDEN)
+  } catch {
+    return unreachableText(subject)
+  }
+}
+
 /** An admin action on a source that sends one text field, e.g. the license when approving. */
 interface ActionProps {
   source: SourceDetails
@@ -151,21 +177,12 @@ function SourceAction(props: ActionProps) {
   async function send() {
     setBusy(true)
     setError(null)
-    try {
-      const response = await apiFetch(`/api/sources/${encodeURIComponent(source.id)}/${action}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ [field]: value.trim() }),
-      })
-      if (response.ok) {
-        onDone(success)
-      } else {
-        setError(await failureText(response, subject, withDetail, FORBIDDEN))
-      }
-    } catch {
-      setError(unreachableText(subject))
-    } finally {
-      setBusy(false)
+    const failure = await sendAction(source, action, subject, withDetail, { [field]: value.trim() })
+    setBusy(false)
+    if (failure === null) {
+      onDone(success)
+    } else {
+      setError(failure)
     }
   }
 
@@ -194,6 +211,76 @@ function SourceAction(props: ActionProps) {
       </button>
       {error && <p role="alert">{error}</p>}
     </form>
+  )
+}
+
+/** An admin action on a source without input, shown as a button. */
+interface ButtonProps {
+  source: SourceDetails
+  action: string
+  title: string
+  subject: string
+  success: string
+  onDone: (message: string) => void
+}
+
+function SourceButton({ source, action, title, subject, success, onDone }: ButtonProps) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function send() {
+    setBusy(true)
+    setError(null)
+    const failure = await sendAction(source, action, subject, [404, 409, 503])
+    setBusy(false)
+    if (failure === null) {
+      onDone(success)
+    } else {
+      setError(failure)
+    }
+  }
+
+  return (
+    <>
+      <button type="button" disabled={busy} onClick={() => void send()}>
+        {title}
+      </button>
+      {error && <p role="alert">{error}</p>}
+    </>
+  )
+}
+
+/** Reloading and disabling, offered only in the status values that allow them. */
+function Maintenance({ source, onDone }: { source: SourceDetails; onDone: (message: string) => void }) {
+  const reload = RELOADABLE.includes(source.status)
+  const disable = DISABLEABLE.includes(source.status)
+  if (!reload && !disable) {
+    return null
+  }
+  return (
+    <>
+      <h3>Maintenance</h3>
+      {reload && (
+        <SourceButton
+          source={source}
+          action="reload"
+          title="Reload"
+          subject="The reload"
+          success="The source was queued for loading again."
+          onDone={onDone}
+        />
+      )}
+      {disable && (
+        <SourceButton
+          source={source}
+          action="disable"
+          title="Disable"
+          subject="The disabling"
+          success="The source was disabled."
+          onDone={onDone}
+        />
+      )}
+    </>
   )
 }
 
@@ -285,6 +372,7 @@ function SourceDetailPage() {
               onDone={changed}
             />
           )}
+          {isAdmin && <Maintenance source={state.source} onDone={changed} />}
         </>
       )}
       {message && <p role="status">{message}</p>}
