@@ -2,16 +2,16 @@ import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { apiFetch } from '../api'
 import { useAuth, type AuthState } from '../auth-context'
-
+ 
 /** Whether a user who is not an admin may propose sources (GET /api/settings). */
 type Access = { kind: 'error' } | { kind: 'loaded'; enabled: boolean }
-
+ 
 /** An access result together with the login status it was loaded for. */
 interface Loaded {
   user: AuthState
   access: Access
 }
-
+ 
 /** One of the first concepts of a preview (PreviewResponse.examples in the API). */
 interface Example {
   semantic_id: string
@@ -19,7 +19,7 @@ interface Example {
   description: string | null
   properties: number
 }
-
+ 
 /** The answer of POST /api/sources/preview (PreviewResponse in the API). */
 interface Preview {
   entry: { type: string; config: Record<string, unknown> }
@@ -29,7 +29,7 @@ interface Preview {
   examples: Example[] | null
   warnings: string[]
 }
-
+ 
 /** Formats the preview accepts (PreviewRequest.format in the API); empty means detect. */
 const FORMATS: [string, string][] = [
   ['', 'Detect automatically'],
@@ -40,7 +40,7 @@ const FORMATS: [string, string][] = [
   ['xlsx', 'Excel (xlsx)'],
   ['csv', 'CSV'],
 ]
-
+ 
 /** Body of POST /api/sources/preview; empty optional fields are left out. */
 function previewBody(location: string, format: string, sourceId: string, prefix: string) {
   const body: Record<string, string> = { location: location.trim() }
@@ -55,12 +55,35 @@ function previewBody(location: string, format: string, sourceId: string, prefix:
   }
   return body
 }
-
+ 
 /** A config value as text; anything else than a string is shown as missing. */
 function text(value: unknown): string {
   return typeof value === 'string' ? value : '–'
 }
-
+ 
+/** Text when proposing is not allowed (403 of the preview, the overlap check and the proposal). */
+const DISABLED = 'Proposing sources is currently disabled.'
+ 
+/**
+ * Message for a failed answer. Answers with a status in `withDetail` carry a message for
+ * users in `detail`; validation errors carry a list and fall back to the status.
+ */
+async function failureText(response: Response, action: string, withDetail: number[]): Promise<string> {
+  if (response.status === 403) {
+    return DISABLED
+  }
+  const body = (await response.json().catch(() => null)) as { detail?: unknown } | null
+  const detail = withDetail.includes(response.status) ? body?.detail : undefined
+  return typeof detail === 'string'
+    ? `${action} failed: ${detail}`
+    : `${action} failed (status ${response.status}).`
+}
+ 
+/** Message when the server could not be reached. */
+function unreachableText(action: string): string {
+  return `${action} failed: the server could not be reached.`
+}
+ 
 /** The preview; `children` (e.g. the table settings) are shown between the examples and the facts. */
 function PreviewResult({ preview, children }: { preview: Preview; children?: ReactNode }) {
   const warningsId = useId()
@@ -140,14 +163,14 @@ function PreviewResult({ preview, children }: { preview: Preview; children?: Rea
     </section>
   )
 }
-
+ 
 /** Facts of a table preview (describe_table in the API). */
 interface TableFacts {
   sheets: string[]
   header_row: number
   columns: { name: string; examples: string[] }[]
 }
-
+ 
 /** Settings for analysing a table (TableHints in the API). */
 interface TableHints {
   sheet?: string
@@ -155,7 +178,7 @@ interface TableHints {
   delimiter?: string
   columns?: Record<string, string>
 }
-
+ 
 /** Keys of the column mapping and their labels (TableColumns in the API). */
 const COLUMN_KEYS: [string, string][] = [
   ['id', 'Identifier'],
@@ -163,7 +186,7 @@ const COLUMN_KEYS: [string, string][] = [
   ['description', 'Description'],
   ['equivalence', 'Equivalence'],
 ]
-
+ 
 /** Delimiters offered for csv tables; empty means the server detects it. */
 const DELIMITERS: [string, string][] = [
   ['', 'Detect automatically'],
@@ -172,15 +195,15 @@ const DELIMITERS: [string, string][] = [
   ['\t', 'Tab'],
   ['|', 'Pipe (|)'],
 ]
-
+ 
 /** Longest example of a column that is shown in full. */
 const EXAMPLE_LENGTH = 60
-
+ 
 /** A header text on one line; header cells may contain line breaks. */
 function oneLine(value: string): string {
   return value.replace(/\s+/g, ' ').trim()
 }
-
+ 
 /** Examples of a column, each shown once; long ones are shortened. */
 function exampleText(examples: string[]): string {
   return [...new Set(examples)]
@@ -189,7 +212,7 @@ function exampleText(examples: string[]): string {
     )
     .join(' · ')
 }
-
+ 
 /** Table settings for the preview; unset sheet and delimiter and unassigned columns are left out. */
 function tableHints(
   sheet: string,
@@ -209,7 +232,7 @@ function tableHints(
   }
   return hints
 }
-
+ 
 function TableSettings({
   preview,
   busy,
@@ -335,7 +358,7 @@ function TableSettings({
     </form>
   )
 }
-
+ 
 /** A pair of concepts from two sources (ConfirmedPair in the API). */
 interface OverlapPair {
   source_a: string
@@ -343,7 +366,7 @@ interface OverlapPair {
   source_b: string
   b: string
 }
-
+ 
 /** The answer of POST /api/overlaps (OverlapReport in the API). */
 interface OverlapReport {
   confirmed: OverlapPair[]
@@ -351,17 +374,17 @@ interface OverlapReport {
   candidates: (OverlapPair & { name: string })[]
   skipped: { source: string; reason: string }[]
 }
-
+ 
 /** Most candidates that are listed; the others are only counted. */
 const CANDIDATE_LIMIT = 20
-
+ 
 /** A pair as [concept, other source, other concept], with the concept of `sourceId` first. */
 function fromSource(pair: OverlapPair, sourceId: string): [string, string, string] {
   return pair.source_a === sourceId
     ? [pair.a, pair.source_b, pair.b]
     : [pair.b, pair.source_a, pair.a]
 }
-
+ 
 /** The overlap report; pairs show the concept of the new source first. */
 function OverlapResult({ report, sourceId }: { report: OverlapReport; sourceId: string }) {
   const skippedId = useId()
@@ -457,19 +480,19 @@ function OverlapResult({ report, sourceId }: { report: OverlapReport; sourceId: 
     </>
   )
 }
-
+ 
 /** Proposing the previewed source; the overlap check is optional. */
 function ProposeSource({ preview }: { preview: Preview }) {
   const headingId = useId()
   const [checking, setChecking] = useState(false)
   const [report, setReport] = useState<OverlapReport | null>(null)
-    const [license, setLicense] = useState('')
+  const [license, setLicense] = useState('')
   const hintId = useId()
   // Licenses the file names itself; shown as a hint, never taken over.
   const named = preview.facts?.licenses_in_file
   const licenses = Array.isArray(named) ? named.filter((item): item is string => typeof item === 'string') : []
   const [error, setError] = useState<string | null>(null)
-
+ 
   async function checkOverlaps() {
     setChecking(true)
     setReport(null)
@@ -482,25 +505,16 @@ function ProposeSource({ preview }: { preview: Preview }) {
       })
       if (response.ok) {
         setReport((await response.json()) as OverlapReport)
-      } else if (response.status === 403) {
-        setError('Proposing sources is currently disabled.')
       } else {
-        // 422 answers of the check carry a message for users; validation errors carry a list.
-        const body = (await response.json().catch(() => null)) as { detail?: unknown } | null
-        const detail = response.status === 422 ? body?.detail : undefined
-        setError(
-          typeof detail === 'string'
-            ? `The overlap check failed: ${detail}`
-            : `The overlap check failed (status ${response.status}).`,
-        )
+        setError(await failureText(response, 'The overlap check', [422]))
       }
     } catch {
-      setError('The overlap check failed: the server could not be reached.')
+      setError(unreachableText('The overlap check'))
     } finally {
       setChecking(false)
     }
   }
-
+ 
   return (
     <form className="wide" aria-labelledby={headingId} onSubmit={(event) => event.preventDefault()}>
       <h3 id={headingId}>Propose source</h3>
@@ -510,7 +524,7 @@ function ProposeSource({ preview }: { preview: Preview }) {
       {checking && <p>Checking overlaps…</p>}
       {error && <p role="alert">{error}</p>}
       {report && <OverlapResult report={report} sourceId={text(preview.entry.config.id)} />}
-            <label>
+      <label>
         License
         {/* Same length as LICENSE_MAX_LENGTH in the API. */}
         <input
@@ -525,7 +539,7 @@ function ProposeSource({ preview }: { preview: Preview }) {
     </form>
   )
 }
-
+ 
 function PreviewForm() {
   const [location, setLocation] = useState('')
   const [format, setFormat] = useState('')
@@ -538,7 +552,7 @@ function PreviewForm() {
   const [sent, setSent] = useState<Record<string, string>>({})
   // Counts the answers so that the table settings start again from each new one.
   const [version, setVersion] = useState(0)
-
+ 
   /** Send a preview; with `keep`, the last result stays visible until a new one arrives. */
   async function preview(body: Record<string, unknown>, keep = false) {
     setBusy(true)
@@ -555,25 +569,16 @@ function PreviewForm() {
       if (response.ok) {
         setResult((await response.json()) as Preview)
         setVersion((count) => count + 1)
-      } else if (response.status === 403) {
-        setError('Proposing sources is currently disabled.')
       } else {
-        // 422 answers of the preview carry a message for users; validation errors carry a list.
-        const body = (await response.json().catch(() => null)) as { detail?: unknown } | null
-        const detail = response.status === 422 ? body?.detail : undefined
-        setError(
-          typeof detail === 'string'
-            ? `The preview failed: ${detail}`
-            : `The preview failed (status ${response.status}).`,
-        )
+        setError(await failureText(response, 'The preview', [422]))
       }
     } catch {
-      setError('The preview failed: the server could not be reached.')
+      setError(unreachableText('The preview'))
     } finally {
       setBusy(false)
     }
   }
-
+ 
   return (
     <>
       <form
@@ -638,12 +643,12 @@ function PreviewForm() {
     </>
   )
 }
-
+ 
 function AddSourcePage() {
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin'
   const [loaded, setLoaded] = useState<Loaded | null>(null)
-
+ 
   useEffect(() => {
     // Admins may always propose sources; other users only while proposals are enabled.
     if (!user || isAdmin) {
@@ -670,10 +675,10 @@ function AddSourcePage() {
       active = false
     }
   }, [isAdmin, user])
-
+ 
   // Settings loaded for another login status are outdated.
   const access: Access | null = loaded !== null && loaded.user === user ? loaded.access : null
-
+ 
   let content: ReactNode = null
   if (user === null) {
     content = (
@@ -684,13 +689,13 @@ function AddSourcePage() {
   } else if (isAdmin || (access?.kind === 'loaded' && access.enabled)) {
     content = <PreviewForm />
   } else if (access?.kind === 'loaded') {
-    content = <p>Proposing sources is currently disabled.</p>
+    content = <p>{DISABLED}</p>
   } else if (access?.kind === 'error') {
     content = <p role="alert">The settings could not be loaded.</p>
   } else if (user !== undefined) {
     content = <p>Loading…</p>
   }
-
+ 
   return (
     <section>
       <h2>Add source</h2>
@@ -698,5 +703,6 @@ function AddSourcePage() {
     </section>
   )
 }
-
+ 
 export default AddSourcePage
+ 
