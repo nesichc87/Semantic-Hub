@@ -690,8 +690,8 @@ const SAVED = {
   proposed_by: 'alice',
 }
 
-/** Preview DPPO, enter `license` and propose the source; return the proposal form. */
-async function proposeSource(response: () => Response, license = '') {
+/** Preview DPPO, enter `license`, set "Approve and load now" if offered, and propose; return the proposal form. */
+async function proposeSource(response: () => Response, license = '', approve = false) {
   await openForm({
     '/api/sources/preview': () => jsonResponse(200, PREVIEW),
     '/api/sources': response,
@@ -700,6 +700,10 @@ async function proposeSource(response: () => Response, license = '') {
   fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
   const propose = await screen.findByRole('form', { name: 'Propose source' })
   fireEvent.change(within(propose).getByLabelText('License'), { target: { value: license } })
+  const box = within(propose).queryByRole('checkbox', { name: 'Approve and load now' }) as HTMLInputElement | null
+  if (box !== null && box.checked !== approve) {
+    fireEvent.click(box)
+  }
   fireEvent.click(within(propose).getByRole('button', { name: 'Propose source' }))
   return propose
 }
@@ -778,7 +782,13 @@ test('blocks proposing while the table is checked again', async () => {
       }) as unknown as Response,
   ]
   let calls = 0
-  await openForm({ '/api/sources/preview': () => answers[calls++]() })
+  // As a user: without "Approve and load now", only the running check can block proposing.
+  renderAt('/sources/new', {
+    '/api/auth/me': BOB,
+    '/api/settings': () => jsonResponse(200, { user_proposals_enabled: true }),
+    '/api/sources/preview': () => answers[calls++](),
+  })
+  await screen.findByRole('textbox', { name: 'Location' })
   fill('Location', UCUM_LOCATION)
   fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
   const settings = await screen.findByRole('form', { name: 'Table settings' })
@@ -792,4 +802,47 @@ test('blocks proposing while the table is checked again', async () => {
   await waitFor(() =>
     expect(screen.getByRole('button', { name: 'Propose source' })).toHaveProperty('disabled', false),
   )
+})
+
+/** Preview DPPO as admin and return the proposal form. */
+async function proposalForm() {
+  await openForm({ '/api/sources/preview': () => jsonResponse(200, PREVIEW) })
+  fill('Location', DPPO_LOCATION)
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+  return screen.findByRole('form', { name: 'Propose source' })
+}
+
+test('offers admins to approve and load the source right away', async () => {
+  const propose = await proposalForm()
+  const box = within(propose).getByRole('checkbox', { name: 'Approve and load now' }) as HTMLInputElement
+  expect(box.checked).toBe(true)
+})
+
+test('does not offer approving right away to other users', async () => {
+  renderAt('/sources/new', {
+    '/api/auth/me': BOB,
+    '/api/settings': () => jsonResponse(200, { user_proposals_enabled: true }),
+    '/api/sources/preview': () => jsonResponse(200, PREVIEW),
+  })
+  await screen.findByRole('textbox', { name: 'Location' })
+  fill('Location', DPPO_LOCATION)
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+  const propose = await screen.findByRole('form', { name: 'Propose source' })
+  expect(within(propose).queryByRole('checkbox')).toBeNull()
+})
+
+test('needs a license to approve right away', async () => {
+  const propose = await proposalForm()
+  const button = within(propose).getByRole('button', { name: 'Propose source' }) as HTMLButtonElement
+  expect(button.disabled).toBe(true)
+  fireEvent.click(within(propose).getByRole('checkbox', { name: 'Approve and load now' }))
+  expect(button.disabled).toBe(false)
+})
+
+test('sends approve with the license when approving right away', async () => {
+  const approved = { ...SAVED, status: 'approved', license: 'CC BY 4.0' }
+  const propose = await proposeSource(() => jsonResponse(201, approved), ' CC BY 4.0 ', true)
+  expect(await proposalBody()).toEqual({ ...PREVIEW.entry, license: 'CC BY 4.0', approve: true })
+  const status = await within(propose).findByRole('status')
+  expect(status.textContent).toBe('The source dpp-core was saved with status approved.')
 })

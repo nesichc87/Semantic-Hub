@@ -485,6 +485,11 @@ function ProposeSource({ preview, busy }: { preview: Preview; busy: boolean }) {
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState<SavedSource | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
+  // Admins can approve the source when saving it; then the license is required.
+  const { user } = useAuth()
+  const isAdmin = user?.role === 'admin'
+  const [approve, setApprove] = useState(true)
+  const approveNow = isAdmin && approve
 
   async function checkOverlaps() {
     setChecking(true)
@@ -508,13 +513,16 @@ function ProposeSource({ preview, busy }: { preview: Preview; busy: boolean }) {
     }
   }
 
-  /** Save the entry in the catalog; an empty license is left out. */
+  /** Save the entry in the catalog; an empty license is left out, `approve` is sent only when set. */
   async function propose() {
     setSaving(true)
     setSaveError(null)
     const body: Record<string, unknown> = { ...preview.entry }
     if (license.trim()) {
       body.license = license.trim()
+    }
+    if (approveNow) {
+      body.approve = true
     }
     try {
       const response = await apiFetch('/api/sources', {
@@ -562,7 +570,18 @@ function ProposeSource({ preview, busy }: { preview: Preview; busy: boolean }) {
         />
       </label>
       {licenses.length > 0 && <p id={hintId}>{`Licenses named in the file: ${licenses.join(', ')}`}</p>}
-      <button type="submit" disabled={busy || saving || saved !== null}>
+      {isAdmin && (
+        <label>
+          <input
+            type="checkbox"
+            name="approve"
+            checked={approve}
+            onChange={(event) => setApprove(event.target.checked)}
+          />
+          Approve and load now
+        </label>
+      )}
+      <button type="submit" disabled={busy || saving || saved !== null || (approveNow && !license.trim())}>
         Propose source
       </button>
       {saveError && <p role="alert">{saveError}</p>}
