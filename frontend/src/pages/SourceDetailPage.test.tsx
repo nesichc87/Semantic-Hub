@@ -1,6 +1,6 @@
 import { cleanup, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import { jsonResponse, renderAt } from '../test-utils'
+import { ALICE, jsonResponse, renderAt } from '../test-utils'
 
 afterEach(() => {
   cleanup()
@@ -60,4 +60,51 @@ test('says so when the source is unknown or hidden', async () => {
 test('reports when the source cannot be loaded', async () => {
   renderAt('/sources/ucum', { '/api/sources/ucum': () => jsonResponse(500, {}) })
   expect((await screen.findByRole('alert')).textContent).toBe('The source could not be loaded.')
+})
+
+
+const LOADS = [
+  {
+    started_at: '2026-12-02T09:30:00Z',
+    finished_at: '2026-12-02T09:30:05Z',
+    outcome: 'ok',
+    message: null,
+    from_cache: true,
+  },
+  {
+    started_at: '2026-12-01T10:00:00Z',
+    finished_at: '2026-12-01T10:00:09Z',
+    outcome: 'error',
+    message: 'Timeout',
+    from_cache: false,
+  },
+]
+
+test('shows the latest load attempts to admins', async () => {
+  renderAt('/sources/ucum', {
+    '/api/auth/me': ALICE,
+    '/api/sources/ucum': () => jsonResponse(200, { ...ACTIVE, loads: LOADS }),
+  })
+  expect(await screen.findByRole('heading', { level: 3, name: 'Load attempts' })).toBeDefined()
+  const rows = within(screen.getByRole('table')).getAllByRole('row')
+  expect(rows).toHaveLength(3)
+  const cells = (row: HTMLElement) => within(row).getAllByRole('cell').map((cell) => cell.textContent)
+  expect(cells(rows[1])).toEqual(['2026-12-02T09:30:00Z', '2026-12-02T09:30:05Z', 'ok', '–', 'yes'])
+  expect(cells(rows[2])).toEqual(['2026-12-01T10:00:00Z', '2026-12-01T10:00:09Z', 'error', 'Timeout', 'no'])
+})
+
+test('says so when there are no load attempts yet', async () => {
+  renderAt('/sources/ucum', {
+    '/api/auth/me': ALICE,
+    '/api/sources/ucum': () => jsonResponse(200, { ...ACTIVE, loads: [] }),
+  })
+  expect(await screen.findByText('No load attempts yet.')).toBeDefined()
+  expect(screen.queryByRole('table')).toBeNull()
+})
+
+test('shows no load attempts when the API does not send them', async () => {
+  renderAt('/sources/ucum', { '/api/sources/ucum': () => jsonResponse(200, { ...ACTIVE, loads: null }) })
+  await screen.findByText('Type', { selector: 'dt' })
+  expect(screen.queryByRole('heading', { level: 3 })).toBeNull()
+  expect(screen.queryByText('No load attempts yet.')).toBeNull()
 })

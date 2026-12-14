@@ -15,6 +15,17 @@ interface SourceDetails {
   created_at: string
   updated_at: string
   proposed_by: string | null
+  /** Latest load attempts, newest first; null for anyone but admins. */
+  loads?: LoadInfo[] | null
+}
+
+/** One load attempt of a source (LoadInfo in the API). */
+interface LoadInfo {
+  started_at: string
+  finished_at: string | null
+  outcome: string | null
+  message: string | null
+  from_cache: boolean
 }
 
 type DetailResult =
@@ -64,6 +75,40 @@ function SourceFields({ source }: { source: SourceDetails }) {
         <summary>Configuration</summary>
         <pre>{JSON.stringify(source.config, null, 2)}</pre>
       </details>
+      {source.loads && <LoadAttempts loads={source.loads} />}
+    </>
+  )
+}
+
+function LoadAttempts({ loads }: { loads: LoadInfo[] }) {
+  return (
+    <>
+      <h3>Load attempts</h3>
+      {loads.length === 0 && <p>No load attempts yet.</p>}
+      {loads.length > 0 && (
+        <table>
+          <thead>
+            <tr>
+              <th>Started</th>
+              <th>Finished</th>
+              <th>Outcome</th>
+              <th>Message</th>
+              <th>From cache</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loads.map((load) => (
+              <tr key={load.started_at}>
+                <td>{load.started_at}</td>
+                <td>{load.finished_at ?? '–'}</td>
+                <td>{load.outcome ?? '–'}</td>
+                <td>{load.message ?? '–'}</td>
+                <td>{load.from_cache ? 'yes' : 'no'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </>
   )
 }
