@@ -463,10 +463,12 @@ function ProposeSource({ preview }: { preview: Preview }) {
   const headingId = useId()
   const [checking, setChecking] = useState(false)
   const [report, setReport] = useState<OverlapReport | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
   async function checkOverlaps() {
     setChecking(true)
     setReport(null)
+    setError(null)
     try {
       const response = await apiFetch('/api/overlaps', {
         method: 'POST',
@@ -475,7 +477,20 @@ function ProposeSource({ preview }: { preview: Preview }) {
       })
       if (response.ok) {
         setReport((await response.json()) as OverlapReport)
+      } else if (response.status === 403) {
+        setError('Proposing sources is currently disabled.')
+      } else {
+        // 422 answers of the check carry a message for users; validation errors carry a list.
+        const body = (await response.json().catch(() => null)) as { detail?: unknown } | null
+        const detail = response.status === 422 ? body?.detail : undefined
+        setError(
+          typeof detail === 'string'
+            ? `The overlap check failed: ${detail}`
+            : `The overlap check failed (status ${response.status}).`,
+        )
       }
+    } catch {
+      setError('The overlap check failed: the server could not be reached.')
     } finally {
       setChecking(false)
     }
@@ -487,6 +502,8 @@ function ProposeSource({ preview }: { preview: Preview }) {
       <button type="button" disabled={checking} onClick={() => void checkOverlaps()}>
         Check overlaps
       </button>
+      {checking && <p>Checking overlaps…</p>}
+      {error && <p role="alert">{error}</p>}
       {report && <OverlapResult report={report} sourceId={text(preview.entry.config.id)} />}
     </form>
   )

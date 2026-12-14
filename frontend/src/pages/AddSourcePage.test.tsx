@@ -612,3 +612,43 @@ test('says when no overlaps were found', async () => {
   expect(await within(propose).findByText('No overlaps found.')).toBeTruthy()
   expect(within(propose).queryByRole('table')).toBeNull()
 })
+
+test('shows that the overlaps are being checked', async () => {
+  let answer: (response: Response) => void = () => undefined
+  const pending = new Promise<Response>((resolve) => {
+    answer = resolve
+  })
+  const propose = await checkOverlaps(() => pending as unknown as Response)
+  expect(await within(propose).findByText('Checking overlaps…')).toBeTruthy()
+  expect(within(propose).getByRole('button', { name: 'Check overlaps' })).toHaveProperty('disabled', true)
+  answer(jsonResponse(200, OVERLAPS))
+  await within(propose).findByRole('table', { name: 'Confirmed overlaps' })
+  expect(within(propose).queryByText('Checking overlaps…')).toBeNull()
+})
+
+test('reports the message of a rejected overlap check', async () => {
+  const detail = 'The location is not allowed (only public http and https addresses)'
+  const propose = await checkOverlaps(() => jsonResponse(422, { detail }))
+  const alert = await within(propose).findByRole('alert')
+  expect(alert.textContent).toBe(`The overlap check failed: ${detail}`)
+})
+
+test('tells users when proposing was disabled before the overlap check', async () => {
+  const propose = await checkOverlaps(() => jsonResponse(403, { detail: 'User proposals are disabled' }))
+  const alert = await within(propose).findByRole('alert')
+  expect(alert.textContent).toBe('Proposing sources is currently disabled.')
+})
+
+test('reports other failures of the overlap check with their status', async () => {
+  const propose = await checkOverlaps(() => jsonResponse(500, { detail: 'Internal Server Error' }))
+  const alert = await within(propose).findByRole('alert')
+  expect(alert.textContent).toBe('The overlap check failed (status 500).')
+})
+
+test('reports when the server cannot be reached for the overlap check', async () => {
+  const propose = await checkOverlaps(() => {
+    throw new TypeError('Failed to fetch')
+  })
+  const alert = await within(propose).findByRole('alert')
+  expect(alert.textContent).toBe('The overlap check failed: the server could not be reached.')
+})
