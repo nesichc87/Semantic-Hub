@@ -520,3 +520,95 @@ test('offers proposing only for complete previews', async () => {
   await screen.findByRole('table', { name: 'Overview' })
   expect(screen.queryByRole('form', { name: 'Propose source' })).toBeNull()
 })
+
+const SKIPPED = [
+  { source: 'kbl', reason: 'unsupported' },
+  { source: 'vec', reason: 'unsupported' },
+]
+
+/** An overlap report for dpp-core with made-up sources (OverlapReport in the API). */
+const OVERLAPS = {
+  confirmed: [
+    { source_a: 'bfo', a: 'bfo:Material', source_b: 'dpp-core', b: 'dpp-core:Material' },
+    { source_a: 'dpp-core', a: 'dpp-core:Component', source_b: 'schema', b: 'schema:Component' },
+  ],
+  external: [{ namespace: 'http://example.org/parts/', references: 3 }],
+  candidates: [
+    { name: 'product', source_a: 'dpp-core', a: 'dpp-core:Product', source_b: 'schema', b: 'schema:Product' },
+  ],
+  skipped: SKIPPED,
+}
+
+/** Preview DPPO, check the overlaps and return the proposal form. */
+async function checkOverlaps(response: () => Response) {
+  await openForm({
+    '/api/sources/preview': () => jsonResponse(200, PREVIEW),
+    '/api/overlaps': response,
+  })
+  fill('Location', DPPO_LOCATION)
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+  const propose = await screen.findByRole('form', { name: 'Propose source' })
+  fireEvent.click(within(propose).getByRole('button', { name: 'Check overlaps' }))
+  return propose
+}
+
+/** Cell texts of the rows of the table with this caption inside `container`. */
+function rowsOf(container: HTMLElement, caption: string) {
+  const table = within(container).getByRole('table', { name: caption })
+  return within(table)
+    .getAllByRole('row')
+    .map((row) => Array.from(row.children).map((cell) => cell.textContent))
+}
+
+test('shows confirmed overlaps with the new source first', async () => {
+  const propose = await checkOverlaps(() => jsonResponse(200, OVERLAPS))
+  await within(propose).findByRole('table', { name: 'Confirmed overlaps' })
+  expect(rowsOf(propose, 'Confirmed overlaps')).toEqual([
+    ['Concept', 'Other source', 'Other concept'],
+    ['dpp-core:Material', 'bfo', 'bfo:Material'],
+    ['dpp-core:Component', 'schema', 'schema:Component'],
+  ])
+})
+
+test('shows candidates and external namespaces', async () => {
+  const propose = await checkOverlaps(() => jsonResponse(200, OVERLAPS))
+  await within(propose).findByRole('table', { name: 'Candidates' })
+  expect(rowsOf(propose, 'Candidates')).toEqual([
+    ['Name', 'Concept', 'Other source', 'Other concept'],
+    ['product', 'dpp-core:Product', 'schema', 'schema:Product'],
+  ])
+  expect(rowsOf(propose, 'External namespaces')).toEqual([
+    ['Namespace', 'References'],
+    ['http://example.org/parts/', '3'],
+  ])
+})
+
+test('shows the first 20 candidates and counts the others', async () => {
+  const candidates = Array.from({ length: 25 }, (_, index) => ({
+    name: `name ${index + 1}`,
+    source_a: 'dpp-core',
+    a: `dpp-core:C${index + 1}`,
+    source_b: 'schema',
+    b: `schema:C${index + 1}`,
+  }))
+  const propose = await checkOverlaps(() => jsonResponse(200, { ...OVERLAPS, candidates }))
+  await within(propose).findByRole('table', { name: 'Candidates' })
+  const rows = rowsOf(propose, 'Candidates')
+  expect(rows).toHaveLength(21)
+  expect(rows[20]).toEqual(['name 20', 'dpp-core:C20', 'schema', 'schema:C20'])
+  expect(within(propose).getByText('and 5 more')).toBeTruthy()
+})
+
+test('lists the sources that were not compared', async () => {
+  const propose = await checkOverlaps(() => jsonResponse(200, OVERLAPS))
+  const list = await within(propose).findByRole('list', { name: 'Not compared' })
+  const items = within(list).getAllByRole('listitem').map((item) => item.textContent)
+  expect(items).toEqual(['kbl: unsupported', 'vec: unsupported'])
+})
+
+test('says when no overlaps were found', async () => {
+  const empty = { confirmed: [], external: [], candidates: [], skipped: SKIPPED }
+  const propose = await checkOverlaps(() => jsonResponse(200, empty))
+  expect(await within(propose).findByText('No overlaps found.')).toBeTruthy()
+  expect(within(propose).queryByRole('table')).toBeNull()
+})
