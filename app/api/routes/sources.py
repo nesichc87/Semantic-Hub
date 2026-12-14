@@ -5,7 +5,14 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StringConstraints,
+    model_validator,
+)
 from rdflib import Graph
 
 from app.auth.dependencies import (
@@ -56,6 +63,7 @@ class SourceCreate(BaseModel):
     type: str
     config: dict
     license: License | None = None
+    approve: StrictBool = False
 
 
 class SourceDetails(BaseModel):
@@ -85,23 +93,38 @@ def get_catalog(request: Request) -> SourceCatalog:
 @router.post("", status_code=201, response_model=SourceDetails)
 def add_source(
     body: SourceCreate,
+    request: Request,
     active: ActiveSession = Depends(require_user),
     auth: AuthServices = Depends(get_auth),
     catalog: SourceCatalog = Depends(get_catalog),
 ):
     """Propose a source: admins always, users only while user proposals are enabled.
 
-    The source is loaded only after an admin approved it.
+    The source is loaded only after an admin approved it. Admins can approve it
+    in the same step with approve=true, which needs a license.
     """
-    if not _is_admin(active) and not auth.settings.user_proposals_enabled():
+    admin = _is_admin(active)
+    if not admin and not auth.settings.user_proposals_enabled():
         raise HTTPException(status_code=403, detail="User proposals are disabled")
+    if body.approve and not admin:
+        raise HTTPException(status_code=403, detail="Only admins can approve sources")
+    # Before storing, so that an approved source is always queued for loading.
+    worker = get_worker(request) if body.approve else None
     entry = {"type": body.type, "config": body.config}
     try:
-        return catalog.add(entry, license=body.license, proposed_by=active.user.username)
+        record = catalog.add(
+            entry,
+            license=body.license,
+            proposed_by=active.user.username,
+            approved=body.approve,
+        )
     except CatalogConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if worker is not None:
+        worker.enqueue(record.id)
+    return record
 
 class TableHints(BaseModel):
     """Optional settings for analysing a table; missing ones are suggested."""

@@ -141,7 +141,7 @@ POST /api/sources/{id}/disable
 
 Sources added at runtime are kept in the catalog (see [Architecture](architecture.md#source-catalog-in-development)). The built-in sources (KBL, VEC, QUDT, DPPO) are not part of the catalog yet and do not appear here.
 
-`POST /api/sources` expects a catalog entry `{"type": "rdf" | "xsd" | "table", "config": {...}, "license": "..."}` (license optional, at most 200 characters) and stores it as `proposed` (`201`). Admins may always add sources, users only while the setting `user_proposals_enabled` is on. The account name is stored as `proposed_by`.
+`POST /api/sources` expects a catalog entry `{"type": "rdf" | "xsd" | "table", "config": {...}, "license": "..."}` (license optional, at most 200 characters) and stores it as `proposed` (`201`). Admins may always add sources, users only while the setting `user_proposals_enabled` is on. The account name is stored as `proposed_by`. Admins can add `"approve": true` to store the source as `approved` and queue it for loading in the same step; this needs a license (otherwise `422`), is refused for users (`403`) and answers `503` without storing anything while the source worker is unavailable.
 
 What the list and the details show depends on the caller:
 
