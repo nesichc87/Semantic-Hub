@@ -1,6 +1,6 @@
-import { cleanup, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import { ALICE, jsonResponse, renderAt } from '../test-utils'
+import { ALICE, BOB, callsTo, jsonResponse, renderAt, requestTo } from '../test-utils'
 
 afterEach(() => {
   cleanup()
@@ -62,7 +62,6 @@ test('reports when the source cannot be loaded', async () => {
   expect((await screen.findByRole('alert')).textContent).toBe('The source could not be loaded.')
 })
 
-
 const LOADS = [
   {
     started_at: '2026-12-02T09:30:00Z',
@@ -107,4 +106,85 @@ test('shows no load attempts when the API does not send them', async () => {
   await screen.findByText('Type', { selector: 'dt' })
   expect(screen.queryByRole('heading', { level: 3 })).toBeNull()
   expect(screen.queryByText('No load attempts yet.')).toBeNull()
+})
+
+const PROPOSED = { ...REJECTED, status: 'proposed', status_reason: null, license: 'MIT', loads: [] }
+
+/** Render the page for `user` with the given source. */
+function renderSource(user: () => Response, source: object, responses: Record<string, () => Response> = {}) {
+  renderAt('/sources/ucum', {
+    '/api/auth/me': user,
+    '/api/sources/ucum': () => jsonResponse(200, source),
+    ...responses,
+  })
+}
+
+test('offers admins to approve a proposed source with its license', async () => {
+  renderSource(ALICE, PROPOSED)
+  const license = (await screen.findByRole('textbox', { name: 'License' })) as HTMLInputElement
+  expect(screen.getByRole('heading', { level: 3, name: 'Approve' })).toBeDefined()
+  expect(license.value).toBe('MIT')
+  expect(license.required).toBe(true)
+  expect((screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(false)
+})
+
+test('offers admins to approve a disabled source again', async () => {
+  renderSource(ALICE, { ...PROPOSED, status: 'disabled' })
+  expect(await screen.findByRole('button', { name: 'Approve' })).toBeDefined()
+})
+
+test('does not offer approving to other users', async () => {
+  renderSource(BOB, { ...PROPOSED, loads: null })
+  await screen.findByText('Type', { selector: 'dt' })
+  expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
+})
+
+test('does not offer approving an active source', async () => {
+  renderSource(ALICE, { ...ACTIVE, loads: [] })
+  await screen.findByText('Type', { selector: 'dt' })
+  expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
+})
+
+test('needs a license to approve', async () => {
+  renderSource(ALICE, { ...PROPOSED, license: null })
+  const license = await screen.findByRole('textbox', { name: 'License' })
+  const button = screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement
+  expect(button.disabled).toBe(true)
+  fireEvent.change(license, { target: { value: 'MIT' } })
+  expect(button.disabled).toBe(false)
+})
+
+test('approves with the confirmed license and shows the new status', async () => {
+  let approved = false
+  renderAt('/sources/ucum', {
+    '/api/auth/me': ALICE,
+    '/api/sources/ucum': () => jsonResponse(200, approved ? { ...PROPOSED, status: 'approved' } : PROPOSED),
+    '/api/sources/ucum/approve': () => {
+      approved = true
+      return jsonResponse(202, { ...PROPOSED, status: 'approved' })
+    },
+  })
+  fireEvent.change(await screen.findByRole('textbox', { name: 'License' }), {
+    target: { value: ' CC BY 4.0 ' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+  expect((await screen.findByRole('status')).textContent).toBe(
+    'The source was approved and queued for loading.',
+  )
+  await waitFor(() => expect(field('Status')).toBe('approved'))
+  const init = requestTo('/api/sources/ucum/approve')
+  expect(init?.method).toBe('POST')
+  expect(JSON.parse(String(init?.body))).toEqual({ license: 'CC BY 4.0' })
+  expect(callsTo('/api/sources/ucum')).toBe(2)
+  expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
+})
+
+test('reports a failed approval', async () => {
+  renderSource(ALICE, PROPOSED, {
+    '/api/sources/ucum/approve': () => jsonResponse(409, { detail: 'Status change not allowed' }),
+  })
+  fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'The approval failed: Status change not allowed',
+  )
 })

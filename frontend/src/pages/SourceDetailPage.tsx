@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useParams } from 'react-router'
 import { apiFetch } from '../api'
 import { useAuth, type AuthState } from '../auth-context'
+import { failureText, unreachableText } from '../failures'
 
 /** A catalog source as GET /api/sources/{id} returns it (SourceWithLoads in the API). */
 interface SourceDetails {
@@ -113,10 +114,77 @@ function LoadAttempts({ loads }: { loads: LoadInfo[] }) {
   )
 }
 
+/** Status values from which a source can be approved (STATUS_TRANSITIONS in the API). */
+const APPROVABLE = ['proposed', 'disabled']
+
+/** Text when an admin action is not allowed (403). */
+const FORBIDDEN = 'Only admins can change sources.'
+
+/** Approving a source with the license the admin confirms; prefilled with the stored one. */
+function ApproveSource({ source, onDone }: { source: SourceDetails; onDone: (message: string) => void }) {
+  const headingId = useId()
+  const [license, setLicense] = useState(source.license ?? '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function approve() {
+    setBusy(true)
+    setError(null)
+    try {
+      const response = await apiFetch(`/api/sources/${encodeURIComponent(source.id)}/approve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ license: license.trim() }),
+      })
+      if (response.ok) {
+        onDone('The source was approved and queued for loading.')
+      } else {
+        setError(await failureText(response, 'The approval', [404, 409, 422, 503], FORBIDDEN))
+      }
+    } catch {
+      setError(unreachableText('The approval'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form
+      className="wide"
+      aria-labelledby={headingId}
+      onSubmit={(event) => {
+        event.preventDefault()
+        void approve()
+      }}
+    >
+      <h3 id={headingId}>Approve</h3>
+      <label>
+        License
+        {/* Same length as LICENSE_MAX_LENGTH in the API. */}
+        <input
+          name="license"
+          required
+          maxLength={200}
+          value={license}
+          onChange={(event) => setLicense(event.target.value)}
+        />
+      </label>
+      <button type="submit" disabled={busy || !license.trim()}>
+        Approve
+      </button>
+      {error && <p role="alert">{error}</p>}
+    </form>
+  )
+}
+
 function SourceDetailPage() {
   const { id = '' } = useParams()
   const { user } = useAuth()
+  const isAdmin = user?.role === 'admin'
   const [loaded, setLoaded] = useState<Loaded | null>(null)
+  // Counts the changes by admins; each one loads the source again.
+  const [version, setVersion] = useState(0)
+  const [message, setMessage] = useState<string | null>(null)
 
   useEffect(() => {
     // What the API shows depends on who is logged in, so wait until that
@@ -145,9 +213,10 @@ function SourceDetailPage() {
     return () => {
       active = false
     }
-  }, [user, id])
+  }, [user, id, version])
 
   // A result loaded for another login status or source is outdated: show "loading".
+  // After a change, the old result stays visible until the new one arrives.
   const state: DetailState =
     loaded !== null && loaded.user === user && loaded.id === id ? loaded.result : { kind: 'loading' }
 
@@ -157,7 +226,22 @@ function SourceDetailPage() {
       {state.kind === 'loading' && <p>Loading…</p>}
       {state.kind === 'missing' && <p>Source not found.</p>}
       {state.kind === 'error' && <p role="alert">The source could not be loaded.</p>}
-      {state.kind === 'loaded' && <SourceFields source={state.source} />}
+      {state.kind === 'loaded' && (
+        <>
+          <SourceFields source={state.source} />
+          {isAdmin && APPROVABLE.includes(state.source.status) && (
+            <ApproveSource
+              key={state.source.status}
+              source={state.source}
+              onDone={(text) => {
+                setMessage(text)
+                setVersion((count) => count + 1)
+              }}
+            />
+          )}
+        </>
+      )}
+      {message && <p role="status">{message}</p>}
     </section>
   )
 }
