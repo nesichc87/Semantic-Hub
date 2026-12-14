@@ -463,6 +463,11 @@ function ProposeSource({ preview }: { preview: Preview }) {
   const headingId = useId()
   const [checking, setChecking] = useState(false)
   const [report, setReport] = useState<OverlapReport | null>(null)
+    const [license, setLicense] = useState('')
+  const hintId = useId()
+  // Licenses the file names itself; shown as a hint, never taken over.
+  const named = preview.facts?.licenses_in_file
+  const licenses = Array.isArray(named) ? named.filter((item): item is string => typeof item === 'string') : []
   const [error, setError] = useState<string | null>(null)
 
   async function checkOverlaps() {
@@ -505,6 +510,18 @@ function ProposeSource({ preview }: { preview: Preview }) {
       {checking && <p>Checking overlaps…</p>}
       {error && <p role="alert">{error}</p>}
       {report && <OverlapResult report={report} sourceId={text(preview.entry.config.id)} />}
+            <label>
+        License
+        {/* Same length as LICENSE_MAX_LENGTH in the API. */}
+        <input
+          name="license"
+          maxLength={200}
+          value={license}
+          aria-describedby={licenses.length > 0 ? hintId : undefined}
+          onChange={(event) => setLicense(event.target.value)}
+        />
+      </label>
+      {licenses.length > 0 && <p id={hintId}>{`Licenses named in the file: ${licenses.join(', ')}`}</p>}
     </form>
   )
 }

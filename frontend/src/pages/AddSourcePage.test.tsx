@@ -652,3 +652,26 @@ test('reports when the server cannot be reached for the overlap check', async ()
   const alert = await within(propose).findByRole('alert')
   expect(alert.textContent).toBe('The overlap check failed: the server could not be reached.')
 })
+
+const DPPO_LICENSE = 'https://github.com/LiUSemWeb/DPP/blob/master/LICENSE'
+
+test('offers an empty license field with the licenses named in the file', async () => {
+  const facts = { triples: 98, licenses_in_file: [DPPO_LICENSE] }
+  await submitPreview(() => jsonResponse(200, { ...PREVIEW, facts }))
+  const propose = await screen.findByRole('form', { name: 'Propose source' })
+  const field = within(propose).getByRole('textbox', {
+    name: 'License',
+    description: `Licenses named in the file: ${DPPO_LICENSE}`,
+  }) as HTMLInputElement
+  expect(field.value).toBe('')
+  expect(field.maxLength).toBe(200)
+  expect(field.required).toBe(false)
+})
+
+test('shows no license hint when the file names no license', async () => {
+  await submitPreview(() => jsonResponse(200, PREVIEW))
+  const propose = await screen.findByRole('form', { name: 'Propose source' })
+  const field = within(propose).getByRole('textbox', { name: 'License' })
+  expect(field.getAttribute('aria-describedby')).toBeNull()
+  expect(within(propose).queryByText(/Licenses named in the file/)).toBeNull()
+})
