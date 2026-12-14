@@ -87,7 +87,7 @@ function SourcesPage() {
           <tbody>
             {state.sources.map((source) => (
               <tr key={source.id}>
-                <td className="code">{source.id}</td>
+                <td className="code"><Link to={`/sources/${encodeURIComponent(source.id)}`}>{source.id}</Link></td>
                 <td className="code">{source.type}</td>
                 <td className="code">{source.prefixes.join(', ')}</td>
                 <td>{source.status}</td>

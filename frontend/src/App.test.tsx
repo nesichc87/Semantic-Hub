@@ -121,6 +121,12 @@ test('lists the catalog sources', async () => {
   expect(cells).toEqual(['ucum', 'table', 'ucum', 'active', 'UCUM License 1.1'])
 })
 
+test('links each source to its details', async () => {
+  renderAt('/sources', { '/api/sources': SOURCES })
+  const link = await screen.findByRole('link', { name: 'ucum' })
+  expect(link.getAttribute('href')).toBe('/sources/ucum')
+})
+
 test('says so when the catalog is empty', async () => {
   renderAt('/sources', { '/api/sources': () => jsonResponse(200, []) })
   expect(await screen.findByText('No sources in the catalog yet.')).toBeDefined()

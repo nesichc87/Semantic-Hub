@@ -4,6 +4,7 @@ import UserStatus from './components/UserStatus'
 import AddSourcePage from './pages/AddSourcePage'
 import LoginPage from './pages/LoginPage'
 import SeedSourcesPage from './pages/SeedSourcesPage'
+import SourceDetailPage from './pages/SourceDetailPage'
 import SourcesPage from './pages/SourcesPage'
 import MainNav from './components/MainNav'
 
@@ -20,6 +21,7 @@ function App() {
           <Route path="/" element={<Navigate to="/sources" replace />} />
           <Route path="/sources" element={<SourcesPage />} />
           <Route path="/sources/new" element={<AddSourcePage />} />
+          <Route path="/sources/:id" element={<SourceDetailPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/seed-sources" element={<SeedSourcesPage />} />
         </Routes>
