@@ -188,3 +188,65 @@ test('reports a failed approval', async () => {
     'The approval failed: Status change not allowed',
   )
 })
+
+
+test('offers admins to reject a proposed source with a reason', async () => {
+  renderSource(ALICE, PROPOSED)
+  const reason = (await screen.findByRole('textbox', { name: 'Reason' })) as HTMLInputElement
+  expect(screen.getByRole('heading', { level: 3, name: 'Reject' })).toBeDefined()
+  expect(reason.value).toBe('')
+  const button = screen.getByRole('button', { name: 'Reject' }) as HTMLButtonElement
+  expect(button.disabled).toBe(true)
+  fireEvent.change(reason, { target: { value: 'Duplicate' } })
+  expect(button.disabled).toBe(false)
+})
+
+test('does not offer rejecting a disabled source', async () => {
+  renderSource(ALICE, { ...PROPOSED, status: 'disabled' })
+  await screen.findByRole('button', { name: 'Approve' })
+  expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull()
+})
+
+test('does not offer rejecting to other users', async () => {
+  renderSource(BOB, { ...PROPOSED, loads: null })
+  await screen.findByText('Type', { selector: 'dt' })
+  expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull()
+})
+
+test('rejects with the given reason and shows the new status', async () => {
+  let rejected = false
+  renderAt('/sources/ucum', {
+    '/api/auth/me': ALICE,
+    '/api/sources/ucum': () =>
+      jsonResponse(200, rejected ? { ...PROPOSED, status: 'rejected', status_reason: 'Duplicate' } : PROPOSED),
+    '/api/sources/ucum/reject': () => {
+      rejected = true
+      return jsonResponse(200, { ...PROPOSED, status: 'rejected', status_reason: 'Duplicate' })
+    },
+  })
+  fireEvent.change(await screen.findByRole('textbox', { name: 'Reason' }), {
+    target: { value: ' Duplicate ' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
+  expect((await screen.findByRole('status')).textContent).toBe('The source was rejected.')
+  await waitFor(() => expect(field('Status')).toBe('rejected'))
+  expect(field('Status reason')).toBe('Duplicate')
+  const init = requestTo('/api/sources/ucum/reject')
+  expect(init?.method).toBe('POST')
+  expect(JSON.parse(String(init?.body))).toEqual({ reason: 'Duplicate' })
+  expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
+})
+
+test('reports a failed rejection', async () => {
+  renderSource(ALICE, PROPOSED, {
+    '/api/sources/ucum/reject': () => jsonResponse(409, { detail: 'Status change not allowed' }),
+  })
+  fireEvent.change(await screen.findByRole('textbox', { name: 'Reason' }), {
+    target: { value: 'Duplicate' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'The rejection failed: Status change not allowed',
+  )
+})

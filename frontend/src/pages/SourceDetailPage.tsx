@@ -120,29 +120,50 @@ const APPROVABLE = ['proposed', 'disabled']
 /** Text when an admin action is not allowed (403). */
 const FORBIDDEN = 'Only admins can change sources.'
 
-/** Approving a source with the license the admin confirms; prefilled with the stored one. */
-function ApproveSource({ source, onDone }: { source: SourceDetails; onDone: (message: string) => void }) {
+/** An admin action on a source that sends one text field, e.g. the license when approving. */
+interface ActionProps {
+  source: SourceDetails
+  /** Last part of the path: POST /api/sources/{id}/{action}. */
+  action: string
+  /** Heading of the form and text of its button. */
+  title: string
+  /** Name of the field in the request body. */
+  field: string
+  label: string
+  initial: string
+  maxLength?: number
+  /** Subject of the failure messages, e.g. "The approval". */
+  subject: string
+  /** Statuses whose answers carry a readable message in `detail`. */
+  withDetail: number[]
+  success: string
+  onDone: (message: string) => void
+}
+
+function SourceAction(props: ActionProps) {
+  const { source, action, title, field, label, initial, maxLength, subject, withDetail, success, onDone } =
+    props
   const headingId = useId()
-  const [license, setLicense] = useState(source.license ?? '')
+  const [value, setValue] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function approve() {
+  async function send() {
     setBusy(true)
     setError(null)
     try {
-      const response = await apiFetch(`/api/sources/${encodeURIComponent(source.id)}/approve`, {
+      const response = await apiFetch(`/api/sources/${encodeURIComponent(source.id)}/${action}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ license: license.trim() }),
+        body: JSON.stringify({ [field]: value.trim() }),
       })
       if (response.ok) {
-        onDone('The source was approved and queued for loading.')
+        onDone(success)
       } else {
-        setError(await failureText(response, 'The approval', [404, 409, 422, 503], FORBIDDEN))
+        setError(await failureText(response, subject, withDetail, FORBIDDEN))
       }
     } catch {
-      setError(unreachableText('The approval'))
+      setError(unreachableText(subject))
     } finally {
       setBusy(false)
     }
@@ -154,23 +175,22 @@ function ApproveSource({ source, onDone }: { source: SourceDetails; onDone: (mes
       aria-labelledby={headingId}
       onSubmit={(event) => {
         event.preventDefault()
-        void approve()
+        void send()
       }}
     >
-      <h3 id={headingId}>Approve</h3>
+      <h3 id={headingId}>{title}</h3>
       <label>
-        License
-        {/* Same length as LICENSE_MAX_LENGTH in the API. */}
+        {label}
         <input
-          name="license"
+          name={field}
           required
-          maxLength={200}
-          value={license}
-          onChange={(event) => setLicense(event.target.value)}
+          maxLength={maxLength}
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
         />
       </label>
-      <button type="submit" disabled={busy || !license.trim()}>
-        Approve
+      <button type="submit" disabled={busy || !value.trim()}>
+        {title}
       </button>
       {error && <p role="alert">{error}</p>}
     </form>
@@ -215,6 +235,12 @@ function SourceDetailPage() {
     }
   }, [user, id, version])
 
+  /** After a change by an admin: show the message and load the source again. */
+  const changed = (text: string) => {
+    setMessage(text)
+    setVersion((count) => count + 1)
+  }
+
   // A result loaded for another login status or source is outdated: show "loading".
   // After a change, the old result stays visible until the new one arrives.
   const state: DetailState =
@@ -230,13 +256,33 @@ function SourceDetailPage() {
         <>
           <SourceFields source={state.source} />
           {isAdmin && APPROVABLE.includes(state.source.status) && (
-            <ApproveSource
-              key={state.source.status}
+            <SourceAction
               source={state.source}
-              onDone={(text) => {
-                setMessage(text)
-                setVersion((count) => count + 1)
-              }}
+              action="approve"
+              title="Approve"
+              field="license"
+              label="License"
+              initial={state.source.license ?? ''}
+              // Same length as LICENSE_MAX_LENGTH in the API.
+              maxLength={200}
+              subject="The approval"
+              withDetail={[404, 409, 422, 503]}
+              success="The source was approved and queued for loading."
+              onDone={changed}
+            />
+          )}
+          {isAdmin && state.source.status === 'proposed' && (
+            <SourceAction
+              source={state.source}
+              action="reject"
+              title="Reject"
+              field="reason"
+              label="Reason"
+              initial=""
+              subject="The rejection"
+              withDetail={[404, 409, 422]}
+              success="The source was rejected."
+              onDone={changed}
             />
           )}
         </>
