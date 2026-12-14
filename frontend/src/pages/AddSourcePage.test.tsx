@@ -491,3 +491,305 @@ test('shows each example of a column once and shortens long ones', async () => {
     .map((row) => row.children[1].textContent)
   expect(cells).toEqual(['(**anticardiolipin can also be called "biologic activity of…', 'RG · AB'])
 })
+
+/** Wait for the overlap check and return its options. */
+async function overlapRequest(): Promise<RequestInit | undefined> {
+  await waitFor(() => expect(callsTo('/api/overlaps')).toBe(1))
+  return requestTo('/api/overlaps')
+}
+
+test('sends the catalog entry to the overlap check', async () => {
+  await submitPreview(() => jsonResponse(200, PREVIEW))
+  const propose = await screen.findByRole('form', { name: 'Propose source' })
+  fireEvent.click(within(propose).getByRole('button', { name: 'Check overlaps' }))
+  const init = await overlapRequest()
+  expect(init?.method).toBe('POST')
+  expect(JSON.parse(init?.body as string)).toEqual({ entry: PREVIEW.entry })
+})
+
+test('offers proposing only for complete previews', async () => {
+  await submitPreview(() =>
+    jsonResponse(200, {
+      ...PREVIEW,
+      complete: false,
+      concepts: null,
+      examples: null,
+      warnings: ['Assign the identifier column.'],
+    }),
+  )
+  await screen.findByRole('table', { name: 'Overview' })
+  expect(screen.queryByRole('form', { name: 'Propose source' })).toBeNull()
+})
+
+const SKIPPED = [
+  { source: 'kbl', reason: 'unsupported' },
+  { source: 'vec', reason: 'unsupported' },
+]
+
+/** An overlap report for dpp-core with made-up sources (OverlapReport in the API). */
+const OVERLAPS = {
+  confirmed: [
+    { source_a: 'bfo', a: 'bfo:Material', source_b: 'dpp-core', b: 'dpp-core:Material' },
+    { source_a: 'dpp-core', a: 'dpp-core:Component', source_b: 'schema', b: 'schema:Component' },
+  ],
+  external: [{ namespace: 'http://example.org/parts/', references: 3 }],
+  candidates: [
+    { name: 'product', source_a: 'dpp-core', a: 'dpp-core:Product', source_b: 'schema', b: 'schema:Product' },
+  ],
+  skipped: SKIPPED,
+}
+
+/** Preview DPPO, check the overlaps and return the proposal form. */
+async function checkOverlaps(response: () => Response) {
+  await openForm({
+    '/api/sources/preview': () => jsonResponse(200, PREVIEW),
+    '/api/overlaps': response,
+  })
+  fill('Location', DPPO_LOCATION)
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+  const propose = await screen.findByRole('form', { name: 'Propose source' })
+  fireEvent.click(within(propose).getByRole('button', { name: 'Check overlaps' }))
+  return propose
+}
+
+/** Cell texts of the rows of the table with this caption inside `container`. */
+function rowsOf(container: HTMLElement, caption: string) {
+  const table = within(container).getByRole('table', { name: caption })
+  return within(table)
+    .getAllByRole('row')
+    .map((row) => Array.from(row.children).map((cell) => cell.textContent))
+}
+
+test('shows confirmed overlaps with the new source first', async () => {
+  const propose = await checkOverlaps(() => jsonResponse(200, OVERLAPS))
+  await within(propose).findByRole('table', { name: 'Confirmed overlaps' })
+  expect(rowsOf(propose, 'Confirmed overlaps')).toEqual([
+    ['Concept', 'Other source', 'Other concept'],
+    ['dpp-core:Material', 'bfo', 'bfo:Material'],
+    ['dpp-core:Component', 'schema', 'schema:Component'],
+  ])
+})
+
+test('shows candidates and external namespaces', async () => {
+  const propose = await checkOverlaps(() => jsonResponse(200, OVERLAPS))
+  await within(propose).findByRole('table', { name: 'Candidates' })
+  expect(rowsOf(propose, 'Candidates')).toEqual([
+    ['Name', 'Concept', 'Other source', 'Other concept'],
+    ['product', 'dpp-core:Product', 'schema', 'schema:Product'],
+  ])
+  expect(rowsOf(propose, 'External namespaces')).toEqual([
+    ['Namespace', 'References'],
+    ['http://example.org/parts/', '3'],
+  ])
+})
+
+test('shows the first 20 candidates and counts the others', async () => {
+  const candidates = Array.from({ length: 25 }, (_, index) => ({
+    name: `name ${index + 1}`,
+    source_a: 'dpp-core',
+    a: `dpp-core:C${index + 1}`,
+    source_b: 'schema',
+    b: `schema:C${index + 1}`,
+  }))
+  const propose = await checkOverlaps(() => jsonResponse(200, { ...OVERLAPS, candidates }))
+  await within(propose).findByRole('table', { name: 'Candidates' })
+  const rows = rowsOf(propose, 'Candidates')
+  expect(rows).toHaveLength(21)
+  expect(rows[20]).toEqual(['name 20', 'dpp-core:C20', 'schema', 'schema:C20'])
+  expect(within(propose).getByText('and 5 more')).toBeTruthy()
+})
+
+test('lists the sources that were not compared', async () => {
+  const propose = await checkOverlaps(() => jsonResponse(200, OVERLAPS))
+  const list = await within(propose).findByRole('list', { name: 'Not compared' })
+  const items = within(list).getAllByRole('listitem').map((item) => item.textContent)
+  expect(items).toEqual(['kbl: unsupported', 'vec: unsupported'])
+})
+
+test('says when no overlaps were found', async () => {
+  const empty = { confirmed: [], external: [], candidates: [], skipped: SKIPPED }
+  const propose = await checkOverlaps(() => jsonResponse(200, empty))
+  expect(await within(propose).findByText('No overlaps found.')).toBeTruthy()
+  expect(within(propose).queryByRole('table')).toBeNull()
+})
+
+test('shows that the overlaps are being checked', async () => {
+  let answer: (response: Response) => void = () => undefined
+  const pending = new Promise<Response>((resolve) => {
+    answer = resolve
+  })
+  const propose = await checkOverlaps(() => pending as unknown as Response)
+  expect(await within(propose).findByText('Checking overlaps…')).toBeTruthy()
+  expect(within(propose).getByRole('button', { name: 'Check overlaps' })).toHaveProperty('disabled', true)
+  answer(jsonResponse(200, OVERLAPS))
+  await within(propose).findByRole('table', { name: 'Confirmed overlaps' })
+  expect(within(propose).queryByText('Checking overlaps…')).toBeNull()
+})
+
+test('reports the message of a rejected overlap check', async () => {
+  const detail = 'The location is not allowed (only public http and https addresses)'
+  const propose = await checkOverlaps(() => jsonResponse(422, { detail }))
+  const alert = await within(propose).findByRole('alert')
+  expect(alert.textContent).toBe(`The overlap check failed: ${detail}`)
+})
+
+test('tells users when proposing was disabled before the overlap check', async () => {
+  const propose = await checkOverlaps(() => jsonResponse(403, { detail: 'User proposals are disabled' }))
+  const alert = await within(propose).findByRole('alert')
+  expect(alert.textContent).toBe('Proposing sources is currently disabled.')
+})
+
+test('reports other failures of the overlap check with their status', async () => {
+  const propose = await checkOverlaps(() => jsonResponse(500, { detail: 'Internal Server Error' }))
+  const alert = await within(propose).findByRole('alert')
+  expect(alert.textContent).toBe('The overlap check failed (status 500).')
+})
+
+test('reports when the server cannot be reached for the overlap check', async () => {
+  const propose = await checkOverlaps(() => {
+    throw new TypeError('Failed to fetch')
+  })
+  const alert = await within(propose).findByRole('alert')
+  expect(alert.textContent).toBe('The overlap check failed: the server could not be reached.')
+})
+
+const DPPO_LICENSE = 'https://github.com/LiUSemWeb/DPP/blob/master/LICENSE'
+
+test('offers an empty license field with the licenses named in the file', async () => {
+  const facts = { triples: 98, licenses_in_file: [DPPO_LICENSE] }
+  await submitPreview(() => jsonResponse(200, { ...PREVIEW, facts }))
+  const propose = await screen.findByRole('form', { name: 'Propose source' })
+  const field = within(propose).getByRole('textbox', {
+    name: 'License',
+    description: `Licenses named in the file: ${DPPO_LICENSE}`,
+  }) as HTMLInputElement
+  expect(field.value).toBe('')
+  expect(field.maxLength).toBe(200)
+  expect(field.required).toBe(false)
+})
+
+test('shows no license hint when the file names no license', async () => {
+  await submitPreview(() => jsonResponse(200, PREVIEW))
+  const propose = await screen.findByRole('form', { name: 'Propose source' })
+  const field = within(propose).getByRole('textbox', { name: 'License' })
+  expect(field.getAttribute('aria-describedby')).toBeNull()
+  expect(within(propose).queryByText(/Licenses named in the file/)).toBeNull()
+})
+
+/** The answer of POST /api/sources for dpp-core (SourceDetails in the API; status made up). */
+const SAVED = {
+  id: 'dpp-core',
+  type: 'rdf',
+  config: PREVIEW.entry.config,
+  prefixes: ['dpp-core:'],
+  status: 'proposed',
+  status_reason: null,
+  license: null,
+  created_at: '2026-12-14T09:00:00Z',
+  updated_at: '2026-12-14T09:00:00Z',
+  proposed_by: 'alice',
+}
+
+/** Preview DPPO, enter `license` and propose the source; return the proposal form. */
+async function proposeSource(response: () => Response, license = '') {
+  await openForm({
+    '/api/sources/preview': () => jsonResponse(200, PREVIEW),
+    '/api/sources': response,
+  })
+  fill('Location', DPPO_LOCATION)
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+  const propose = await screen.findByRole('form', { name: 'Propose source' })
+  fireEvent.change(within(propose).getByLabelText('License'), { target: { value: license } })
+  fireEvent.click(within(propose).getByRole('button', { name: 'Propose source' }))
+  return propose
+}
+
+/** Wait for the proposal and return the body it sent. */
+async function proposalBody() {
+  await waitFor(() => expect(callsTo('/api/sources')).toBe(1))
+  const init = requestTo('/api/sources')
+  expect(init?.method).toBe('POST')
+  return JSON.parse(init?.body as string) as unknown
+}
+
+test('sends the catalog entry and the trimmed license when proposing', async () => {
+  await proposeSource(() => jsonResponse(201, SAVED), '  CC BY 4.0  ')
+  expect(await proposalBody()).toEqual({ ...PREVIEW.entry, license: 'CC BY 4.0' })
+})
+
+test('leaves out an empty license when proposing', async () => {
+  await proposeSource(() => jsonResponse(201, SAVED), '   ')
+  expect(await proposalBody()).toEqual(PREVIEW.entry)
+})
+
+test('reports the saved source and allows no second proposal', async () => {
+  const propose = await proposeSource(() => jsonResponse(201, SAVED))
+  const status = await within(propose).findByRole('status')
+  expect(status.textContent).toBe('The source dpp-core was saved with status proposed.')
+  expect(within(propose).getByRole('link', { name: 'Sources' }).getAttribute('href')).toBe('/sources')
+  expect(within(propose).getByRole('button', { name: 'Propose source' })).toHaveProperty('disabled', true)
+})
+
+test('reports the message of a conflicting proposal', async () => {
+  const detail = "Source ID 'dpp-core' already exists"
+  const propose = await proposeSource(() => jsonResponse(409, { detail }))
+  const alert = await within(propose).findByRole('alert')
+  expect(alert.textContent).toBe(`The proposal failed: ${detail}`)
+})
+
+test('tells users when proposing was disabled before saving', async () => {
+  const propose = await proposeSource(() => jsonResponse(403, { detail: 'User proposals are disabled' }))
+  const alert = await within(propose).findByRole('alert')
+  expect(alert.textContent).toBe('Proposing sources is currently disabled.')
+})
+
+test('reports when the server cannot be reached for the proposal', async () => {
+  const propose = await proposeSource(() => {
+    throw new TypeError('Failed to fetch')
+  })
+  const alert = await within(propose).findByRole('alert')
+  expect(alert.textContent).toBe('The proposal failed: the server could not be reached.')
+})
+
+test('starts the proposal again after checking the table again', async () => {
+  await openForm({
+    '/api/sources/preview': () => jsonResponse(200, TABLE_PREVIEW),
+    '/api/overlaps': () => jsonResponse(200, OVERLAPS),
+  })
+  fill('Location', UCUM_LOCATION)
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+  const propose = await screen.findByRole('form', { name: 'Propose source' })
+  fireEvent.change(within(propose).getByLabelText('License'), { target: { value: 'UCUM License 1.1' } })
+  fireEvent.click(within(propose).getByRole('button', { name: 'Check overlaps' }))
+  await within(propose).findByRole('table', { name: 'Confirmed overlaps' })
+  const settings = screen.getByRole('form', { name: 'Table settings' })
+  fireEvent.click(within(settings).getByRole('button', { name: 'Check again' }))
+  await waitFor(() => expect(screen.queryByRole('table', { name: 'Confirmed overlaps' })).toBeNull())
+  expect(valueOf(screen.getByRole('form', { name: 'Propose source' }), 'License')).toBe('')
+})
+
+test('blocks proposing while the table is checked again', async () => {
+  let answer: (response: Response) => void = () => undefined
+  const answers = [
+    () => jsonResponse(200, TABLE_PREVIEW),
+    () =>
+      new Promise<Response>((resolve) => {
+        answer = resolve
+      }) as unknown as Response,
+  ]
+  let calls = 0
+  await openForm({ '/api/sources/preview': () => answers[calls++]() })
+  fill('Location', UCUM_LOCATION)
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  fireEvent.click(within(settings).getByRole('button', { name: 'Check again' }))
+  const propose = screen.getByRole('form', { name: 'Propose source' })
+  await waitFor(() =>
+    expect(within(propose).getByRole('button', { name: 'Propose source' })).toHaveProperty('disabled', true),
+  )
+  expect(within(propose).getByRole('button', { name: 'Check overlaps' })).toHaveProperty('disabled', true)
+  answer(jsonResponse(200, TABLE_PREVIEW))
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Propose source' })).toHaveProperty('disabled', false),
+  )
+})
