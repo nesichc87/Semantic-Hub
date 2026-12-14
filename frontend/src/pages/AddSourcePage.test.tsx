@@ -750,3 +750,46 @@ test('reports when the server cannot be reached for the proposal', async () => {
   const alert = await within(propose).findByRole('alert')
   expect(alert.textContent).toBe('The proposal failed: the server could not be reached.')
 })
+
+test('starts the proposal again after checking the table again', async () => {
+  await openForm({
+    '/api/sources/preview': () => jsonResponse(200, TABLE_PREVIEW),
+    '/api/overlaps': () => jsonResponse(200, OVERLAPS),
+  })
+  fill('Location', UCUM_LOCATION)
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+  const propose = await screen.findByRole('form', { name: 'Propose source' })
+  fireEvent.change(within(propose).getByLabelText('License'), { target: { value: 'UCUM License 1.1' } })
+  fireEvent.click(within(propose).getByRole('button', { name: 'Check overlaps' }))
+  await within(propose).findByRole('table', { name: 'Confirmed overlaps' })
+  const settings = screen.getByRole('form', { name: 'Table settings' })
+  fireEvent.click(within(settings).getByRole('button', { name: 'Check again' }))
+  await waitFor(() => expect(screen.queryByRole('table', { name: 'Confirmed overlaps' })).toBeNull())
+  expect(valueOf(screen.getByRole('form', { name: 'Propose source' }), 'License')).toBe('')
+})
+
+test('blocks proposing while the table is checked again', async () => {
+  let answer: (response: Response) => void = () => undefined
+  const answers = [
+    () => jsonResponse(200, TABLE_PREVIEW),
+    () =>
+      new Promise<Response>((resolve) => {
+        answer = resolve
+      }) as unknown as Response,
+  ]
+  let calls = 0
+  await openForm({ '/api/sources/preview': () => answers[calls++]() })
+  fill('Location', UCUM_LOCATION)
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+  const settings = await screen.findByRole('form', { name: 'Table settings' })
+  fireEvent.click(within(settings).getByRole('button', { name: 'Check again' }))
+  const propose = screen.getByRole('form', { name: 'Propose source' })
+  await waitFor(() =>
+    expect(within(propose).getByRole('button', { name: 'Propose source' })).toHaveProperty('disabled', true),
+  )
+  expect(within(propose).getByRole('button', { name: 'Check overlaps' })).toHaveProperty('disabled', true)
+  answer(jsonResponse(200, TABLE_PREVIEW))
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Propose source' })).toHaveProperty('disabled', false),
+  )
+})

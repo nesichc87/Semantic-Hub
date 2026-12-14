@@ -29,7 +29,7 @@ interface Preview {
   examples: Example[] | null
   warnings: string[]
 }
- 
+
 /** Formats the preview accepts (PreviewRequest.format in the API); empty means detect. */
 const FORMATS: [string, string][] = [
   ['', 'Detect automatically'],
@@ -40,7 +40,7 @@ const FORMATS: [string, string][] = [
   ['xlsx', 'Excel (xlsx)'],
   ['csv', 'CSV'],
 ]
- 
+
 /** Body of POST /api/sources/preview; empty optional fields are left out. */
 function previewBody(location: string, format: string, sourceId: string, prefix: string) {
   const body: Record<string, string> = { location: location.trim() }
@@ -55,15 +55,15 @@ function previewBody(location: string, format: string, sourceId: string, prefix:
   }
   return body
 }
- 
+
 /** A config value as text; anything else than a string is shown as missing. */
 function text(value: unknown): string {
   return typeof value === 'string' ? value : '–'
 }
- 
+
 /** Text when proposing is not allowed (403 of the preview, the overlap check and the proposal). */
 const DISABLED = 'Proposing sources is currently disabled.'
- 
+
 /**
  * Message for a failed answer. Answers with a status in `withDetail` carry a message for
  * users in `detail`; validation errors carry a list and fall back to the status.
@@ -78,12 +78,12 @@ async function failureText(response: Response, action: string, withDetail: numbe
     ? `${action} failed: ${detail}`
     : `${action} failed (status ${response.status}).`
 }
- 
+
 /** Message when the server could not be reached. */
 function unreachableText(action: string): string {
   return `${action} failed: the server could not be reached.`
 }
- 
+
 /** The preview; `children` (e.g. the table settings) are shown between the examples and the facts. */
 function PreviewResult({ preview, children }: { preview: Preview; children?: ReactNode }) {
   const warningsId = useId()
@@ -163,14 +163,14 @@ function PreviewResult({ preview, children }: { preview: Preview; children?: Rea
     </section>
   )
 }
- 
+
 /** Facts of a table preview (describe_table in the API). */
 interface TableFacts {
   sheets: string[]
   header_row: number
   columns: { name: string; examples: string[] }[]
 }
- 
+
 /** Settings for analysing a table (TableHints in the API). */
 interface TableHints {
   sheet?: string
@@ -178,7 +178,7 @@ interface TableHints {
   delimiter?: string
   columns?: Record<string, string>
 }
- 
+
 /** Keys of the column mapping and their labels (TableColumns in the API). */
 const COLUMN_KEYS: [string, string][] = [
   ['id', 'Identifier'],
@@ -186,7 +186,7 @@ const COLUMN_KEYS: [string, string][] = [
   ['description', 'Description'],
   ['equivalence', 'Equivalence'],
 ]
- 
+
 /** Delimiters offered for csv tables; empty means the server detects it. */
 const DELIMITERS: [string, string][] = [
   ['', 'Detect automatically'],
@@ -195,15 +195,15 @@ const DELIMITERS: [string, string][] = [
   ['\t', 'Tab'],
   ['|', 'Pipe (|)'],
 ]
- 
+
 /** Longest example of a column that is shown in full. */
 const EXAMPLE_LENGTH = 60
- 
+
 /** A header text on one line; header cells may contain line breaks. */
 function oneLine(value: string): string {
   return value.replace(/\s+/g, ' ').trim()
 }
- 
+
 /** Examples of a column, each shown once; long ones are shortened. */
 function exampleText(examples: string[]): string {
   return [...new Set(examples)]
@@ -212,7 +212,7 @@ function exampleText(examples: string[]): string {
     )
     .join(' · ')
 }
- 
+
 /** Table settings for the preview; unset sheet and delimiter and unassigned columns are left out. */
 function tableHints(
   sheet: string,
@@ -232,7 +232,7 @@ function tableHints(
   }
   return hints
 }
- 
+
 function TableSettings({
   preview,
   busy,
@@ -358,7 +358,7 @@ function TableSettings({
     </form>
   )
 }
- 
+
 /** A pair of concepts from two sources (ConfirmedPair in the API). */
 interface OverlapPair {
   source_a: string
@@ -366,7 +366,7 @@ interface OverlapPair {
   source_b: string
   b: string
 }
- 
+
 /** The answer of POST /api/overlaps (OverlapReport in the API). */
 interface OverlapReport {
   confirmed: OverlapPair[]
@@ -374,17 +374,17 @@ interface OverlapReport {
   candidates: (OverlapPair & { name: string })[]
   skipped: { source: string; reason: string }[]
 }
- 
+
 /** Most candidates that are listed; the others are only counted. */
 const CANDIDATE_LIMIT = 20
- 
+
 /** A pair as [concept, other source, other concept], with the concept of `sourceId` first. */
 function fromSource(pair: OverlapPair, sourceId: string): [string, string, string] {
   return pair.source_a === sourceId
     ? [pair.a, pair.source_b, pair.b]
     : [pair.b, pair.source_a, pair.a]
 }
- 
+
 /** The overlap report; pairs show the concept of the new source first. */
 function OverlapResult({ report, sourceId }: { report: OverlapReport; sourceId: string }) {
   const skippedId = useId()
@@ -480,15 +480,18 @@ function OverlapResult({ report, sourceId }: { report: OverlapReport; sourceId: 
     </>
   )
 }
- 
+
 /** The answer of POST /api/sources (SourceDetails in the API, only what is shown). */
 interface SavedSource {
   id: string
   status: string
 }
 
-/** Proposing the previewed source; the overlap check is optional. */
-function ProposeSource({ preview }: { preview: Preview }) {
+/**
+ * Proposing the previewed source; the overlap check is optional. While `busy`, a new
+ * preview is on its way and the entry may change, so nothing can be checked or proposed.
+ */
+function ProposeSource({ preview, busy }: { preview: Preview; busy: boolean }) {
   const headingId = useId()
   const [checking, setChecking] = useState(false)
   const [report, setReport] = useState<OverlapReport | null>(null)
@@ -560,7 +563,7 @@ function ProposeSource({ preview }: { preview: Preview }) {
       }}
     >
       <h3 id={headingId}>Propose source</h3>
-      <button type="button" disabled={checking} onClick={() => void checkOverlaps()}>
+      <button type="button" disabled={busy || checking} onClick={() => void checkOverlaps()}>
         Check overlaps
       </button>
       {checking && <p>Checking overlaps…</p>}
@@ -578,7 +581,7 @@ function ProposeSource({ preview }: { preview: Preview }) {
         />
       </label>
       {licenses.length > 0 && <p id={hintId}>{`Licenses named in the file: ${licenses.join(', ')}`}</p>}
-      <button type="submit" disabled={saving || saved !== null}>
+      <button type="submit" disabled={busy || saving || saved !== null}>
         Propose source
       </button>
       {saveError && <p role="alert">{saveError}</p>}
@@ -593,7 +596,7 @@ function ProposeSource({ preview }: { preview: Preview }) {
     </form>
   )
 }
- 
+
 function PreviewForm() {
   const [location, setLocation] = useState('')
   const [format, setFormat] = useState('')
@@ -606,7 +609,7 @@ function PreviewForm() {
   const [sent, setSent] = useState<Record<string, string>>({})
   // Counts the answers so that the table settings start again from each new one.
   const [version, setVersion] = useState(0)
- 
+
   /** Send a preview; with `keep`, the last result stays visible until a new one arrives. */
   async function preview(body: Record<string, unknown>, keep = false) {
     setBusy(true)
@@ -632,7 +635,7 @@ function PreviewForm() {
       setBusy(false)
     }
   }
- 
+
   return (
     <>
       <form
@@ -693,16 +696,16 @@ function PreviewForm() {
           )}
         </PreviewResult>
       )}
-      {result?.complete && <ProposeSource key={version} preview={result} />}
+      {result?.complete && <ProposeSource key={version} preview={result} busy={busy} />}
     </>
   )
 }
- 
+
 function AddSourcePage() {
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin'
   const [loaded, setLoaded] = useState<Loaded | null>(null)
- 
+
   useEffect(() => {
     // Admins may always propose sources; other users only while proposals are enabled.
     if (!user || isAdmin) {
@@ -729,10 +732,10 @@ function AddSourcePage() {
       active = false
     }
   }, [isAdmin, user])
- 
+
   // Settings loaded for another login status are outdated.
   const access: Access | null = loaded !== null && loaded.user === user ? loaded.access : null
- 
+
   let content: ReactNode = null
   if (user === null) {
     content = (
@@ -749,7 +752,7 @@ function AddSourcePage() {
   } else if (user !== undefined) {
     content = <p>Loading…</p>
   }
- 
+
   return (
     <section>
       <h2>Add source</h2>
@@ -757,6 +760,5 @@ function AddSourcePage() {
     </section>
   )
 }
- 
+
 export default AddSourcePage
- 
