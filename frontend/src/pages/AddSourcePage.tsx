@@ -481,6 +481,12 @@ function OverlapResult({ report, sourceId }: { report: OverlapReport; sourceId: 
   )
 }
  
+/** The answer of POST /api/sources (SourceDetails in the API, only what is shown). */
+interface SavedSource {
+  id: string
+  status: string
+}
+
 /** Proposing the previewed source; the overlap check is optional. */
 function ProposeSource({ preview }: { preview: Preview }) {
   const headingId = useId()
@@ -492,7 +498,10 @@ function ProposeSource({ preview }: { preview: Preview }) {
   const named = preview.facts?.licenses_in_file
   const licenses = Array.isArray(named) ? named.filter((item): item is string => typeof item === 'string') : []
   const [error, setError] = useState<string | null>(null)
- 
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState<SavedSource | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
+
   async function checkOverlaps() {
     setChecking(true)
     setReport(null)
@@ -514,9 +523,42 @@ function ProposeSource({ preview }: { preview: Preview }) {
       setChecking(false)
     }
   }
- 
+
+  /** Save the entry in the catalog; an empty license is left out. */
+  async function propose() {
+    setSaving(true)
+    setSaveError(null)
+    const body: Record<string, unknown> = { ...preview.entry }
+    if (license.trim()) {
+      body.license = license.trim()
+    }
+    try {
+      const response = await apiFetch('/api/sources', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      if (response.ok) {
+        setSaved((await response.json()) as SavedSource)
+      } else {
+        setSaveError(await failureText(response, 'The proposal', [409, 422]))
+      }
+    } catch {
+      setSaveError(unreachableText('The proposal'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
-    <form className="wide" aria-labelledby={headingId} onSubmit={(event) => event.preventDefault()}>
+    <form
+      className="wide"
+      aria-labelledby={headingId}
+      onSubmit={(event) => {
+        event.preventDefault()
+        void propose()
+      }}
+    >
       <h3 id={headingId}>Propose source</h3>
       <button type="button" disabled={checking} onClick={() => void checkOverlaps()}>
         Check overlaps
@@ -536,6 +578,18 @@ function ProposeSource({ preview }: { preview: Preview }) {
         />
       </label>
       {licenses.length > 0 && <p id={hintId}>{`Licenses named in the file: ${licenses.join(', ')}`}</p>}
+      <button type="submit" disabled={saving || saved !== null}>
+        Propose source
+      </button>
+      {saveError && <p role="alert">{saveError}</p>}
+      {saved && (
+        <>
+          <p role="status">{`The source ${saved.id} was saved with status ${saved.status}.`}</p>
+          <p>
+            <Link to="/sources">Sources</Link>
+          </p>
+        </>
+      )}
     </form>
   )
 }

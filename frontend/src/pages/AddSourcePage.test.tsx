@@ -675,3 +675,78 @@ test('shows no license hint when the file names no license', async () => {
   expect(field.getAttribute('aria-describedby')).toBeNull()
   expect(within(propose).queryByText(/Licenses named in the file/)).toBeNull()
 })
+
+/** The answer of POST /api/sources for dpp-core (SourceDetails in the API; status made up). */
+const SAVED = {
+  id: 'dpp-core',
+  type: 'rdf',
+  config: PREVIEW.entry.config,
+  prefixes: ['dpp-core:'],
+  status: 'proposed',
+  status_reason: null,
+  license: null,
+  created_at: '2026-12-14T09:00:00Z',
+  updated_at: '2026-12-14T09:00:00Z',
+  proposed_by: 'alice',
+}
+
+/** Preview DPPO, enter `license` and propose the source; return the proposal form. */
+async function proposeSource(response: () => Response, license = '') {
+  await openForm({
+    '/api/sources/preview': () => jsonResponse(200, PREVIEW),
+    '/api/sources': response,
+  })
+  fill('Location', DPPO_LOCATION)
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+  const propose = await screen.findByRole('form', { name: 'Propose source' })
+  fireEvent.change(within(propose).getByLabelText('License'), { target: { value: license } })
+  fireEvent.click(within(propose).getByRole('button', { name: 'Propose source' }))
+  return propose
+}
+
+/** Wait for the proposal and return the body it sent. */
+async function proposalBody() {
+  await waitFor(() => expect(callsTo('/api/sources')).toBe(1))
+  const init = requestTo('/api/sources')
+  expect(init?.method).toBe('POST')
+  return JSON.parse(init?.body as string) as unknown
+}
+
+test('sends the catalog entry and the trimmed license when proposing', async () => {
+  await proposeSource(() => jsonResponse(201, SAVED), '  CC BY 4.0  ')
+  expect(await proposalBody()).toEqual({ ...PREVIEW.entry, license: 'CC BY 4.0' })
+})
+
+test('leaves out an empty license when proposing', async () => {
+  await proposeSource(() => jsonResponse(201, SAVED), '   ')
+  expect(await proposalBody()).toEqual(PREVIEW.entry)
+})
+
+test('reports the saved source and allows no second proposal', async () => {
+  const propose = await proposeSource(() => jsonResponse(201, SAVED))
+  const status = await within(propose).findByRole('status')
+  expect(status.textContent).toBe('The source dpp-core was saved with status proposed.')
+  expect(within(propose).getByRole('link', { name: 'Sources' }).getAttribute('href')).toBe('/sources')
+  expect(within(propose).getByRole('button', { name: 'Propose source' })).toHaveProperty('disabled', true)
+})
+
+test('reports the message of a conflicting proposal', async () => {
+  const detail = "Source ID 'dpp-core' already exists"
+  const propose = await proposeSource(() => jsonResponse(409, { detail }))
+  const alert = await within(propose).findByRole('alert')
+  expect(alert.textContent).toBe(`The proposal failed: ${detail}`)
+})
+
+test('tells users when proposing was disabled before saving', async () => {
+  const propose = await proposeSource(() => jsonResponse(403, { detail: 'User proposals are disabled' }))
+  const alert = await within(propose).findByRole('alert')
+  expect(alert.textContent).toBe('Proposing sources is currently disabled.')
+})
+
+test('reports when the server cannot be reached for the proposal', async () => {
+  const propose = await proposeSource(() => {
+    throw new TypeError('Failed to fetch')
+  })
+  const alert = await within(propose).findByRole('alert')
+  expect(alert.textContent).toBe('The proposal failed: the server could not be reached.')
+})
