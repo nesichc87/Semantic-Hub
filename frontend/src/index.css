@@ -86,9 +86,12 @@ form.wide { max-width: 720px; }
 form table { margin-bottom: 0; }
 label { display: grid; gap: 4px; font-weight: 600; }
 input, select { font: inherit; font-weight: 400; padding: 8px 10px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
+input[type="checkbox"] { width: 1.1em; height: 1.1em; margin: 0; padding: 0; accent-color: var(--accent); }
+label:has(> input[type="checkbox"]) { display: flex; align-items: center; gap: 8px; }
 button { justify-self: start; font: inherit; font-weight: 600; padding: 8px 16px; border: 1.5px solid var(--accent); border-radius: 8px; background: var(--accent); color: var(--surface); cursor: pointer; }
 button:disabled { opacity: 0.6; cursor: default; }
 header button { padding: 4px 12px; background: none; color: var(--accent); }
+section > button + button { margin-left: 8px; }
 
 /* Collapsible JSON blocks */
 details { margin-top: 12px; }

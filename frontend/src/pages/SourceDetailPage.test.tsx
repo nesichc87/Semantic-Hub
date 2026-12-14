@@ -1,0 +1,319 @@
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+import { ALICE, BOB, callsTo, jsonResponse, renderAt, requestTo } from '../test-utils'
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+const REJECTED = {
+  id: 'ucum',
+  type: 'table',
+  config: { id: 'ucum', prefix: 'ucum:' },
+  prefixes: ['ucum:'],
+  status: 'rejected',
+  status_reason: 'Duplicate of units',
+  license: 'UCUM License 1.1',
+  created_at: '2026-12-01T10:00:00Z',
+  updated_at: '2026-12-02T09:30:00Z',
+  proposed_by: 'bob',
+}
+
+const ACTIVE = { ...REJECTED, status: 'active', status_reason: null, license: null, proposed_by: null }
+
+/** Text next to a term of the details list. */
+function field(term: string): string | null | undefined {
+  return screen.getByText(term, { selector: 'dt' }).nextElementSibling?.textContent
+}
+
+test('shows the details of a source', async () => {
+  renderAt('/sources/ucum', { '/api/sources/ucum': () => jsonResponse(200, REJECTED) })
+  expect(screen.getByRole('heading', { level: 2, name: 'Source ucum' })).toBeDefined()
+  await screen.findByText('Type', { selector: 'dt' })
+  expect(field('Type')).toBe('table')
+  expect(field('Prefixes')).toBe('ucum:')
+  expect(field('Status')).toBe('rejected')
+  expect(field('Status reason')).toBe('Duplicate of units')
+  expect(field('License')).toBe('UCUM License 1.1')
+  expect(field('Proposed by')).toBe('bob')
+  expect(field('Created')).toBe('2026-12-01T10:00:00Z')
+  expect(field('Updated')).toBe('2026-12-02T09:30:00Z')
+  const config = screen.getByText('Configuration').closest('details')
+  expect(config).not.toBeNull()
+  expect(within(config!).getByText(/"prefix": "ucum:"/)).toBeDefined()
+})
+
+test('leaves out reason and proposer when the API does not send them', async () => {
+  renderAt('/sources/ucum', { '/api/sources/ucum': () => jsonResponse(200, ACTIVE) })
+  await screen.findByText('Type', { selector: 'dt' })
+  expect(screen.queryByText('Status reason', { selector: 'dt' })).toBeNull()
+  expect(screen.queryByText('Proposed by', { selector: 'dt' })).toBeNull()
+  expect(field('License')).toBe('–')
+})
+
+test('says so when the source is unknown or hidden', async () => {
+  renderAt('/sources/ucum')
+  expect(await screen.findByText('Source not found.')).toBeDefined()
+})
+
+test('reports when the source cannot be loaded', async () => {
+  renderAt('/sources/ucum', { '/api/sources/ucum': () => jsonResponse(500, {}) })
+  expect((await screen.findByRole('alert')).textContent).toBe('The source could not be loaded.')
+})
+
+const LOADS = [
+  {
+    started_at: '2026-12-02T09:30:00Z',
+    finished_at: '2026-12-02T09:30:05Z',
+    outcome: 'ok',
+    message: null,
+    from_cache: true,
+  },
+  {
+    started_at: '2026-12-01T10:00:00Z',
+    finished_at: '2026-12-01T10:00:09Z',
+    outcome: 'error',
+    message: 'Timeout',
+    from_cache: false,
+  },
+]
+
+test('shows the latest load attempts to admins', async () => {
+  renderAt('/sources/ucum', {
+    '/api/auth/me': ALICE,
+    '/api/sources/ucum': () => jsonResponse(200, { ...ACTIVE, loads: LOADS }),
+  })
+  expect(await screen.findByRole('heading', { level: 3, name: 'Load attempts' })).toBeDefined()
+  const rows = within(screen.getByRole('table')).getAllByRole('row')
+  expect(rows).toHaveLength(3)
+  const cells = (row: HTMLElement) => within(row).getAllByRole('cell').map((cell) => cell.textContent)
+  expect(cells(rows[1])).toEqual(['2026-12-02T09:30:00Z', '2026-12-02T09:30:05Z', 'ok', '–', 'yes'])
+  expect(cells(rows[2])).toEqual(['2026-12-01T10:00:00Z', '2026-12-01T10:00:09Z', 'error', 'Timeout', 'no'])
+})
+
+test('says so when there are no load attempts yet', async () => {
+  renderAt('/sources/ucum', {
+    '/api/auth/me': ALICE,
+    '/api/sources/ucum': () => jsonResponse(200, { ...ACTIVE, loads: [] }),
+  })
+  expect(await screen.findByText('No load attempts yet.')).toBeDefined()
+  expect(screen.queryByRole('table')).toBeNull()
+})
+
+test('shows no load attempts when the API does not send them', async () => {
+  renderAt('/sources/ucum', { '/api/sources/ucum': () => jsonResponse(200, { ...ACTIVE, loads: null }) })
+  await screen.findByText('Type', { selector: 'dt' })
+  expect(screen.queryByRole('heading', { level: 3 })).toBeNull()
+  expect(screen.queryByText('No load attempts yet.')).toBeNull()
+})
+
+const PROPOSED = { ...REJECTED, status: 'proposed', status_reason: null, license: 'MIT', loads: [] }
+
+/** Render the page for `user` with the given source. */
+function renderSource(user: () => Response, source: object, responses: Record<string, () => Response> = {}) {
+  renderAt('/sources/ucum', {
+    '/api/auth/me': user,
+    '/api/sources/ucum': () => jsonResponse(200, source),
+    ...responses,
+  })
+}
+
+test('offers admins to approve a proposed source with its license', async () => {
+  renderSource(ALICE, PROPOSED)
+  const license = (await screen.findByRole('textbox', { name: 'License' })) as HTMLInputElement
+  expect(screen.getByRole('heading', { level: 3, name: 'Approve' })).toBeDefined()
+  expect(license.value).toBe('MIT')
+  expect(license.required).toBe(true)
+  expect((screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(false)
+})
+
+test('offers admins to approve a disabled source again', async () => {
+  renderSource(ALICE, { ...PROPOSED, status: 'disabled' })
+  expect(await screen.findByRole('button', { name: 'Approve' })).toBeDefined()
+})
+
+test('does not offer approving to other users', async () => {
+  renderSource(BOB, { ...PROPOSED, loads: null })
+  await screen.findByText('Type', { selector: 'dt' })
+  expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
+})
+
+test('does not offer approving an active source', async () => {
+  renderSource(ALICE, { ...ACTIVE, loads: [] })
+  await screen.findByText('Type', { selector: 'dt' })
+  expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
+})
+
+test('needs a license to approve', async () => {
+  renderSource(ALICE, { ...PROPOSED, license: null })
+  const license = await screen.findByRole('textbox', { name: 'License' })
+  const button = screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement
+  expect(button.disabled).toBe(true)
+  fireEvent.change(license, { target: { value: 'MIT' } })
+  expect(button.disabled).toBe(false)
+})
+
+test('approves with the confirmed license and shows the new status', async () => {
+  let approved = false
+  renderAt('/sources/ucum', {
+    '/api/auth/me': ALICE,
+    '/api/sources/ucum': () => jsonResponse(200, approved ? { ...PROPOSED, status: 'approved' } : PROPOSED),
+    '/api/sources/ucum/approve': () => {
+      approved = true
+      return jsonResponse(202, { ...PROPOSED, status: 'approved' })
+    },
+  })
+  fireEvent.change(await screen.findByRole('textbox', { name: 'License' }), {
+    target: { value: ' CC BY 4.0 ' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+  expect((await screen.findByRole('status')).textContent).toBe(
+    'The source was approved and queued for loading.',
+  )
+  await waitFor(() => expect(field('Status')).toBe('approved'))
+  const init = requestTo('/api/sources/ucum/approve')
+  expect(init?.method).toBe('POST')
+  expect(JSON.parse(String(init?.body))).toEqual({ license: 'CC BY 4.0' })
+  expect(callsTo('/api/sources/ucum')).toBe(2)
+  expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
+})
+
+test('reports a failed approval', async () => {
+  renderSource(ALICE, PROPOSED, {
+    '/api/sources/ucum/approve': () => jsonResponse(409, { detail: 'Status change not allowed' }),
+  })
+  fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'The approval failed: Status change not allowed',
+  )
+})
+
+
+test('offers admins to reject a proposed source with a reason', async () => {
+  renderSource(ALICE, PROPOSED)
+  const reason = (await screen.findByRole('textbox', { name: 'Reason' })) as HTMLInputElement
+  expect(screen.getByRole('heading', { level: 3, name: 'Reject' })).toBeDefined()
+  expect(reason.value).toBe('')
+  const button = screen.getByRole('button', { name: 'Reject' }) as HTMLButtonElement
+  expect(button.disabled).toBe(true)
+  fireEvent.change(reason, { target: { value: 'Duplicate' } })
+  expect(button.disabled).toBe(false)
+})
+
+test('does not offer rejecting a disabled source', async () => {
+  renderSource(ALICE, { ...PROPOSED, status: 'disabled' })
+  await screen.findByRole('button', { name: 'Approve' })
+  expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull()
+})
+
+test('does not offer rejecting to other users', async () => {
+  renderSource(BOB, { ...PROPOSED, loads: null })
+  await screen.findByText('Type', { selector: 'dt' })
+  expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull()
+})
+
+test('rejects with the given reason and shows the new status', async () => {
+  let rejected = false
+  renderAt('/sources/ucum', {
+    '/api/auth/me': ALICE,
+    '/api/sources/ucum': () =>
+      jsonResponse(200, rejected ? { ...PROPOSED, status: 'rejected', status_reason: 'Duplicate' } : PROPOSED),
+    '/api/sources/ucum/reject': () => {
+      rejected = true
+      return jsonResponse(200, { ...PROPOSED, status: 'rejected', status_reason: 'Duplicate' })
+    },
+  })
+  fireEvent.change(await screen.findByRole('textbox', { name: 'Reason' }), {
+    target: { value: ' Duplicate ' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
+  expect((await screen.findByRole('status')).textContent).toBe('The source was rejected.')
+  await waitFor(() => expect(field('Status')).toBe('rejected'))
+  expect(field('Status reason')).toBe('Duplicate')
+  const init = requestTo('/api/sources/ucum/reject')
+  expect(init?.method).toBe('POST')
+  expect(JSON.parse(String(init?.body))).toEqual({ reason: 'Duplicate' })
+  expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
+})
+
+test('reports a failed rejection', async () => {
+  renderSource(ALICE, PROPOSED, {
+    '/api/sources/ucum/reject': () => jsonResponse(409, { detail: 'Status change not allowed' }),
+  })
+  fireEvent.change(await screen.findByRole('textbox', { name: 'Reason' }), {
+    target: { value: 'Duplicate' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'The rejection failed: Status change not allowed',
+  )
+})
+
+
+test('offers admins to reload and disable an active source', async () => {
+  renderSource(ALICE, { ...ACTIVE, loads: [] })
+  expect(await screen.findByRole('heading', { level: 3, name: 'Maintenance' })).toBeDefined()
+  expect(screen.getByRole('button', { name: 'Reload' })).toBeDefined()
+  expect(screen.getByRole('button', { name: 'Disable' })).toBeDefined()
+})
+
+test('offers only disabling for an approved source', async () => {
+  renderSource(ALICE, { ...PROPOSED, status: 'approved' })
+  expect(await screen.findByRole('button', { name: 'Disable' })).toBeDefined()
+  expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull()
+})
+
+test('offers no maintenance for a proposed source', async () => {
+  renderSource(ALICE, PROPOSED)
+  await screen.findByRole('button', { name: 'Approve' })
+  expect(screen.queryByRole('heading', { level: 3, name: 'Maintenance' })).toBeNull()
+})
+
+test('offers no maintenance to other users', async () => {
+  renderSource(BOB, { ...ACTIVE, loads: null })
+  await screen.findByText('Type', { selector: 'dt' })
+  expect(screen.queryByRole('heading', { level: 3, name: 'Maintenance' })).toBeNull()
+})
+
+test('reloads a source and loads its details again', async () => {
+  renderSource(ALICE, { ...ACTIVE, loads: [] }, {
+    '/api/sources/ucum/reload': () => jsonResponse(202, ACTIVE),
+  })
+  fireEvent.click(await screen.findByRole('button', { name: 'Reload' }))
+  expect((await screen.findByRole('status')).textContent).toBe(
+    'The source was queued for loading again.',
+  )
+  expect(requestTo('/api/sources/ucum/reload')?.method).toBe('POST')
+  await waitFor(() => expect(callsTo('/api/sources/ucum')).toBe(2))
+})
+
+test('disables a source and shows the new status', async () => {
+  let disabled = false
+  renderAt('/sources/ucum', {
+    '/api/auth/me': ALICE,
+    '/api/sources/ucum': () => jsonResponse(200, { ...ACTIVE, status: disabled ? 'disabled' : 'active', loads: [] }),
+    '/api/sources/ucum/disable': () => {
+      disabled = true
+      return jsonResponse(200, { ...ACTIVE, status: 'disabled' })
+    },
+  })
+  fireEvent.click(await screen.findByRole('button', { name: 'Disable' }))
+  expect((await screen.findByRole('status')).textContent).toBe('The source was disabled.')
+  await waitFor(() => expect(field('Status')).toBe('disabled'))
+  expect(requestTo('/api/sources/ucum/disable')?.method).toBe('POST')
+  expect(screen.queryByRole('heading', { level: 3, name: 'Maintenance' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Approve' })).toBeDefined()
+})
+
+test('reports a failed reload', async () => {
+  renderSource(ALICE, { ...ACTIVE, loads: [] }, {
+    '/api/sources/ucum/reload': () =>
+      jsonResponse(409, { detail: "Source 'ucum' cannot be loaded in status loading" }),
+  })
+  fireEvent.click(await screen.findByRole('button', { name: 'Reload' }))
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    "The reload failed: Source 'ucum' cannot be loaded in status loading",
+  )
+})

@@ -1,0 +1,383 @@
+import { useEffect, useId, useState } from 'react'
+import { useParams } from 'react-router'
+import { apiFetch } from '../api'
+import { useAuth, type AuthState } from '../auth-context'
+import { failureText, unreachableText } from '../failures'
+
+/** A catalog source as GET /api/sources/{id} returns it (SourceWithLoads in the API). */
+interface SourceDetails {
+  id: string
+  type: string
+  config: Record<string, unknown>
+  prefixes: string[]
+  status: string
+  status_reason: string | null
+  license: string | null
+  created_at: string
+  updated_at: string
+  proposed_by: string | null
+  /** Latest load attempts, newest first; null for anyone but admins. */
+  loads?: LoadInfo[] | null
+}
+
+/** One load attempt of a source (LoadInfo in the API). */
+interface LoadInfo {
+  started_at: string
+  finished_at: string | null
+  outcome: string | null
+  message: string | null
+  from_cache: boolean
+}
+
+type DetailResult =
+  | { kind: 'error' }
+  | { kind: 'missing' }
+  | { kind: 'loaded'; source: SourceDetails }
+
+type DetailState = { kind: 'loading' } | DetailResult
+
+/** A result together with the login status and the source ID it was loaded for. */
+interface Loaded {
+  user: AuthState
+  id: string
+  result: DetailResult
+}
+
+function SourceFields({ source }: { source: SourceDetails }) {
+  return (
+    <>
+      <dl>
+        <dt>Type</dt>
+        <dd className="code">{source.type}</dd>
+        <dt>Prefixes</dt>
+        <dd className="code">{source.prefixes.join(', ')}</dd>
+        <dt>Status</dt>
+        <dd>{source.status}</dd>
+        {source.status_reason && (
+          <>
+            <dt>Status reason</dt>
+            <dd>{source.status_reason}</dd>
+          </>
+        )}
+        <dt>License</dt>
+        <dd>{source.license ?? '–'}</dd>
+        {source.proposed_by && (
+          <>
+            <dt>Proposed by</dt>
+            <dd>{source.proposed_by}</dd>
+          </>
+        )}
+        <dt>Created</dt>
+        <dd>{source.created_at}</dd>
+        <dt>Updated</dt>
+        <dd>{source.updated_at}</dd>
+      </dl>
+      <details>
+        <summary>Configuration</summary>
+        <pre>{JSON.stringify(source.config, null, 2)}</pre>
+      </details>
+      {source.loads && <LoadAttempts loads={source.loads} />}
+    </>
+  )
+}
+
+function LoadAttempts({ loads }: { loads: LoadInfo[] }) {
+  return (
+    <>
+      <h3>Load attempts</h3>
+      {loads.length === 0 && <p>No load attempts yet.</p>}
+      {loads.length > 0 && (
+        <table>
+          <thead>
+            <tr>
+              <th>Started</th>
+              <th>Finished</th>
+              <th>Outcome</th>
+              <th>Message</th>
+              <th>From cache</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loads.map((load) => (
+              <tr key={load.started_at}>
+                <td>{load.started_at}</td>
+                <td>{load.finished_at ?? '–'}</td>
+                <td>{load.outcome ?? '–'}</td>
+                <td>{load.message ?? '–'}</td>
+                <td>{load.from_cache ? 'yes' : 'no'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
+  )
+}
+
+/** Status values from which a source can be approved (STATUS_TRANSITIONS in the API). */
+const APPROVABLE = ['proposed', 'disabled']
+
+/** Text when an admin action is not allowed (403). */
+const FORBIDDEN = 'Only admins can change sources.'
+
+/** Status values in which a source can be loaded again or disabled (shown under "Maintenance"). */
+const RELOADABLE = ['active', 'error']
+const DISABLEABLE = ['approved', 'active', 'error']
+
+/**
+ * Send an admin action for a source: POST /api/sources/{id}/{action}. Returns null on
+ * success, otherwise the failure message for `subject`.
+ */
+async function sendAction(
+  source: SourceDetails,
+  action: string,
+  subject: string,
+  withDetail: number[],
+  body?: Record<string, string>,
+): Promise<string | null> {
+  try {
+    const response = await apiFetch(`/api/sources/${encodeURIComponent(source.id)}/${action}`, {
+      method: 'POST',
+      ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    })
+    return response.ok ? null : await failureText(response, subject, withDetail, FORBIDDEN)
+  } catch {
+    return unreachableText(subject)
+  }
+}
+
+/** An admin action on a source that sends one text field, e.g. the license when approving. */
+interface ActionProps {
+  source: SourceDetails
+  /** Last part of the path: POST /api/sources/{id}/{action}. */
+  action: string
+  /** Heading of the form and text of its button. */
+  title: string
+  /** Name of the field in the request body. */
+  field: string
+  label: string
+  initial: string
+  maxLength?: number
+  /** Subject of the failure messages, e.g. "The approval". */
+  subject: string
+  /** Statuses whose answers carry a readable message in `detail`. */
+  withDetail: number[]
+  success: string
+  onDone: (message: string) => void
+}
+
+function SourceAction(props: ActionProps) {
+  const { source, action, title, field, label, initial, maxLength, subject, withDetail, success, onDone } =
+    props
+  const headingId = useId()
+  const [value, setValue] = useState(initial)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function send() {
+    setBusy(true)
+    setError(null)
+    const failure = await sendAction(source, action, subject, withDetail, { [field]: value.trim() })
+    setBusy(false)
+    if (failure === null) {
+      onDone(success)
+    } else {
+      setError(failure)
+    }
+  }
+
+  return (
+    <form
+      className="wide"
+      aria-labelledby={headingId}
+      onSubmit={(event) => {
+        event.preventDefault()
+        void send()
+      }}
+    >
+      <h3 id={headingId}>{title}</h3>
+      <label>
+        {label}
+        <input
+          name={field}
+          required
+          maxLength={maxLength}
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+        />
+      </label>
+      <button type="submit" disabled={busy || !value.trim()}>
+        {title}
+      </button>
+      {error && <p role="alert">{error}</p>}
+    </form>
+  )
+}
+
+/** An admin action on a source without input, shown as a button. */
+interface ButtonProps {
+  source: SourceDetails
+  action: string
+  title: string
+  subject: string
+  success: string
+  onDone: (message: string) => void
+}
+
+function SourceButton({ source, action, title, subject, success, onDone }: ButtonProps) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function send() {
+    setBusy(true)
+    setError(null)
+    const failure = await sendAction(source, action, subject, [404, 409, 503])
+    setBusy(false)
+    if (failure === null) {
+      onDone(success)
+    } else {
+      setError(failure)
+    }
+  }
+
+  return (
+    <>
+      <button type="button" disabled={busy} onClick={() => void send()}>
+        {title}
+      </button>
+      {error && <p role="alert">{error}</p>}
+    </>
+  )
+}
+
+/** Reloading and disabling, offered only in the status values that allow them. */
+function Maintenance({ source, onDone }: { source: SourceDetails; onDone: (message: string) => void }) {
+  const reload = RELOADABLE.includes(source.status)
+  const disable = DISABLEABLE.includes(source.status)
+  if (!reload && !disable) {
+    return null
+  }
+  return (
+    <>
+      <h3>Maintenance</h3>
+      {reload && (
+        <SourceButton
+          source={source}
+          action="reload"
+          title="Reload"
+          subject="The reload"
+          success="The source was queued for loading again."
+          onDone={onDone}
+        />
+      )}
+      {disable && (
+        <SourceButton
+          source={source}
+          action="disable"
+          title="Disable"
+          subject="The disabling"
+          success="The source was disabled."
+          onDone={onDone}
+        />
+      )}
+    </>
+  )
+}
+
+function SourceDetailPage() {
+  const { id = '' } = useParams()
+  const { user } = useAuth()
+  const isAdmin = user?.role === 'admin'
+  const [loaded, setLoaded] = useState<Loaded | null>(null)
+  // Counts the changes by admins; each one loads the source again.
+  const [version, setVersion] = useState(0)
+  const [message, setMessage] = useState<string | null>(null)
+
+  useEffect(() => {
+    // What the API shows depends on who is logged in, so wait until that
+    // is known and load again whenever it or the source ID changes.
+    if (user === undefined) {
+      return
+    }
+    let active = true
+    const done = (result: DetailResult) => {
+      if (active) {
+        setLoaded({ user, id, result })
+      }
+    }
+    apiFetch(`/api/sources/${encodeURIComponent(id)}`)
+      .then(async (response): Promise<DetailResult> => {
+        // Hidden sources answer 404 like unknown ones.
+        if (response.status === 404) {
+          return { kind: 'missing' }
+        }
+        if (!response.ok) {
+          throw new Error(`Status ${response.status}`)
+        }
+        return { kind: 'loaded', source: (await response.json()) as SourceDetails }
+      })
+      .then(done, () => done({ kind: 'error' }))
+    return () => {
+      active = false
+    }
+  }, [user, id, version])
+
+  /** After a change by an admin: show the message and load the source again. */
+  const changed = (text: string) => {
+    setMessage(text)
+    setVersion((count) => count + 1)
+  }
+
+  // A result loaded for another login status or source is outdated: show "loading".
+  // After a change, the old result stays visible until the new one arrives.
+  const state: DetailState =
+    loaded !== null && loaded.user === user && loaded.id === id ? loaded.result : { kind: 'loading' }
+
+  return (
+    <section>
+      <h2>Source {id}</h2>
+      {state.kind === 'loading' && <p>Loading…</p>}
+      {state.kind === 'missing' && <p>Source not found.</p>}
+      {state.kind === 'error' && <p role="alert">The source could not be loaded.</p>}
+      {state.kind === 'loaded' && (
+        <>
+          <SourceFields source={state.source} />
+          {isAdmin && APPROVABLE.includes(state.source.status) && (
+            <SourceAction
+              source={state.source}
+              action="approve"
+              title="Approve"
+              field="license"
+              label="License"
+              initial={state.source.license ?? ''}
+              // Same length as LICENSE_MAX_LENGTH in the API.
+              maxLength={200}
+              subject="The approval"
+              withDetail={[404, 409, 422, 503]}
+              success="The source was approved and queued for loading."
+              onDone={changed}
+            />
+          )}
+          {isAdmin && state.source.status === 'proposed' && (
+            <SourceAction
+              source={state.source}
+              action="reject"
+              title="Reject"
+              field="reason"
+              label="Reason"
+              initial=""
+              subject="The rejection"
+              withDetail={[404, 409, 422]}
+              success="The source was rejected."
+              onDone={changed}
+            />
+          )}
+          {isAdmin && <Maintenance source={state.source} onDone={changed} />}
+        </>
+      )}
+      {message && <p role="status">{message}</p>}
+    </section>
+  )
+}
+
+export default SourceDetailPage

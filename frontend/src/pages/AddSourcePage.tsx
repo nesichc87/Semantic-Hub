@@ -2,16 +2,17 @@ import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { apiFetch } from '../api'
 import { useAuth, type AuthState } from '../auth-context'
- 
+import { failureText, unreachableText } from '../failures'
+
 /** Whether a user who is not an admin may propose sources (GET /api/settings). */
 type Access = { kind: 'error' } | { kind: 'loaded'; enabled: boolean }
- 
+
 /** An access result together with the login status it was loaded for. */
 interface Loaded {
   user: AuthState
   access: Access
 }
- 
+
 /** One of the first concepts of a preview (PreviewResponse.examples in the API). */
 interface Example {
   semantic_id: string
@@ -19,7 +20,7 @@ interface Example {
   description: string | null
   properties: number
 }
- 
+
 /** The answer of POST /api/sources/preview (PreviewResponse in the API). */
 interface Preview {
   entry: { type: string; config: Record<string, unknown> }
@@ -63,26 +64,6 @@ function text(value: unknown): string {
 
 /** Text when proposing is not allowed (403 of the preview, the overlap check and the proposal). */
 const DISABLED = 'Proposing sources is currently disabled.'
-
-/**
- * Message for a failed answer. Answers with a status in `withDetail` carry a message for
- * users in `detail`; validation errors carry a list and fall back to the status.
- */
-async function failureText(response: Response, action: string, withDetail: number[]): Promise<string> {
-  if (response.status === 403) {
-    return DISABLED
-  }
-  const body = (await response.json().catch(() => null)) as { detail?: unknown } | null
-  const detail = withDetail.includes(response.status) ? body?.detail : undefined
-  return typeof detail === 'string'
-    ? `${action} failed: ${detail}`
-    : `${action} failed (status ${response.status}).`
-}
-
-/** Message when the server could not be reached. */
-function unreachableText(action: string): string {
-  return `${action} failed: the server could not be reached.`
-}
 
 /** The preview; `children` (e.g. the table settings) are shown between the examples and the facts. */
 function PreviewResult({ preview, children }: { preview: Preview; children?: ReactNode }) {
@@ -504,6 +485,11 @@ function ProposeSource({ preview, busy }: { preview: Preview; busy: boolean }) {
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState<SavedSource | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
+  // Admins can approve the source when saving it; then the license is required.
+  const { user } = useAuth()
+  const isAdmin = user?.role === 'admin'
+  const [approve, setApprove] = useState(true)
+  const approveNow = isAdmin && approve
 
   async function checkOverlaps() {
     setChecking(true)
@@ -518,7 +504,7 @@ function ProposeSource({ preview, busy }: { preview: Preview; busy: boolean }) {
       if (response.ok) {
         setReport((await response.json()) as OverlapReport)
       } else {
-        setError(await failureText(response, 'The overlap check', [422]))
+        setError(await failureText(response, 'The overlap check', [422], DISABLED))
       }
     } catch {
       setError(unreachableText('The overlap check'))
@@ -527,13 +513,16 @@ function ProposeSource({ preview, busy }: { preview: Preview; busy: boolean }) {
     }
   }
 
-  /** Save the entry in the catalog; an empty license is left out. */
+  /** Save the entry in the catalog; an empty license is left out, `approve` is sent only when set. */
   async function propose() {
     setSaving(true)
     setSaveError(null)
     const body: Record<string, unknown> = { ...preview.entry }
     if (license.trim()) {
       body.license = license.trim()
+    }
+    if (approveNow) {
+      body.approve = true
     }
     try {
       const response = await apiFetch('/api/sources', {
@@ -544,7 +533,7 @@ function ProposeSource({ preview, busy }: { preview: Preview; busy: boolean }) {
       if (response.ok) {
         setSaved((await response.json()) as SavedSource)
       } else {
-        setSaveError(await failureText(response, 'The proposal', [409, 422]))
+        setSaveError(await failureText(response, 'The proposal', [409, 422], DISABLED))
       }
     } catch {
       setSaveError(unreachableText('The proposal'))
@@ -581,7 +570,18 @@ function ProposeSource({ preview, busy }: { preview: Preview; busy: boolean }) {
         />
       </label>
       {licenses.length > 0 && <p id={hintId}>{`Licenses named in the file: ${licenses.join(', ')}`}</p>}
-      <button type="submit" disabled={busy || saving || saved !== null}>
+      {isAdmin && (
+        <label>
+          <input
+            type="checkbox"
+            name="approve"
+            checked={approve}
+            onChange={(event) => setApprove(event.target.checked)}
+          />
+          Approve and load now
+        </label>
+      )}
+      <button type="submit" disabled={busy || saving || saved !== null || (approveNow && !license.trim())}>
         Propose source
       </button>
       {saveError && <p role="alert">{saveError}</p>}
@@ -627,7 +627,7 @@ function PreviewForm() {
         setResult((await response.json()) as Preview)
         setVersion((count) => count + 1)
       } else {
-        setError(await failureText(response, 'The preview', [422]))
+        setError(await failureText(response, 'The preview', [422], DISABLED))
       }
     } catch {
       setError(unreachableText('The preview'))
