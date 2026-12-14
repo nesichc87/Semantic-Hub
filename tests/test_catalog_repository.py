@@ -333,3 +333,25 @@ def test_conflicts_lists_reserved_id_and_prefix(engine):
 def test_conflicts_rejects_invalid_entry(engine):
     with pytest.raises(ValueError):
         make_catalog(engine).conflicts({"type": "rdf", "config": {}})
+
+
+def test_add_approved_stores_approved_source_in_one_step(engine):
+    catalog = make_catalog(engine)
+
+    record = catalog.add(rdf_entry(), license="CC BY 4.0", proposed_by="admin", approved=True)
+
+    assert record.status == "approved"
+    assert record.status_reason is None
+    assert record.license == "CC BY 4.0"
+    assert record.proposed_by == "admin"
+    assert record.updated_at == START
+    assert catalog.get("example") == record
+
+
+def test_add_approved_without_license_is_rejected_and_not_stored(engine):
+    catalog = make_catalog(engine)
+
+    with pytest.raises(ValueError, match="license"):
+        catalog.add(rdf_entry(), approved=True)
+
+    assert catalog.get("example") is None

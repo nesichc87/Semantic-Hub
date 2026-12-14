@@ -90,8 +90,15 @@ class SourceCatalog:
             entry: Mapping,
             license: str | None = None,
             proposed_by: str | None = None,
+            approved: bool = False,
     ) -> SourceRecord:
-        """Validate an entry and store it as a proposed source."""
+        """Validate an entry and store it as a proposed source.
+
+        With approved=True the source is stored as approved in the same step;
+        an approved source needs a license.
+        """
+        if approved and not license:
+            raise ValueError("An approved source needs a license")
         source = create_source(entry, _no_fetch)  # raises ValueError if invalid
         source_id = source.config.id
         prefixes = _prefixes(source)
@@ -108,7 +115,7 @@ class SourceCatalog:
                     type=entry["type"],
                     config=dict(entry["config"]),
                     prefixes=prefixes,
-                    status="proposed",
+                    status="approved" if approved else "proposed",
                     status_reason=None,
                     license=license,
                     created_at=now,
