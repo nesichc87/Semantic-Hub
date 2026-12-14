@@ -491,3 +491,32 @@ test('shows each example of a column once and shortens long ones', async () => {
     .map((row) => row.children[1].textContent)
   expect(cells).toEqual(['(**anticardiolipin can also be called "biologic activity of…', 'RG · AB'])
 })
+
+/** Wait for the overlap check and return its options. */
+async function overlapRequest(): Promise<RequestInit | undefined> {
+  await waitFor(() => expect(callsTo('/api/overlaps')).toBe(1))
+  return requestTo('/api/overlaps')
+}
+
+test('sends the catalog entry to the overlap check', async () => {
+  await submitPreview(() => jsonResponse(200, PREVIEW))
+  const propose = await screen.findByRole('form', { name: 'Propose source' })
+  fireEvent.click(within(propose).getByRole('button', { name: 'Check overlaps' }))
+  const init = await overlapRequest()
+  expect(init?.method).toBe('POST')
+  expect(JSON.parse(init?.body as string)).toEqual({ entry: PREVIEW.entry })
+})
+
+test('offers proposing only for complete previews', async () => {
+  await submitPreview(() =>
+    jsonResponse(200, {
+      ...PREVIEW,
+      complete: false,
+      concepts: null,
+      examples: null,
+      warnings: ['Assign the identifier column.'],
+    }),
+  )
+  await screen.findByRole('table', { name: 'Overview' })
+  expect(screen.queryByRole('form', { name: 'Propose source' })).toBeNull()
+})

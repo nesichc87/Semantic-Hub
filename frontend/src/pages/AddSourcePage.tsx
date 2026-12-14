@@ -336,6 +336,34 @@ function TableSettings({
   )
 }
 
+/** Proposing the previewed source; the overlap check is optional. */
+function ProposeSource({ preview }: { preview: Preview }) {
+  const headingId = useId()
+  const [checking, setChecking] = useState(false)
+
+  async function checkOverlaps() {
+    setChecking(true)
+    try {
+      await apiFetch('/api/overlaps', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ entry: preview.entry }),
+      })
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  return (
+    <form className="wide" aria-labelledby={headingId} onSubmit={(event) => event.preventDefault()}>
+      <h3 id={headingId}>Propose source</h3>
+      <button type="button" disabled={checking} onClick={() => void checkOverlaps()}>
+        Check overlaps
+      </button>
+    </form>
+  )
+}
+
 function PreviewForm() {
   const [location, setLocation] = useState('')
   const [format, setFormat] = useState('')
@@ -444,6 +472,7 @@ function PreviewForm() {
           )}
         </PreviewResult>
       )}
+      {result?.complete && <ProposeSource key={version} preview={result} />}
     </>
   )
 }
