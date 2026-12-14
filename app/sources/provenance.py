@@ -33,3 +33,17 @@ class ProvenanceSource(SemanticSource):
 
     def suggest(self, query: str) -> list[str]:
         return self.source.suggest(query)
+    def suggest_ranked(self, query: str) -> list[tuple[int, str]]:
+        # Defined in SemanticSource, so __getattr__ would not pass it on.
+        return self.source.suggest_ranked(query)
+
+    def __getattr__(self, name: str):
+        """Pass on what the wrapped source offers beyond SemanticSource.
+
+        Only called for attributes the wrapper lacks (e.g. names, find,
+        equivalents), so hasattr() answers like on the wrapped source.
+        """
+        if name == "source":
+            # Not set yet, e.g. while the object is copied; avoids endless recursion.
+            raise AttributeError(name)
+        return getattr(self.source, name)
