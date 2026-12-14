@@ -1001,3 +1001,67 @@ def test_context_without_catalog_and_download_table_warns(auth):
         source_routes.DOWNLOADS_UNAVAILABLE,
     ]
     assert all(row["try_preview"] for row in body["namespaces"])
+
+
+def test_admin_adds_and_approves_source_in_one_step(auth, catalog_state):
+    worker = FakeWorker()
+    client = logged_in_client(auth, catalog_state, "admin", worker)
+
+    response = client.post(
+        "/api/sources", json={**rdf_entry(), "license": "CC BY 4.0", "approve": True}
+    )
+
+    assert response.status_code == 201
+    assert response.json()["status"] == "approved"
+    assert response.json()["license"] == "CC BY 4.0"
+    assert catalog_state.catalog.get("demo").proposed_by == "alice"
+    assert worker.queued == [("demo", False)]
+
+
+def test_approve_on_add_needs_license(auth, catalog_state):
+    worker = FakeWorker()
+    client = logged_in_client(auth, catalog_state, "admin", worker)
+
+    response = client.post("/api/sources", json={**rdf_entry(), "approve": True})
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "An approved source needs a license"
+    assert catalog_state.catalog.get("demo") is None
+    assert worker.queued == []
+
+
+def test_user_cannot_approve_on_add(auth, catalog_state):
+    auth.settings.set(USER_PROPOSALS, True)
+    worker = FakeWorker()
+    client = logged_in_client(auth, catalog_state, "user", worker)
+
+    response = client.post(
+        "/api/sources", json={**rdf_entry(), "license": "MIT", "approve": True}
+    )
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Only admins can approve sources"
+    assert catalog_state.catalog.get("demo") is None
+    assert worker.queued == []
+
+
+def test_approve_on_add_without_worker_is_503_and_stores_nothing(auth, catalog_state):
+    client = logged_in_client(auth, catalog_state, "admin")
+
+    response = client.post(
+        "/api/sources", json={**rdf_entry(), "license": "MIT", "approve": True}
+    )
+
+    assert response.status_code == 503
+    assert catalog_state.catalog.get("demo") is None
+
+
+def test_approve_on_add_must_be_a_boolean(auth, catalog_state):
+    client = logged_in_client(auth, catalog_state, "admin", FakeWorker())
+
+    response = client.post(
+        "/api/sources", json={**rdf_entry(), "license": "MIT", "approve": "yes"}
+    )
+
+    assert response.status_code == 422
+    assert catalog_state.catalog.get("demo") is None
