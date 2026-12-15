@@ -17,9 +17,6 @@ from app.formatter.iec61360 import IEC61360Formatter
 from app.sources.vec.client import VECClient
 from app.sources.vec.service import VECService
 from app.sources.vec.source import VECSemanticSource
-from app.sources.dppo.client import DPPOClient
-from app.sources.dppo.service import DPPOService
-from app.sources.dppo.source import DPPOSemanticSource
 from app.config import source_url
 
 
@@ -65,20 +62,6 @@ vec_service = VECService(client=vec_client)
 vec_source = VECSemanticSource(vec_service)
 
 
-# ---------------------------------------------------------------------------
-# DPPO source configuration
-# ---------------------------------------------------------------------------
-
-DPPO_TTL_URL = source_url(
-    os.environ,
-    "SEMANTIC_HUB_DPPO_TTL_URL",
-    "https://liusemweb.github.io/"
-    "DPPO/ontology/{module}/0.1/{module}.ttl",
-)
-
-dppo_client = DPPOClient(DPPO_TTL_URL)
-dppo_service = DPPOService(client=dppo_client)
-dppo_source = DPPOSemanticSource(dppo_service)
 
 # ---------------------------------------------------------------------------
 # Semantic registry and resolver
@@ -89,7 +72,7 @@ registry = SemanticRegistry()
 registry.register("mock", MockSemanticSource())
 registry.register("kbl", kbl_source)
 registry.register("vec", vec_source)
-registry.register("dppo", dppo_source)
+
 
 resolver = SemanticResolver(registry)
 

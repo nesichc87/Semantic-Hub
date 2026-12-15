@@ -34,7 +34,7 @@ The goal is an open and extensible service that resolves semantic identifiers fr
 | KBL | KBL XSD v2.5 SR-1 | implemented, limited scope |
 | VEC | VEC 2.2.0 OWL ontology | implemented, limited scope |
 | QUDT | QUDT unit vocabulary (units only) | seed source (generic RDF type), limited scope |
-| DPPO | Digital Product Passport Ontology 0.1 | implemented, limited scope |
+| DPPO | Digital Product Passport Ontology 0.1 | seed source (generic RDF type), limited scope |
 | ECLASS | ECLASS 16.0 Asset | under evaluation |
 
 Supported constructs, identifier schemes, limitations and licenses of the source data: [docs/sources.md](docs/sources.md). No source data is included in this repository.

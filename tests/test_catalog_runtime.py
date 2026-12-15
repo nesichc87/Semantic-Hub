@@ -65,7 +65,7 @@ def test_init_reports_unreachable_database_instead_of_raising(tmp_path):
 
 
 def test_builtin_prefixes_are_reserved(ok_state):
-    assert set(BUILTIN_PREFIXES) == {"kbl:", "vec:", "dppo:"}
+    assert set(BUILTIN_PREFIXES) == {"kbl:", "vec:"}
 
     with pytest.raises(CatalogConflictError):
         ok_state.catalog.add(rdf_entry("other", "kbl:x:"))
@@ -104,7 +104,7 @@ def test_failed_preselection_keeps_catalog_usable(tmp_path, catalog_url, caplog)
         state.close()
 
 def test_builtin_source_ids_are_reserved(ok_state):
-    assert set(BUILTIN_IDS) == {"mock", "kbl", "vec", "dppo"}
+    assert set(BUILTIN_IDS) == {"mock", "kbl", "vec"}
 
     with pytest.raises(CatalogConflictError):
         ok_state.catalog.add(rdf_entry("kbl", "x:"))

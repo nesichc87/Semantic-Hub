@@ -228,7 +228,7 @@ class GenericRDFSource(SemanticSource):
 
     def _compact(self, iri: str) -> str:
         """Semantic ID for IRIs of this source, else a configured short form, else the IRI."""
-        if iri.startswith(self.config.namespace) and iri != self.config.namespace:
+        if self._is_own_iri(iri):
             return self._to_semantic_id(iri)
         for namespace, prefix in self.config.compact.items():
             if iri.startswith(namespace):
@@ -236,12 +236,14 @@ class GenericRDFSource(SemanticSource):
         return iri
 
     def _in_namespace(self, subject) -> bool:
-        iri = str(subject)
-        return (
-            isinstance(subject, URIRef)
-            and iri.startswith(self.config.namespace)
-            and iri != self.config.namespace
-        )
+        return isinstance(subject, URIRef) and self._is_own_iri(str(subject))
+
+    def _is_own_iri(self, iri: str) -> bool:
+        """True for IRIs below the namespace, within ``max_path_segments`` if set."""
+        if not iri.startswith(self.config.namespace) or iri == self.config.namespace:
+            return False
+        limit = self.config.max_path_segments
+        return limit is None or len(iri[len(self.config.namespace):].split("/")) <= limit
 
     # ---------- Properties via domain and inheritance ----------
 

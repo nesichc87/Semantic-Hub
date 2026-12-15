@@ -46,6 +46,7 @@ class RDFSourceConfig(BaseModel):
     id_separators: dict[str, str] = Field(default_factory=dict)
     compact: dict[str, str] = Field(default_factory=dict)
     properties: PropertyConfig | None = None
+    max_path_segments: int | None = Field(default=None, ge=1)
 
     def expand(self, name: str) -> str:
         """Return the full IRI for a full IRI or a prefixed name.

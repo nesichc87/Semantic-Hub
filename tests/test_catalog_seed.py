@@ -84,6 +84,19 @@ def test_shipped_seed_file_offers_the_qudt_units():
     assert qudt.license.startswith("CC BY 4.0")
 
 
+def test_shipped_seed_file_offers_the_dppo_modules():
+    seeds = {seed.id: seed for seed in load_seed(DEFAULT_SEED_PATH)}
+    dppo = seeds["dppo"]
+    source = create_source(dppo.entry, lambda location, fmt: b"")
+    assert source.can_resolve("dppo:dpp-core:ComponentDPP")
+    base = "https://liusemweb.github.io/DPPO/ontology"
+    assert dppo.entry["config"]["locations"] == [
+        f"{base}/{module}/0.1/{module}.ttl"
+        for module in ("dpp-odp", "dpp-core", "dpp-info", "dpp-comp", "dpp-prov")
+    ]
+    assert dppo.license.startswith("CC BY 4.0")
+
+
 def test_activate_requires_license_confirmation(tmp_path, catalog):
     seeds = load_seed(write_seed(tmp_path, SEED))
 
