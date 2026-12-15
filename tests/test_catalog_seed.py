@@ -97,6 +97,17 @@ def test_shipped_seed_file_offers_the_dppo_modules():
     assert dppo.license.startswith("CC BY 4.0")
 
 
+def test_shipped_seed_file_offers_the_vec_ontology():
+    seeds = {seed.id: seed for seed in load_seed(DEFAULT_SEED_PATH)}
+    vec = seeds["vec"]
+    source = create_source(vec.entry, lambda location, fmt: b"")
+    assert source.can_resolve("vec:PartVersion")
+    assert vec.entry["config"]["locations"] == [
+        "https://ecad-wiki.prostep.org/specifications/vec/v220/vec-2.2.0-ontology.ttl"
+    ]
+    assert vec.license.startswith("MIT")
+
+
 def test_activate_requires_license_confirmation(tmp_path, catalog):
     seeds = load_seed(write_seed(tmp_path, SEED))
 
