@@ -1,1 +1,29 @@
-[]
+[
+  {
+    "id": "qudt",
+    "description": "QUDT units of measure (http://qudt.org/vocab/unit/)",
+    "license": "CC BY 4.0 (QUDT); includes UCUM codes, © Regenstrief Institute, Inc. and The UCUM Organization",
+    "entry": {
+      "type": "rdf",
+      "config": {
+        "id": "qudt",
+        "prefix": "qudt:unit:",
+        "namespace": "http://qudt.org/vocab/unit/",
+        "locations": ["https://qudt.org/vocab/unit/"],
+        "format": "turtle",
+        "prefixes": {
+          "qudt": "http://qudt.org/schema/qudt/",
+          "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+          "dcterms": "http://purl.org/dc/terms/"
+        },
+        "types": ["qudt:Unit"],
+        "label": ["rdfs:label"],
+        "description": ["qudt:plainTextDescription", "dcterms:description"],
+        "equivalence": ["qudt:exactMatch"],
+        "languages": ["en", null],
+        "language_order": "merged",
+        "name_from": "label_or_local"
+      }
+    }
+  }
+]

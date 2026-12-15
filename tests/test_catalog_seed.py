@@ -6,6 +6,7 @@ from sqlalchemy import create_engine
 from app.catalog.db import upgrade_database
 from app.catalog.repository import CatalogConflictError, SourceCatalog
 from app.catalog.seed import DEFAULT_SEED_PATH, activate_seed, load_seed, preselect_seed
+from app.sources.generic.factory import create_source
 
 
 @pytest.fixture
@@ -74,8 +75,13 @@ def test_load_seed_rejects_invalid_file(tmp_path, data):
         load_seed(write_seed(tmp_path, data))
 
 
-def test_shipped_seed_file_is_empty_for_now():
-    assert load_seed(DEFAULT_SEED_PATH) == []
+def test_shipped_seed_file_offers_the_qudt_units():
+    seeds = {seed.id: seed for seed in load_seed(DEFAULT_SEED_PATH)}
+    qudt = seeds["qudt"]
+    source = create_source(qudt.entry, lambda location, fmt: b"")
+    assert source.can_resolve("qudt:unit:M")
+    assert qudt.entry["config"]["locations"] == ["https://qudt.org/vocab/unit/"]
+    assert qudt.license.startswith("CC BY 4.0")
 
 
 def test_activate_requires_license_confirmation(tmp_path, catalog):
