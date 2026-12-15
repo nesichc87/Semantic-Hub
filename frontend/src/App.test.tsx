@@ -195,3 +195,14 @@ test('does not point other users to the seed sources', async () => {
   await within(main).findByText('No sources in the catalog yet.')
   expect(within(main).queryByRole('link', { name: 'Seed sources' })).toBeNull()
 })
+
+test('shows the overlaps link to admins', async () => {
+  renderAt('/sources', { '/api/auth/me': ALICE, '/api/sources': SOURCES })
+  expect((await screen.findByRole('link', { name: 'Overlaps' })).getAttribute('href')).toBe('/overlaps')
+})
+
+test('hides the overlaps link from other users', async () => {
+  renderAt('/sources', { '/api/auth/me': BOB, '/api/sources': SOURCES })
+  await screen.findByText('bob')
+  expect(screen.queryByRole('link', { name: 'Overlaps' })).toBeNull()
+})

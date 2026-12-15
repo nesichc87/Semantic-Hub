@@ -3,6 +3,7 @@ import AuthProvider from './AuthProvider'
 import UserStatus from './components/UserStatus'
 import AddSourcePage from './pages/AddSourcePage'
 import LoginPage from './pages/LoginPage'
+import OverlapsPage from './pages/OverlapsPage'
 import SeedSourcesPage from './pages/SeedSourcesPage'
 import SourceDetailPage from './pages/SourceDetailPage'
 import SourcesPage from './pages/SourcesPage'
@@ -24,6 +25,7 @@ function App() {
           <Route path="/sources/:id" element={<SourceDetailPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/seed-sources" element={<SeedSourcesPage />} />
+          <Route path="/overlaps" element={<OverlapsPage />} />
         </Routes>
       </main>
     </AuthProvider>

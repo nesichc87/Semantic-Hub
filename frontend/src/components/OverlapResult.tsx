@@ -19,18 +19,35 @@ export interface OverlapReport {
 /** Most candidates that are listed; the others are only counted. */
 const CANDIDATE_LIMIT = 20
 
-/** A pair as [concept, other source, other concept], with the concept of `sourceId` first. */
-function fromSource(pair: OverlapPair, sourceId: string): [string, string, string] {
+/** Column headings of a pair; with a source ID, its own source is not shown. */
+function pairColumns(sourceId?: string): string[] {
+  return sourceId === undefined
+    ? ['Source', 'Concept', 'Other source', 'Other concept']
+    : ['Concept', 'Other source', 'Other concept']
+}
+
+/**
+ * The cells of a pair. With a source ID the concept of that source comes first
+ * ([concept, other source, other concept]); without one the pair is shown as given.
+ */
+function pairCells(pair: OverlapPair, sourceId?: string): string[] {
+  if (sourceId === undefined) {
+    return [pair.source_a, pair.a, pair.source_b, pair.b]
+  }
   return pair.source_a === sourceId
     ? [pair.a, pair.source_b, pair.b]
     : [pair.b, pair.source_a, pair.a]
 }
 
-/** The overlap report; pairs show the concept of the new source first. */
-export function OverlapResult({ report, sourceId }: { report: OverlapReport; sourceId: string }) {
+/**
+ * An overlap report. With `sourceId` (a new source) its concepts are shown first;
+ * without it (the report of all sources) both sides of a pair are shown alike.
+ */
+export function OverlapResult({ report, sourceId }: { report: OverlapReport; sourceId?: string }) {
   const skippedId = useId()
   const { confirmed, external, candidates, skipped } = report
   const found = confirmed.length + external.length + candidates.length > 0
+  const columns = pairColumns(sourceId)
   return (
     <>
       {!found && <p>No overlaps found.</p>}
@@ -39,19 +56,21 @@ export function OverlapResult({ report, sourceId }: { report: OverlapReport; sou
           <caption>Confirmed overlaps</caption>
           <thead>
             <tr>
-              <th>Concept</th>
-              <th>Other source</th>
-              <th>Other concept</th>
+              {columns.map((column) => (
+                <th key={column}>{column}</th>
+              ))}
             </tr>
           </thead>
           <tbody>
             {confirmed.map((pair) => {
-              const [concept, other, otherConcept] = fromSource(pair, sourceId)
+              const cells = pairCells(pair, sourceId)
               return (
-                <tr key={`${concept} ${other} ${otherConcept}`}>
-                  <td className="code">{concept}</td>
-                  <td className="code">{other}</td>
-                  <td className="code">{otherConcept}</td>
+                <tr key={cells.join(' ')}>
+                  {cells.map((cell, index) => (
+                    <td key={columns[index]} className="code">
+                      {cell}
+                    </td>
+                  ))}
                 </tr>
               )
             })}
@@ -65,20 +84,22 @@ export function OverlapResult({ report, sourceId }: { report: OverlapReport; sou
             <thead>
               <tr>
                 <th>Name</th>
-                <th>Concept</th>
-                <th>Other source</th>
-                <th>Other concept</th>
+                {columns.map((column) => (
+                  <th key={column}>{column}</th>
+                ))}
               </tr>
             </thead>
             <tbody>
               {candidates.slice(0, CANDIDATE_LIMIT).map((pair) => {
-                const [concept, other, otherConcept] = fromSource(pair, sourceId)
+                const cells = pairCells(pair, sourceId)
                 return (
-                  <tr key={`${concept} ${other} ${otherConcept}`}>
+                  <tr key={cells.join(' ')}>
                     <td>{pair.name}</td>
-                    <td className="code">{concept}</td>
-                    <td className="code">{other}</td>
-                    <td className="code">{otherConcept}</td>
+                    {cells.map((cell, index) => (
+                      <td key={columns[index]} className="code">
+                        {cell}
+                      </td>
+                    ))}
                   </tr>
                 )
               })}
