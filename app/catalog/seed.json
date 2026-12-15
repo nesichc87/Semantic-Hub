@@ -25,5 +25,44 @@
         "name_from": "label_or_local"
       }
     }
+  },
+  {
+    "id": "dppo",
+    "description": "Digital Product Passport Ontology modules (http://w3id.org/dppo/ontology/)",
+    "license": "CC BY 4.0 (Digital Product Passport Ontology, LiUSemWeb/DPPO)",
+    "entry": {
+      "type": "rdf",
+      "config": {
+        "id": "dppo",
+        "prefix": "dppo:",
+        "namespace": "http://w3id.org/dppo/ontology/",
+        "locations": [
+          "https://liusemweb.github.io/DPPO/ontology/dpp-odp/0.1/dpp-odp.ttl",
+          "https://liusemweb.github.io/DPPO/ontology/dpp-core/0.1/dpp-core.ttl",
+          "https://liusemweb.github.io/DPPO/ontology/dpp-info/0.1/dpp-info.ttl",
+          "https://liusemweb.github.io/DPPO/ontology/dpp-comp/0.1/dpp-comp.ttl",
+          "https://liusemweb.github.io/DPPO/ontology/dpp-prov/0.1/dpp-prov.ttl"
+        ],
+        "format": "turtle",
+        "prefixes": {
+          "owl": "http://www.w3.org/2002/07/owl#",
+          "rdfs": "http://www.w3.org/2000/01/rdf-schema#"
+        },
+        "types": ["owl:Class"],
+        "description": ["rdfs:comment"],
+        "languages": ["en", null],
+        "language_order": "merged",
+        "name_from": "local_name",
+        "whitespace": "strip",
+        "id_separators": {"/": ":"},
+        "compact": {"http://www.w3.org/2001/XMLSchema#": "xs:"},
+        "properties": {
+          "domain": "rdfs:domain",
+          "superclass": "rdfs:subClassOf",
+          "range": "rdfs:range",
+          "description": "rdfs:comment"
+        }
+      }
+    }
   }
 ]
