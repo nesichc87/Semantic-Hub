@@ -8,6 +8,7 @@ function MainNav() {
       <NavLink to="/sources" end>Sources</NavLink>
       {user && <NavLink to="/sources/new">Add source</NavLink>}
       {user?.role === 'admin' && <NavLink to="/seed-sources">Seed sources</NavLink>}
+      {user?.role === 'admin' && <NavLink to="/overlaps">Overlaps</NavLink>}
     </nav>
   )
 }

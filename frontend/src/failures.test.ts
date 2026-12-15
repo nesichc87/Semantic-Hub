@@ -29,3 +29,29 @@ test('shows only the status for other statuses', async () => {
 test('says when the server could not be reached', () => {
   expect(unreachableText('The approval')).toBe('The approval failed: the server could not be reached.')
 })
+
+test('lists the messages of structured validation errors with their fields', async () => {
+  const response = answer(422, {
+    detail: [
+      { loc: ['body', 'approve'], msg: 'Extra inputs are not permitted' },
+      { loc: ['body', 'license'], msg: 'String should have at most 200 characters' },
+    ],
+  })
+  expect(await failureText(response, 'The proposal', [422], FORBIDDEN)).toBe(
+    'The proposal failed: approve: Extra inputs are not permitted; license: String should have at most 200 characters',
+  )
+})
+
+test('shows only the message when the error names no field', async () => {
+  const response = answer(422, { detail: [{ loc: ['body'], msg: "Give either 'location' or 'entry'" }] })
+  expect(await failureText(response, 'The preview', [422], FORBIDDEN)).toBe(
+    "The preview failed: Give either 'location' or 'entry'",
+  )
+})
+
+test('falls back to the status when no error has a message', async () => {
+  const response = answer(422, { detail: [{ type: 'missing' }] })
+  expect(await failureText(response, 'The preview', [422], FORBIDDEN)).toBe(
+    'The preview failed (status 422).',
+  )
+})

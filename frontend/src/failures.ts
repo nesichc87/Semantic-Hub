@@ -1,6 +1,33 @@
+/** "field: message" for one validation error (FastAPI/Pydantic), or only the message. */
+function validationText(item: unknown): string | null {
+  if (typeof item !== 'object' || item === null) {
+    return null
+  }
+  const { loc, msg } = item as { loc?: unknown; msg?: unknown }
+  if (typeof msg !== 'string') {
+    return null
+  }
+  // The first element names the part of the request (e.g. "body"), the last one the field.
+  const field = Array.isArray(loc) && loc.length > 1 ? loc[loc.length - 1] : undefined
+  return field === undefined ? msg : `${String(field)}: ${msg}`
+}
+
+/** The readable message in `detail`: a text as it is, a list of validation errors joined. */
+function detailText(detail: unknown): string | null {
+  if (typeof detail === 'string') {
+    return detail
+  }
+  if (Array.isArray(detail)) {
+    const texts = detail.map(validationText).filter((text): text is string => text !== null)
+    return texts.length > 0 ? texts.join('; ') : null
+  }
+  return null
+}
+
 /**
  * Message for a failed answer: 403 gives `forbidden`. Answers with a status in `withDetail`
- * carry a readable message in `detail`; other answers only show their status.
+ * show their `detail`, a text or the messages of validation errors; otherwise, and when
+ * `detail` holds nothing readable, only the status is shown.
  */
 export async function failureText(
   response: Response,
@@ -12,8 +39,8 @@ export async function failureText(
     return forbidden
   }
   const body = (await response.json().catch(() => null)) as { detail?: unknown } | null
-  const detail = withDetail.includes(response.status) ? body?.detail : undefined
-  return typeof detail === 'string'
+  const detail = withDetail.includes(response.status) ? detailText(body?.detail) : null
+  return detail !== null
     ? `${action} failed: ${detail}`
     : `${action} failed (status ${response.status}).`
 }
