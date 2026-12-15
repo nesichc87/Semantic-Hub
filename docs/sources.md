@@ -132,6 +132,7 @@ A source can also be defined by configuration only, without source-specific code
 - `languages` (default: English, then language-neutral), `language_order` (`strict` or `merged`), `whitespace` (`normalize` or `strip`)
 - `name_from`: `label`, `label_or_local` or `local_name`
 - `id_separators`: e.g. `{"/": ":"}` to turn IRI path segments into identifier segments
+- `max_path_segments`: e.g. `2` to accept only IRIs with at most that many path segments after the namespace; deeper IRIs are neither concepts nor shortened to identifiers (DPPO: `<module>/<Name>`, which skips IRIs with a version segment)
 - `properties`: predicates for domain, superclass, range and description, used to collect inherited properties
 - `compact`: short forms for IRIs of other namespaces, e.g. XSD to `xs:`
 - `equivalence`, `code_links`: equivalences to other sources, e.g. `owl:sameAs`, or literal codes such as `qudt:ucumCode "m"` to `ucum:m`

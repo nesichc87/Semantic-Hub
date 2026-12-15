@@ -197,6 +197,63 @@ def test_id_separators_map_iri_path_to_semantic_id():
     assert source.resolve("dppo:core:ComponentDPP").name == "Component DPP"
     assert source.suggest("component") == ["dppo:core:ComponentDPP"]
 
+
+VERSIONED_TTL = b"""
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix core: <https://example.org/onto/core/> .
+
+core:ComponentDPP a owl:Class .
+<https://example.org/onto/core/0.1/ComponentDPP> a owl:Class .
+
+core:hasPart rdfs:domain core:ComponentDPP ;
+    rdfs:range <https://example.org/onto/core/0.1/ComponentDPP> .
+"""
+
+
+def versioned_source(**overrides):
+    return make_source(
+        FakeFetch(VERSIONED_TTL),
+        prefix="dppo:",
+        namespace="https://example.org/onto/",
+        prefixes={
+            "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+            "owl": "http://www.w3.org/2002/07/owl#",
+        },
+        types=["owl:Class"],
+        label=[],
+        description=[],
+        name_from="local_name",
+        id_separators={"/": ":"},
+        max_path_segments=2,
+        **overrides,
+    )
+
+
+def test_max_path_segments_skips_deeper_iris():
+    source = versioned_source()
+
+    assert source.semantic_ids() == ["dppo:core:ComponentDPP"]
+    assert source.suggest("component") == ["dppo:core:ComponentDPP"]
+    with pytest.raises(ValueError):
+        source.resolve("dppo:core:0.1:ComponentDPP")
+
+
+def test_max_path_segments_keeps_deeper_iris_unshortened_in_properties():
+    source = versioned_source(
+        properties={
+            "domain": "rdfs:domain",
+            "superclass": "rdfs:subClassOf",
+            "range": "rdfs:range",
+            "description": "rdfs:comment",
+        },
+    )
+
+    [prop] = source.resolve("dppo:core:ComponentDPP").properties
+    assert prop.semantic_id == "dppo:core:hasPart"
+    assert prop.data_type == "https://example.org/onto/core/0.1/ComponentDPP"
+
+
 EQUIVALENCE_TTL = b"""
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
