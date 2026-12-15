@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { apiFetch } from '../api'
 import { useAuth, type AuthState } from '../auth-context'
 import { OverlapResult, type OverlapReport } from '../components/OverlapResult'
@@ -7,9 +7,10 @@ type ReportResult = { kind: 'error' } | { kind: 'loaded'; report: OverlapReport 
 
 type ReportState = { kind: 'loading' } | ReportResult
 
-/** A result together with the login status it was loaded for. */
+/** A result together with the login status and the check it was loaded for. */
 interface Loaded {
   user: AuthState
+  version: number
   result: ReportResult
 }
 
@@ -18,6 +19,8 @@ function OverlapsPage() {
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin'
   const [loaded, setLoaded] = useState<Loaded | null>(null)
+  // Counts the checks; "Check again" starts a new one.
+  const [version, setVersion] = useState(0)
 
   useEffect(() => {
     // Only admins may read the report; the API answers 401/403 otherwise.
@@ -27,7 +30,7 @@ function OverlapsPage() {
     let active = true
     const done = (result: ReportResult) => {
       if (active) {
-        setLoaded({ user, result })
+        setLoaded({ user, version, result })
       }
     }
     apiFetch('/api/overlaps')
@@ -44,27 +47,34 @@ function OverlapsPage() {
     return () => {
       active = false
     }
-  }, [isAdmin, user])
+  }, [isAdmin, user, version])
 
   // A result loaded for another login status is outdated: show "loading".
+  // While checking again, the last result stays visible.
   const state: ReportState =
     loaded !== null && loaded.user === user ? loaded.result : { kind: 'loading' }
+  const checking = state.kind === 'loading' || loaded?.version !== version
 
-  let content: ReactNode = null
   if (user !== undefined && !isAdmin) {
-    content = <p>Only admins can see the overlap report.</p>
-  } else if (isAdmin && state.kind === 'loading') {
-    content = <p>Checking overlaps…</p>
-  } else if (isAdmin && state.kind === 'error') {
-    content = <p role="alert">The overlap report could not be loaded.</p>
-  } else if (isAdmin && state.kind === 'loaded') {
-    content = <OverlapResult report={state.report} />
+    return (
+      <section>
+        <h2>Overlaps</h2>
+        <p>Only admins can see the overlap report.</p>
+      </section>
+    )
   }
 
   return (
     <section>
       <h2>Overlaps</h2>
-      {content}
+      {isAdmin && state.kind !== 'loading' && (
+        <button type="button" disabled={checking} onClick={() => setVersion((count) => count + 1)}>
+          Check again
+        </button>
+      )}
+      {isAdmin && checking && <p>Checking overlaps…</p>}
+      {isAdmin && state.kind === 'error' && <p role="alert">The overlap report could not be loaded.</p>}
+      {isAdmin && state.kind === 'loaded' && <OverlapResult report={state.report} />}
     </section>
   )
 }

@@ -1,4 +1,4 @@
-import { cleanup, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { ALICE, BOB, callsTo, jsonResponse, renderAt } from '../test-utils'
 
@@ -54,4 +54,52 @@ test('tells other users that only admins can see the report', async () => {
   renderAt('/overlaps', { '/api/auth/me': BOB, '/api/overlaps': () => jsonResponse(200, REPORT) })
   expect(await screen.findByText('Only admins can see the overlap report.')).toBeDefined()
   expect(callsTo('/api/overlaps')).toBe(0)
+})
+
+/** Answers in the given order, one per request. */
+function inTurn(...answers: (() => Response)[]): () => Response {
+  let calls = 0
+  return () => answers[calls++]()
+}
+
+test('checks the overlaps again on request', async () => {
+  renderAt('/overlaps', {
+    '/api/auth/me': ALICE,
+    '/api/overlaps': inTurn(
+      () => jsonResponse(200, REPORT),
+      () => jsonResponse(200, EMPTY),
+    ),
+  })
+  fireEvent.click(await screen.findByRole('button', { name: 'Check again' }))
+  expect(await screen.findByText('No overlaps found.')).toBeDefined()
+  expect(callsTo('/api/overlaps')).toBe(2)
+})
+
+test('keeps the report and blocks checking again while the overlaps are checked', async () => {
+  renderAt('/overlaps', {
+    '/api/auth/me': ALICE,
+    '/api/overlaps': inTurn(
+      () => jsonResponse(200, REPORT),
+      () => new Promise<Response>(() => undefined) as unknown as Response,
+    ),
+  })
+  const button = (await screen.findByRole('button', { name: 'Check again' })) as HTMLButtonElement
+  fireEvent.click(button)
+  expect(await screen.findByText('Checking overlaps…')).toBeDefined()
+  expect(button.disabled).toBe(true)
+  expect(screen.getByRole('table', { name: 'Confirmed overlaps' })).toBeDefined()
+})
+
+test('offers checking again after a failure', async () => {
+  renderAt('/overlaps', {
+    '/api/auth/me': ALICE,
+    '/api/overlaps': inTurn(
+      () => jsonResponse(500, {}),
+      () => jsonResponse(200, REPORT),
+    ),
+  })
+  await screen.findByRole('alert')
+  fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
+  expect(await screen.findByRole('table', { name: 'Confirmed overlaps' })).toBeDefined()
+  expect(screen.queryByRole('alert')).toBeNull()
 })
