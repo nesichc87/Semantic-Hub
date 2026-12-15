@@ -16,13 +16,14 @@ The project follows a layered architecture that separates the REST API from sema
                         ▼
                 Semantic Registry
                         │
-        ┌────────────┬───┴────────┐
-       ▼            ▼            ▼
-      KBL          VEC     Catalog sources
-     (XSD)        (OWL)    (RDF, XSD, table;
-       │            │       e.g. QUDT, DPPO)
-       │            │            │
-       └────────────┴─────┬──────┘
+               ┌────────┴────────┐
+               ▼                 ▼
+              KBL         Catalog sources
+             (XSD)       (RDF, XSD, table;
+               │         e.g. QUDT, DPPO,
+               │               VEC)
+               │                 │
+               └─────────┬───────┘
                          ▼
               Internal Semantic Model
          (concepts, properties, provenance)
@@ -159,7 +160,7 @@ The sources are kept in an immutable tuple. A change builds a new tuple under a 
 
 The Registry uses `can_resolve()` to determine which source is able to resolve a given semantic identifier. If several sources can, the first one in registration order is used.
 
-For suggestions, the Registry asks every registered source for ranked suggestions (`suggest_ranked`, pairs of rank and identifier) and orders them across sources by rank (exact, prefix, substring, see `app/sources/ranking.py`), then alphabetically by identifier. The default `suggest_ranked` of `SemanticSource` gives every result of `suggest` the rank `UNRANKED`; such results come last, in registration order of the sources and in the order each source returned them. The generic source types report ranks; the built-in sources KBL and VEC do not yet, because they are planned to be replaced by catalog entries of the generic source types, as QUDT and DPPO already were.
+For suggestions, the Registry asks every registered source for ranked suggestions (`suggest_ranked`, pairs of rank and identifier) and orders them across sources by rank (exact, prefix, substring, see `app/sources/ranking.py`), then alphabetically by identifier. The default `suggest_ranked` of `SemanticSource` gives every result of `suggest` the rank `UNRANKED`; such results come last, in registration order of the sources and in the order each source returned them. The generic source types report ranks; the built-in source KBL does not yet, because it is planned to be replaced by a catalog entry of the generic source types, as QUDT, DPPO and VEC already were.
 
 If a source fails (e.g. because its source data cannot be loaded), it is skipped and a warning with its source ID is logged, so the suggestions of the other sources are still returned.
 
@@ -206,7 +207,7 @@ Unsupported types are not guessed. Properties with an unsupported type are kept 
 
 ## Fetching and caching (in development)
 
-External content for the generic source types is loaded through two building blocks in `app/fetch/`; the source worker (see below) uses both. The built-in sources still load through their own clients.
+External content for the generic source types is loaded through two building blocks in `app/fetch/`; the source worker (see below) uses both. The built-in source KBL still loads through its own client.
 
 **`SafeFetcher`** (`safe_fetcher.py`) is a fetch function of the form `fetcher(location, format) -> bytes`:
 
@@ -232,7 +233,7 @@ The catalog in `app/catalog/` holds the generic sources with their configuration
 - Seed list (`seed.json`): sources shipped as an offer. `activate_seed` copies one into the catalog as `approved` once its license is confirmed; `preselect_seed` activates the sources listed in `SEMANTIC_HUB_SEED_SOURCES` at the first start. Nothing is activated automatically otherwise.
 - Download table (`downloads.json`, `downloads.py`): namespace → file location, with an optional format and license note, for namespaces whose file is not at the namespace URL. It is maintained in the repository (empty for now) and read at start (`app.state.downloads`); a broken file only removes its hits. `find_locations` looks up a namespace exactly in catalog sources, seed sources and the table; only RDF configurations carry a namespace.
 - Status changes follow a fixed table: `proposed` → `approved` or `rejected`; `approved` → `loading` or `disabled`; `loading` → `active` or `error`; `active` and `error` → `loading` or `disabled`; `disabled` → `approved`. `rejected` is final. Other changes raise `ValueError`.
-- Source IDs and prefixes of the built-in sources (`mock`, `kbl`, `vec`; `kbl:`, `vec:`) are reserved.
+- Source IDs and prefixes of the built-in sources (`mock`, `kbl`; `kbl:`) are reserved.
 
 The **source worker** (`worker.py`) loads catalog sources into the registry in a background thread. At start, all sources with status `approved`, `active`, `error` or `loading` are queued. A queued source is registered at once as a placeholder (`app/sources/unavailable.py`) that answers its terms with 503. Loading reads through the file cache (network only if nothing is cached, or always when reloading) and records each attempt in `source_loads`, including whether it came from the cache. On success the source replaces the placeholder and becomes `active`. A failed first load sets `error` and keeps the placeholder; a failed reload of an active source keeps the previous version active and notes the failure in the status reason. The worker runs in the API process; several API processes would have separate registries.
 
@@ -340,11 +341,6 @@ Semantic-Hub/
 │   │   │   ├── service.py          # high-level resolution of KBL types and their elements
 │   │   │   ├── mapper.py           # maps resolved types to the internal model
 │   │   │   └── source.py           # KBL semantic source
-│   │   ├── vec/
-│   │   │   ├── client.py           # loading of the VEC ontology (Turtle)
-│   │   │   ├── service.py          # resolution of VEC classes, properties and inheritance
-│   │   │   ├── mapper.py           # maps resolved classes to the internal model
-│   │   │   └── source.py           # VEC semantic source
 │   │   └── generic/                # source types defined by configuration only
 │   │       ├── analyzer.py         # suggests configurations and samples entries for the source preview
 │   │       ├── config_schema.py    # configuration schemas of the RDF, XSD and table source types (Pydantic)

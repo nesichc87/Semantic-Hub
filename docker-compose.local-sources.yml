@@ -4,7 +4,7 @@
 #   docker compose build   # once, while online
 #   SEMANTIC_HUB_SOURCE_DIR=<folder with the local copies> \
 #   docker compose -f docker-compose.yml -f docker-compose.local-sources.yml up -d
-# The folder must contain kbl2.5-sr1.xsd and vec-2.2.0-ontology.ttl
+# The folder must contain kbl2.5-sr1.xsd
 # (same layout as for scripts/start-demo.ps1).
 services:
   semantic-hub:
@@ -12,4 +12,3 @@ services:
       - ${SEMANTIC_HUB_SOURCE_DIR:?set SEMANTIC_HUB_SOURCE_DIR to the folder with the local copies}:/sources:ro
     environment:
       SEMANTIC_HUB_KBL_XSD_URL: file:///sources/kbl2.5-sr1.xsd
-      SEMANTIC_HUB_VEC_TTL_URL: file:///sources/vec-2.2.0-ontology.ttl
