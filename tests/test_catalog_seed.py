@@ -107,6 +107,18 @@ def test_shipped_seed_file_offers_the_vec_ontology():
     ]
     assert vec.license.startswith("MIT")
 
+def test_shipped_seed_file_offers_the_kbl_schema():
+    seeds = {seed.id: seed for seed in load_seed(DEFAULT_SEED_PATH)}
+    kbl = seeds["kbl"]
+    source = create_source(kbl.entry, lambda location, fmt: b"")
+    assert source.can_resolve("kbl:Component")
+    assert kbl.entry["type"] == "xsd"
+    assert kbl.entry["config"]["location"] == (
+        "https://ecad-wiki.prostep.org/specifications/kbl/v25-sr1/kbl2.5-sr1.xsd"
+    )
+    assert kbl.entry["config"]["documentation"] is False
+    assert kbl.license.startswith("MIT")
+
 
 def test_activate_requires_license_confirmation(tmp_path, catalog):
     seeds = load_seed(write_seed(tmp_path, SEED))
