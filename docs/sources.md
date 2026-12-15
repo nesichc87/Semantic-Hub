@@ -59,9 +59,9 @@ Semantic identifiers use the form `vec:<ClassName>` for concepts. Properties kee
 
 An earlier student prototype mapping the VEC ontology to IEC 61360 served as a reference for the mapping of `rdfs:label`/`rdfs:comment`. Its fuzzy best-match resolution was intentionally not adopted: resolution remains exact, fuzzy matching is limited to suggestions.
 
-## QUDT (implemented, limited scope)
+## QUDT (seed source, limited scope)
 
-QUDT is the third real semantic source. It is integrated via the QUDT unit vocabulary in Turtle (`https://qudt.org/vocab/unit/`), which is loaded as an RDF graph like the VEC ontology. The integration was checked against QUDT release 3.5.2 (2,932 units). QUDT publishes new releases regularly, so the content behind this URL can change.
+QUDT is the third real semantic source. It is shipped as a seed source (`qudt` in `app/catalog/seed.json`) of the [generic RDF source type](#generic-rdf-source-type-in-development) and is available once an admin activates it on the page "Seed sources" or it is listed in `SEMANTIC_HUB_SEED_SOURCES` at the first start. Its configuration reproduces the former built-in QUDT source: before that source was removed, both were compared for every unit of a local copy, with the same names, descriptions, data types, properties and suggestions. The source reads the QUDT unit vocabulary in Turtle (`https://qudt.org/vocab/unit/`). The integration was checked against QUDT release 3.5.2 (2,932 units). QUDT publishes new releases regularly, so the content behind this URL can change.
 
 Semantic identifiers use the form `qudt:unit:<LocalName>`, e.g. `qudt:unit:M` for `http://qudt.org/vocab/unit/M`.
 
@@ -84,10 +84,10 @@ GET /api/resolve/qudt%3Aunit%3AM?format=original
 - Unit values such as symbol, UCUM code, IEC 61360 code, quantity kinds or conversion multiplier are not mapped yet. Units are returned as concepts without properties and with `data_type: null`.
 - Only English or untagged literals are used for names and descriptions.
 - Suggestions can return many results (e.g. 766 units for `metre`); the number of results is not limited yet. Results are ranked, so `qudt:unit:M` comes first for `metre` (exact match of its English label).
-- The vocabulary (about 4 MB) is loaded remotely on first use and then kept in memory for the lifetime of the process. Parsing took about 2.3 s in a local test.
+- The vocabulary (about 4 MB) is loaded by the source worker when the source becomes active, through the file cache (see [Architecture](architecture.md#fetching-and-caching-in-development)), and then kept in memory. Parsing took about 2.3 s in a local test.
 - This is not a complete QUDT implementation.
 
-**License:** According to the `dcterms:rights` statement in the vocabulary metadata, the QUDT ontologies are issued under CC BY 4.0. The metadata additionally states that UCUM tables, codes and definitions are subject to a separate license. No QUDT data is included in this repository.
+**License:** According to the `dcterms:rights` statement in the vocabulary metadata, the QUDT ontologies are issued under CC BY 4.0. The metadata additionally states that UCUM tables, codes and definitions are subject to a separate license. The seed entry states the license as "CC BY 4.0 (QUDT); includes UCUM codes, © Regenstrief Institute, Inc. and The UCUM Organization"; activating the source confirms it. No QUDT data is included in this repository.
 
 An earlier prototype accessed QUDT via a SPARQL endpoint. A file-based approach was chosen instead to keep the same source pattern as VEC and to resolve against a fixed release within a process. The prototype's fuzzy best-match resolution was not adopted.
 

@@ -9,7 +9,7 @@
     before the first visitor arrives. Finally opens the demo page.
 
 .PARAMETER SourceDir
-       Folder containing kbl2.5-sr1.xsd, vec-2.2.0-ontology.ttl, qudt-unit.ttl
+       Folder containing kbl2.5-sr1.xsd, vec-2.2.0-ontology.ttl
     and the DPPO modules dpp-odp.ttl, dpp-core.ttl, dpp-info.ttl,
     dpp-comp.ttl and dpp-prov.ttl.
 
@@ -35,7 +35,6 @@ $baseUrl = "http://127.0.0.1:$Port"
 $sources = [ordered]@{
     SEMANTIC_HUB_KBL_XSD_URL       = "kbl2.5-sr1.xsd"
     SEMANTIC_HUB_VEC_TTL_URL       = "vec-2.2.0-ontology.ttl"
-    SEMANTIC_HUB_QUDT_UNIT_TTL_URL = "qudt-unit.ttl"
 }
 
 $dppoModules = @("dpp-odp", "dpp-core", "dpp-info", "dpp-comp", "dpp-prov")
@@ -43,7 +42,6 @@ $dppoModules = @("dpp-odp", "dpp-core", "dpp-info", "dpp-comp", "dpp-prov")
 $warmUpPaths = @(
     "/api/resolve/kbl:Component",
     "/api/resolve/vec:PartVersion",
-        "/api/resolve/qudt:unit:M",
     "/api/resolve/dppo:dpp-core:ComponentDPP",
     "/api/suggest?query=metre"
 )
