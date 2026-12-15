@@ -95,6 +95,20 @@
           "range": "rdfs:range",
           "description": "rdfs:comment"
         }
+            }
+    }
+  },
+  {
+    "id": "kbl",
+    "description": "KBL 2.5 SR-1 XML Schema (http://www.prostep.org/Car_electric_container/KBL2.3/KBLSchema)",
+    "license": "MIT (KBL, prostep ivip association)",
+    "entry": {
+      "type": "xsd",
+      "config": {
+        "id": "kbl",
+        "prefix": "kbl:",
+        "location": "https://ecad-wiki.prostep.org/specifications/kbl/v25-sr1/kbl2.5-sr1.xsd",
+        "documentation": false
       }
     }
   }

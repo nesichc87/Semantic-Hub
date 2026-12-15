@@ -16,14 +16,11 @@ The project follows a layered architecture that separates the REST API from sema
                         ▼
                 Semantic Registry
                         │
-               ┌────────┴────────┐
-               ▼                 ▼
-              KBL         Catalog sources
-             (XSD)       (RDF, XSD, table;
-               │         e.g. QUDT, DPPO,
-               │               VEC)
-               │                 │
-               └─────────┬───────┘
+                        ▼
+                 Catalog sources
+           (RDF, XSD, table; e.g. QUDT,
+                 DPPO, VEC, KBL)
+                         │
                          ▼
               Internal Semantic Model
          (concepts, properties, provenance)
@@ -160,7 +157,7 @@ The sources are kept in an immutable tuple. A change builds a new tuple under a 
 
 The Registry uses `can_resolve()` to determine which source is able to resolve a given semantic identifier. If several sources can, the first one in registration order is used.
 
-For suggestions, the Registry asks every registered source for ranked suggestions (`suggest_ranked`, pairs of rank and identifier) and orders them across sources by rank (exact, prefix, substring, see `app/sources/ranking.py`), then alphabetically by identifier. The default `suggest_ranked` of `SemanticSource` gives every result of `suggest` the rank `UNRANKED`; such results come last, in registration order of the sources and in the order each source returned them. The generic source types report ranks; the built-in source KBL does not yet, because it is planned to be replaced by a catalog entry of the generic source types, as QUDT, DPPO and VEC already were.
+For suggestions, the Registry asks every registered source for ranked suggestions (`suggest_ranked`, pairs of rank and identifier) and orders them across sources by rank (exact, prefix, substring, see `app/sources/ranking.py`), then alphabetically by identifier. The default `suggest_ranked` of `SemanticSource` gives every result of `suggest` the rank `UNRANKED`; such results come last, in registration order of the sources and in the order each source returned them. The generic source types report ranks, so all real sources do; only the built-in mock source does not.
 
 If a source fails (e.g. because its source data cannot be loaded), it is skipped and a warning with its source ID is logged, so the suggestions of the other sources are still returned.
 
@@ -207,7 +204,7 @@ Unsupported types are not guessed. Properties with an unsupported type are kept 
 
 ## Fetching and caching (in development)
 
-External content for the generic source types is loaded through two building blocks in `app/fetch/`; the source worker (see below) uses both. The built-in source KBL still loads through its own client.
+External content for the generic source types is loaded through two building blocks in `app/fetch/`; the source worker (see below) uses both.
 
 **`SafeFetcher`** (`safe_fetcher.py`) is a fetch function of the form `fetcher(location, format) -> bytes`:
 
@@ -233,7 +230,7 @@ The catalog in `app/catalog/` holds the generic sources with their configuration
 - Seed list (`seed.json`): sources shipped as an offer. `activate_seed` copies one into the catalog as `approved` once its license is confirmed; `preselect_seed` activates the sources listed in `SEMANTIC_HUB_SEED_SOURCES` at the first start. Nothing is activated automatically otherwise.
 - Download table (`downloads.json`, `downloads.py`): namespace → file location, with an optional format and license note, for namespaces whose file is not at the namespace URL. It is maintained in the repository (empty for now) and read at start (`app.state.downloads`); a broken file only removes its hits. `find_locations` looks up a namespace exactly in catalog sources, seed sources and the table; only RDF configurations carry a namespace.
 - Status changes follow a fixed table: `proposed` → `approved` or `rejected`; `approved` → `loading` or `disabled`; `loading` → `active` or `error`; `active` and `error` → `loading` or `disabled`; `disabled` → `approved`. `rejected` is final. Other changes raise `ValueError`.
-- Source IDs and prefixes of the built-in sources (`mock`, `kbl`; `kbl:`) are reserved.
+- The source ID and prefix of the built-in mock source (`mock`, `mock:`) are reserved.
 
 The **source worker** (`worker.py`) loads catalog sources into the registry in a background thread. At start, all sources with status `approved`, `active`, `error` or `loading` are queued. A queued source is registered at once as a placeholder (`app/sources/unavailable.py`) that answers its terms with 503. Loading reads through the file cache (network only if nothing is cached, or always when reloading) and records each attempt in `source_loads`, including whether it came from the cache. On success the source replaces the placeholder and becomes `active`. A failed first load sets `error` and keeps the placeholder; a failed reload of an active source keeps the previous version active and notes the failure in the status reason. The worker runs in the API process; several API processes would have separate registries.
 
@@ -255,7 +252,7 @@ The context analysis (`POST /api/sources/context`, see [REST API](api.md#context
 
 ## Overlap report (in development)
 
-`app/registry/overlaps.py` builds the report as a pure function `overlap_report(sources, candidate=None)` over pairs of source ID and source, usually `SemanticRegistry.sources()`. A source is compared if it offers `names()` (names per semantic identifier: labels in the configured languages or else the short name for RDF, the name column for tables, the type name for XSD) and `find(reference)` (the semantic identifier of the concept a full IRI or an identifier refers to, exact like `resolve`); `equivalents()` is optional. Equivalence targets that another compared source finds are confirmed; targets that no compared source finds count as external per namespace (`namespace_of`: an IRI up to its last `/` or `#`, an identifier up to its first `:`). Names are compared after the normalization of suggestions (`_normalize` in `ranking.py`). Sources without these methods (the built-in sources) are skipped as `unsupported`, sources that fail to load as `failed` (logged).
+`app/registry/overlaps.py` builds the report as a pure function `overlap_report(sources, candidate=None)` over pairs of source ID and source, usually `SemanticRegistry.sources()`. A source is compared if it offers `names()` (names per semantic identifier: labels in the configured languages or else the short name for RDF, the name column for tables, the type name for XSD) and `find(reference)` (the semantic identifier of the concept a full IRI or an identifier refers to, exact like `resolve`); `equivalents()` is optional. Equivalence targets that another compared source finds are confirmed; targets that no compared source finds count as external per namespace (`namespace_of`: an IRI up to its last `/` or `#`, an identifier up to its first `:`). Names are compared after the normalization of suggestions (`_normalize` in `ranking.py`). Sources without these methods (the built-in mock source) are skipped as `unsupported`, sources that fail to load as `failed` (logged).
 
 The endpoints in `app/api/routes/overlaps.py` (see [REST API](api.md#overlap-report-in-development)) take the registry from `app.state.registry`. With a candidate, only pairs with it are reported, and the other sources look for their targets only in the candidate. A candidate that is not registered is built with `create_source` and loaded before the report, so that its errors are answered with 422 instead of being skipped. The preview does not include overlaps, so it stays fast.
 
@@ -304,7 +301,7 @@ Semantic-Hub/
 │   │   ├── models.py               # tables sources and source_loads, status transitions
 │   │   ├── repository.py           # source catalog with prefix conflict check and load records
 │   │   ├── runtime.py              # catalog and worker at application start
-│   │   ├── seed.json               # shipped seed sources (empty for now)
+│   │   ├── seed.json               # shipped seed sources (QUDT, DPPO, VEC, KBL)
 │   │   ├── seed.py                 # seed list: load, activate, preselect
 │   │   └── worker.py               # background loading of catalog sources into the registry
 │   │
@@ -335,12 +332,6 @@ Semantic-Hub/
 │   │   ├── provenance.py           # wrapper adding license, locations and load time to catalog sources
 │   │   ├── ranking.py              # ranking of suggestions (exact, prefix, substring)
 │   │   ├── unavailable.py          # placeholder answering 503 for catalog sources that are not loaded
-│   │   ├── kbl/
-│   │   │   ├── client.py           # loading of the KBL XSD
-│   │   │   ├── parser.py           # XSD parsing
-│   │   │   ├── service.py          # high-level resolution of KBL types and their elements
-│   │   │   ├── mapper.py           # maps resolved types to the internal model
-│   │   │   └── source.py           # KBL semantic source
 │   │   └── generic/                # source types defined by configuration only
 │   │       ├── analyzer.py         # suggests configurations and samples entries for the source preview
 │   │       ├── config_schema.py    # configuration schemas of the RDF, XSD and table source types (Pydantic)

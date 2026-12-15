@@ -4,10 +4,7 @@ services:
     image: semantic-hub:local
     ports:
       - "${SEMANTIC_HUB_PORT:-8000}:8000"
-    # Source URLs: if a variable is not set or empty, the application uses the
-    # default online URL. See docs/development.md.
     environment:
-      SEMANTIC_HUB_KBL_XSD_URL: ${SEMANTIC_HUB_KBL_XSD_URL:-}
       # Source catalog in the db service; the password comes from .env.
       SEMANTIC_HUB_DATABASE_URL: postgresql+pg8000://hub:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env, see .env.example}@db:5432/hub
       SEMANTIC_HUB_SEED_SOURCES: ${SEMANTIC_HUB_SEED_SOURCES:-}

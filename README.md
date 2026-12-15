@@ -31,7 +31,7 @@ The goal is an open and extensible service that resolves semantic identifiers fr
 
 | Source | Based on | Status |
 |---|---|---|
-| KBL | KBL XSD v2.5 SR-1 | implemented, limited scope |
+| KBL | KBL XSD v2.5 SR-1 | seed source (generic XSD type), limited scope |
 | VEC | VEC 2.2.0 OWL ontology | seed source (generic RDF type), limited scope |
 | QUDT | QUDT unit vocabulary (units only) | seed source (generic RDF type), limited scope |
 | DPPO | Digital Product Passport Ontology 0.1 | seed source (generic RDF type), limited scope |
@@ -61,14 +61,14 @@ Run the tests (they also run on every push via GitHub Actions):
 python -m pytest
 ```
 
-The sources load their data from the internet on first use. For offline use, local copies can be configured; see [docs/development.md](docs/development.md).
+No source is active after the first start: an admin activates the shipped seed sources (QUDT, DPPO, VEC, KBL) on the page "Seed sources" of the web application, or they are listed in `SEMANTIC_HUB_SEED_SOURCES` before the first start (see [docs/development.md](docs/development.md#source-catalog-database-in-development)). Active sources load their data from the internet; offline use is being reworked.
 
 ## Documentation
 
 - [Architecture](docs/architecture.md) – layers, request flow, source interface, registry, resolver, formatters, user accounts and login, project structure
 - [Semantic sources](docs/sources.md) – KBL, VEC, QUDT, DPPO, ECLASS: scope and limitations
 - [REST API](docs/api.md) – endpoints, responses and error codes
-- [Development](docs/development.md) – setup, tests, source URL configuration, user accounts, frontend, offline demo, deployment with Docker
+- [Development](docs/development.md) – setup, tests, user accounts, frontend, demo script, deployment with Docker
 
 ## Planned
 

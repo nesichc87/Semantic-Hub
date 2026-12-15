@@ -9,7 +9,7 @@
     before the first visitor arrives. Finally opens the demo page.
 
 .PARAMETER SourceDir
-          Folder containing kbl2.5-sr1.xsd.
+          Folder with local copies of source data. Currently unused: all sources are catalog sources (see docs/development.md).
 
 .PARAMETER Port
     Port for uvicorn (default: 8000).
@@ -30,12 +30,9 @@ $repoDir = Split-Path -Parent $PSScriptRoot
 $python = Join-Path $repoDir ".venv\Scripts\python.exe"
 $baseUrl = "http://127.0.0.1:$Port"
 
-$sources = [ordered]@{
-    SEMANTIC_HUB_KBL_XSD_URL       = "kbl2.5-sr1.xsd"
-}
+$sources = [ordered]@{}
 
 $warmUpPaths = @(
-    "/api/resolve/kbl:Component",
     "/api/suggest?query=metre"
 )
 
