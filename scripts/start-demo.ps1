@@ -9,9 +9,7 @@
     before the first visitor arrives. Finally opens the demo page.
 
 .PARAMETER SourceDir
-       Folder containing kbl2.5-sr1.xsd, vec-2.2.0-ontology.ttl
-    and the DPPO modules dpp-odp.ttl, dpp-core.ttl, dpp-info.ttl,
-    dpp-comp.ttl and dpp-prov.ttl.
+          Folder containing kbl2.5-sr1.xsd and vec-2.2.0-ontology.ttl.
 
 .PARAMETER Port
     Port for uvicorn (default: 8000).
@@ -37,12 +35,9 @@ $sources = [ordered]@{
     SEMANTIC_HUB_VEC_TTL_URL       = "vec-2.2.0-ontology.ttl"
 }
 
-$dppoModules = @("dpp-odp", "dpp-core", "dpp-info", "dpp-comp", "dpp-prov")
-
 $warmUpPaths = @(
     "/api/resolve/kbl:Component",
     "/api/resolve/vec:PartVersion",
-    "/api/resolve/dppo:dpp-core:ComponentDPP",
     "/api/suggest?query=metre"
 )
 
@@ -60,18 +55,6 @@ foreach ($name in $sources.Keys) {
     Write-Host "$name = $url"
 }
 
-
-# DPPO consists of several modules. Its URL is a template in which the
-# application replaces {module} with the module name.
-foreach ($module in $dppoModules) {
-    $file = Join-Path $SourceDir "$module.ttl"
-    if (-not (Test-Path $file -PathType Leaf)) {
-        throw "Source file not found: $file"
-    }
-}
-$dppoDir = ([System.Uri](Resolve-Path $SourceDir).Path).AbsoluteUri.TrimEnd("/")
-$env:SEMANTIC_HUB_DPPO_TTL_URL = "$dppoDir/{module}.ttl"
-Write-Host "SEMANTIC_HUB_DPPO_TTL_URL = $env:SEMANTIC_HUB_DPPO_TTL_URL"
 
 # Refuse to start if another server already uses the port, because the
 # warm-up would otherwise hit that server and its source configuration.

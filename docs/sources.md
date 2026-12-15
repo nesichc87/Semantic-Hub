@@ -91,18 +91,18 @@ GET /api/resolve/qudt%3Aunit%3AM?format=original
 
 An earlier prototype accessed QUDT via a SPARQL endpoint. A file-based approach was chosen instead to keep the same source pattern as VEC and to resolve against a fixed release within a process. The prototype's fuzzy best-match resolution was not adopted.
 
-## DPPO (implemented, limited scope)
+## DPPO (seed source, limited scope)
 
-DPPO (Digital Product Passport Ontology) is integrated via its OWL ontology, which is published as five Turtle modules (`dpp-odp`, `dpp-core`, `dpp-info`, `dpp-comp`, `dpp-prov`). All modules are loaded into one RDF graph, following the same pattern as VEC. The integration was checked against version 0.1 (26 classes). According to its authors, the ontology is under development and may still change considerably.
+DPPO (Digital Product Passport Ontology) is the fourth real semantic source. It is shipped as a seed source (`dppo` in `app/catalog/seed.json`) of the [generic RDF source type](#generic-rdf-source-type-in-development) and is available once an admin activates it on the page "Seed sources" or it is listed in `SEMANTIC_HUB_SEED_SOURCES` at the first start. Its configuration reproduces the former built-in DPPO source: before that source was removed, both were compared for every class of a local copy, with the same identifiers, names, descriptions, data types and properties, and with the same suggestions for sample queries. The ontology is published as five Turtle modules (`dpp-odp`, `dpp-core`, `dpp-info`, `dpp-comp`, `dpp-prov`) at `https://liusemweb.github.io/DPPO/ontology/<module>/0.1/<module>.ttl`; all modules are loaded into one RDF graph. The integration was checked against version 0.1 (26 classes). According to its authors, the ontology is under development and may still change considerably.
 
 Semantic identifiers use the form `dppo:<module>:<LocalName>`, e.g. `dppo:dpp-core:ComponentDPP` for `http://w3id.org/dppo/ontology/dpp-core/ComponentDPP`. Properties use the same form, e.g. `dppo:dpp-odp:describes`.
 
 **Supported:**
 
-- named OWL classes in the five DPPO modules
+- named OWL classes in the five DPPO modules whose IRI has the form `<module>/<Name>` (`max_path_segments: 2`)
 - properties attached via `rdfs:domain`, including inherited properties via `rdfs:subClassOf` across modules; inherited properties come first
 - names from the local name of the class or property, as for VEC
-- definitions from `rdfs:comment` for classes and properties (English or language-neutral comments preferred)
+- definitions from `rdfs:comment` with the language tag `en` or without a tag, for classes and properties; leading and trailing whitespace is removed
 - data types from `rdfs:range`; XSD ranges are normalized to the `xs:` prefix
 - exact, case-sensitive class resolution
 - case-insensitive search of class names for suggestions
@@ -112,12 +112,13 @@ Semantic identifiers use the form `dppo:<module>:<LocalName>`, e.g. `dppo:dpp-co
 
 - Only classes can be resolved.
 - Properties whose domain is a blank node (e.g. `owl:unionOf`) are not included.
-- IRIs that do not fit the identifier scheme (version 0.1 contains a few IRIs with a version segment, e.g. `.../dpp-info/0.1/CompositionInformation`) are not resolvable and not suggested.
+- IRIs with more path segments (version 0.1 contains an IRI with a version segment, `.../dpp-info/0.1/CompositionInformation`) are neither resolvable nor suggested; as a property range they are returned as the full IRI.
+- Only English or untagged comments are used.
 - In version 0.1, most properties have no `rdfs:range`, so they are returned with `data_type: null`.
-- The modules are loaded remotely on first use and then kept in memory for the lifetime of the process.
+- The modules are loaded by the source worker when the source becomes active, through the file cache (see [Architecture](architecture.md#fetching-and-caching-in-development)), and then kept in memory.
 - This is not a complete DPPO implementation.
 
-**License:** not yet clarified. The ontology files refer to a license file that could not be retrieved. No DPPO data is included in this repository.
+**License:** CC BY 4.0 since 30 June 2026 (repository `LiUSemWeb/DPPO`, branch `dev`, commit `9d32c91` "update license to CC by 4.0", which also updates `dcterms:license` in all five module files). The published copies under `liusemweb.github.io` still name the older license link (checked 15 December 2026). The seed entry states the license as "CC BY 4.0 (Digital Product Passport Ontology, LiUSemWeb/DPPO)"; activating the source confirms it. No DPPO data is included in this repository.
 
 ## Generic RDF source type (in development)
 
