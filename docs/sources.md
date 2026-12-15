@@ -30,9 +30,9 @@ Semantic identifiers use the form `kbl:<TypeName>` for concepts and `kbl:<TypeNa
 - The XSD is loaded on first use and then kept in memory for the lifetime of the process. There is no persistent cache yet; without network access, a local copy must be configured (see [Development](development.md#configuring-source-urls)).
 - This is not a complete KBL implementation.
 
-## VEC (implemented, limited scope)
+## VEC (seed source, limited scope)
 
-VEC is the second real semantic source. It is integrated via the VEC 2.2.0 OWL ontology (Turtle), not the VEC XSD. This keeps KBL (XSD-based) and the ontology-based sources (VEC, QUDT, DPPO) on their natural representation.
+VEC is the second real semantic source. It is shipped as a seed source (`vec` in `app/catalog/seed.json`) of the [generic RDF source type](#generic-rdf-source-type-in-development) and is available once an admin activates it on the page "Seed sources" or it is listed in `SEMANTIC_HUB_SEED_SOURCES` at the first start. Its configuration reproduces the former built-in VEC source: before that source was removed, both were compared for every class of a local copy, with the same identifiers, names, data types and properties, and with the same suggestions for sample queries; the only difference were empty descriptions (see below). It is integrated via the VEC 2.2.0 OWL ontology in Turtle (`https://ecad-wiki.prostep.org/specifications/vec/v220/vec-2.2.0-ontology.ttl`), not the VEC XSD. This keeps KBL (XSD-based) and the ontology-based sources (VEC, QUDT, DPPO) on their natural representation.
 
 Semantic identifiers use the form `vec:<ClassName>` for concepts. Properties keep their ontology-native identifiers, e.g. `vec:PartVersion` and `vec:partVersionPartNumber`. Unlike KBL, property identifiers are therefore not composed from the concept name.
 
@@ -41,7 +41,7 @@ Semantic identifiers use the form `vec:<ClassName>` for concepts. Properties kee
 - named OWL classes in the VEC namespace
 - properties attached via `rdfs:domain`
 - inherited properties via `rdfs:subClassOf`; inherited properties come first, starting with the most general base class
-- definitions from `rdfs:comment` for classes and properties (English or language-neutral comments preferred)
+- definitions from `rdfs:comment` with the language tag `en` or without a tag, for classes and properties; leading and trailing whitespace is removed
 - data types from `rdfs:range`; XSD ranges are normalized to the `xs:` prefix (e.g. `xs:string`)
 - exact, case-sensitive class resolution
 - case-insensitive search of class names for suggestions
@@ -54,8 +54,12 @@ Semantic identifiers use the form `vec:<ClassName>` for concepts. Properties kee
 - Object properties have a class as range (e.g. `vec:AliasIdentification`); they are returned with `data_type: null` in the `iec61360` format.
 - If a property has several ranges, the first one (sorted) is used.
 - `unit` is not evaluated and currently `null`.
-- The ontology is loaded remotely on first use and then kept in memory for the lifetime of the process.
+- Only English or untagged comments are used.
+- Empty `rdfs:comment` literals are not used as definitions. The former built-in source returned them as an empty text; the seed source returns `null` instead (18 properties and 1 class in version 2.2.0) or, where a property also has a non-empty comment, that comment (1 property).
+- The ontology is loaded by the source worker when the source becomes active, through the file cache (see [Architecture](architecture.md#fetching-and-caching-in-development)), and then kept in memory.
 - This is not a complete VEC implementation.
+
+**License:** The repository `prostep-ivip-e-V/vec` states that the VEC and the content of the ECAD wiki are published under the MIT License, unless stated otherwise for specific content; the ECAD wiki pages show a CC BY 4.0 notice, and the ontology file itself names no license. The seed entry states the license as "MIT (VEC, prostep ivip e.V.)"; activating the source confirms it. No VEC data is included in this repository.
 
 An earlier student prototype mapping the VEC ontology to IEC 61360 served as a reference for the mapping of `rdfs:label`/`rdfs:comment`. Its fuzzy best-match resolution was intentionally not adopted: resolution remains exact, fuzzy matching is limited to suggestions.
 
@@ -122,7 +126,7 @@ Semantic identifiers use the form `dppo:<module>:<LocalName>`, e.g. `dppo:dpp-co
 
 ## Generic RDF source type (in development)
 
-A source can also be defined by configuration only, without source-specific code. The generic RDF source type (`app/sources/generic/`) reads Turtle, JSON-LD or RDF/XML. `create_source` builds it from a catalog entry of the form `{"type": "rdf", "config": {...}}`. It is not yet used by the API; the sources above are unchanged.
+A source can also be defined by configuration only, without source-specific code. The generic RDF source type (`app/sources/generic/`) reads Turtle, JSON-LD or RDF/XML. `create_source` builds it from a catalog entry of the form `{"type": "rdf", "config": {...}}`. The seed sources QUDT, DPPO and VEC use it.
 
 **Configuration (main options):**
 
@@ -146,7 +150,6 @@ A source can also be defined by configuration only, without source-specific code
 
 **Current limitations:**
 
-- Not yet used by the API; there is no source catalog yet.
 - Property paths and query-based descriptions are not supported.
 - Full IRIs are not accepted as identifiers.
 

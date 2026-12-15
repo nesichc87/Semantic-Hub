@@ -9,7 +9,7 @@
     before the first visitor arrives. Finally opens the demo page.
 
 .PARAMETER SourceDir
-          Folder containing kbl2.5-sr1.xsd and vec-2.2.0-ontology.ttl.
+          Folder containing kbl2.5-sr1.xsd.
 
 .PARAMETER Port
     Port for uvicorn (default: 8000).
@@ -32,12 +32,10 @@ $baseUrl = "http://127.0.0.1:$Port"
 
 $sources = [ordered]@{
     SEMANTIC_HUB_KBL_XSD_URL       = "kbl2.5-sr1.xsd"
-    SEMANTIC_HUB_VEC_TTL_URL       = "vec-2.2.0-ontology.ttl"
 }
 
 $warmUpPaths = @(
     "/api/resolve/kbl:Component",
-    "/api/resolve/vec:PartVersion",
     "/api/suggest?query=metre"
 )
 

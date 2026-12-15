@@ -26,7 +26,7 @@ python -m pytest
 
 The tests also run automatically on every push and pull request (GitHub Actions, `.github/workflows/tests.yml`).
 
-Note: The KBL and VEC sources load their source data (KBL XSD, VEC ontology) from the prostep ECAD wiki on first use; seed sources such as the QUDT units or the DPPO modules are loaded from their location (e.g. qudt.org, liusemweb.github.io) once they are active in the catalog. Resolving these identifiers therefore requires network access; KBL-related tests may require it as well. The VEC tests use a small self-written vocabulary and run without network access. The QUDT and DPPO seed sources are checked with real data only when `SEMANTIC_HUB_TEST_SOURCES_DIR` points to a folder with `qudt-unit.ttl` or the five DPPO modules (`dpp-odp.ttl`, `dpp-core.ttl`, `dpp-info.ttl`, `dpp-comp.ttl`, `dpp-prov.ttl`); otherwise these tests are skipped.
+Note: The KBL source loads its source data (KBL XSD) from the prostep ECAD wiki on first use; seed sources such as the QUDT units, the DPPO modules or the VEC ontology are loaded from their location (e.g. qudt.org, liusemweb.github.io, ecad-wiki.prostep.org) once they are active in the catalog. Resolving these identifiers therefore requires network access; KBL-related tests may require it as well. The QUDT, DPPO and VEC seed sources are checked with real data only when `SEMANTIC_HUB_TEST_SOURCES_DIR` points to a folder with `qudt-unit.ttl`, the five DPPO modules (`dpp-odp.ttl`, `dpp-core.ttl`, `dpp-info.ttl`, `dpp-comp.ttl`, `dpp-prov.ttl`) or `vec-2.2.0-ontology.ttl`; otherwise these tests are skipped.
 
 To run without network access, local copies of the source data can be configured (see below).
 
@@ -37,17 +37,16 @@ The source URLs can be overridden with environment variables. If a variable is n
 | Variable | Source | Default |
 |---|---|---|
 | `SEMANTIC_HUB_KBL_XSD_URL` | KBL XSD | `https://ecad-wiki.prostep.org/specifications/kbl/v25-sr1/kbl2.5-sr1.xsd` |
-| `SEMANTIC_HUB_VEC_TTL_URL` | VEC ontology | `https://ecad-wiki.prostep.org/specifications/vec/v220/vec-2.2.0-ontology.ttl` |
 
 The variables are read when the application starts, so they must be set before the server is started. Local copies can be configured as `file://` URLs, e.g. in PowerShell:
 
 ```
-$env:SEMANTIC_HUB_VEC_TTL_URL = "file:///C:/sources/vec-2.2.0-ontology.ttl"
+$env:SEMANTIC_HUB_KBL_XSD_URL = "file:///C:/sources/kbl2.5-sr1.xsd"
 uvicorn app.main:app
 ```
 
 
-A local copy must have the same format as the online source (XSD for KBL, Turtle for VEC). Local copies of source data are not part of this repository; the licenses of the respective sources apply (see [Semantic sources](sources.md)).
+A local copy must have the same format as the online source (XSD for KBL). Local copies of source data are not part of this repository; the licenses of the respective sources apply (see [Semantic sources](sources.md)).
 
 ## Source catalog database (in development)
 
@@ -114,9 +113,9 @@ The application calls the API only through `src/api.ts`, which sends the CSRF to
 
 ## Running the demo offline
 
-`scripts/start-demo.ps1` (Windows PowerShell) starts the application with local copies of the built-in sources KBL and VEC and loads them before the first request, so that the first visitor does not have to wait for the source data to be parsed.
+`scripts/start-demo.ps1` (Windows PowerShell) starts the application with a local copy of the built-in source KBL and loads it before the first request, so that the first visitor does not have to wait for the source data to be parsed.
 
-The script expects a folder containing `kbl2.5-sr1.xsd` and `vec-2.2.0-ontology.ttl`. QUDT and DPPO are seed sources now and are not loaded by the script yet; they are available only while they are active in the catalog and, like every catalog source, are fetched from their location or read from the file cache. It
+The script expects a folder containing `kbl2.5-sr1.xsd`. QUDT, DPPO and VEC are seed sources now and are not loaded by the script yet; they are available only while they are active in the catalog and, like every catalog source, are fetched from their location or read from the file cache. It
 
 1. checks that the source files exist and sets the source URL variables to the corresponding `file://` URLs,
 2. refuses to start if a server is already running on the port,
@@ -132,7 +131,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start-demo.ps1 -SourceDir <fo
 
 ## Deployment
 
-The Semantic Hub runs as two Docker containers: `semantic-hub` with the FastAPI application (resolver, registry, the four built-in sources, demo page) and `db` with PostgreSQL for the source catalog. A third container, `frontend`, is optional: nginx serves the web application and forwards `/api` to `semantic-hub`; it is only started with the Compose profile `frontend`. The images only package the state of the checked-out tag; they contain no source data.
+The Semantic Hub runs as two Docker containers: `semantic-hub` with the FastAPI application (resolver, registry, the built-in source KBL, demo page) and `db` with PostgreSQL for the source catalog. A third container, `frontend`, is optional: nginx serves the web application and forwards `/api` to `semantic-hub`; it is only started with the Compose profile `frontend`. The images only package the state of the checked-out tag; they contain no source data.
 
 ```
 ┌──────────────────────────┐      ┌──────────────────────────────┐      ┌──────────────────────┐
@@ -167,13 +166,13 @@ Behind the frontend, the application takes the client address (used by the login
 ```
 docker compose ps
 curl http://localhost:8000/health
-curl "http://localhost:8000/api/resolve/vec:PartVersion"
+curl "http://localhost:8000/api/resolve/kbl:Component"
 ```
 
 - `docker compose ps` shows the state `healthy` once the health check on `/health` succeeds.
-- `/health` returns `{"status": "ok", "database": "ok"}`. If the catalog database cannot be reached, it returns 503 with `{"status": "degraded", "database": "unavailable"}`, and the container is reported as `unhealthy`; the demo page and the built-in sources keep working.
+- `/health` returns `{"status": "ok", "database": "ok"}`. If the catalog database cannot be reached, it returns 503 with `{"status": "degraded", "database": "unavailable"}`, and the container is reported as `unhealthy`; the demo page and the built-in source KBL keeps working.
 - The demo page is at `http://localhost:8000/ui/`, Swagger UI at `http://localhost:8000/docs`.
-- With the profile `frontend`, `docker compose --profile frontend ps` also lists `frontend`. `http://localhost:8080/` shows the web application, and `http://localhost:8080/api/resolve/vec:PartVersion` reaches the API through nginx.
+- With the profile `frontend`, `docker compose --profile frontend ps` also lists `frontend`. `http://localhost:8080/` shows the web application, and `http://localhost:8080/api/resolve/kbl:Component` reaches the API through nginx.
 - The sources load their data on first use, so the first request per source takes longer. A source that cannot be loaded returns 503 and does not affect the others.
 
 ### User accounts

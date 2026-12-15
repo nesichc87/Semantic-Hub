@@ -64,6 +64,38 @@
           "description": "rdfs:comment"
         }
       }
+        }
+  },
+  {
+    "id": "vec",
+    "description": "VEC 2.2.0 ontology (http://www.prostep.org/ontologies/ecad/2024/03/vec#)",
+    "license": "MIT (VEC, prostep ivip e.V.)",
+    "entry": {
+      "type": "rdf",
+      "config": {
+        "id": "vec",
+        "prefix": "vec:",
+        "namespace": "http://www.prostep.org/ontologies/ecad/2024/03/vec#",
+        "locations": ["https://ecad-wiki.prostep.org/specifications/vec/v220/vec-2.2.0-ontology.ttl"],
+        "format": "turtle",
+        "prefixes": {
+          "owl": "http://www.w3.org/2002/07/owl#",
+          "rdfs": "http://www.w3.org/2000/01/rdf-schema#"
+        },
+        "types": ["owl:Class"],
+        "description": ["rdfs:comment"],
+        "languages": ["en", null],
+        "language_order": "merged",
+        "name_from": "local_name",
+        "whitespace": "strip",
+        "compact": {"http://www.w3.org/2001/XMLSchema#": "xs:"},
+        "properties": {
+          "domain": "rdfs:domain",
+          "superclass": "rdfs:subClassOf",
+          "range": "rdfs:range",
+          "description": "rdfs:comment"
+        }
+      }
     }
   }
 ]
