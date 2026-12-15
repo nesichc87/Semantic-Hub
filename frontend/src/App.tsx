@@ -5,6 +5,7 @@ import AddSourcePage from './pages/AddSourcePage'
 import LoginPage from './pages/LoginPage'
 import OverlapsPage from './pages/OverlapsPage'
 import SeedSourcesPage from './pages/SeedSourcesPage'
+import SettingsPage from './pages/SettingsPage'
 import SourceDetailPage from './pages/SourceDetailPage'
 import SourcesPage from './pages/SourcesPage'
 import MainNav from './components/MainNav'
@@ -26,6 +27,7 @@ function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/seed-sources" element={<SeedSourcesPage />} />
           <Route path="/overlaps" element={<OverlapsPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
         </Routes>
       </main>
     </AuthProvider>

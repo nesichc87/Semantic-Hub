@@ -206,3 +206,14 @@ test('hides the overlaps link from other users', async () => {
   await screen.findByText('bob')
   expect(screen.queryByRole('link', { name: 'Overlaps' })).toBeNull()
 })
+
+test('shows the settings link to admins', async () => {
+  renderAt('/sources', { '/api/auth/me': ALICE, '/api/sources': SOURCES })
+  expect((await screen.findByRole('link', { name: 'Settings' })).getAttribute('href')).toBe('/settings')
+})
+
+test('hides the settings link from other users', async () => {
+  renderAt('/sources', { '/api/auth/me': BOB, '/api/sources': SOURCES })
+  await screen.findByText('bob')
+  expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull()
+})
