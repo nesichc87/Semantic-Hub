@@ -233,10 +233,10 @@ test('reports the message of a rejected preview', async () => {
   expect(alert.textContent).toBe(`The preview failed: ${detail}`)
 })
 
-test('falls back to the status for structured validation errors', async () => {
+test('shows the messages of structured validation errors', async () => {
   await submitPreview(() => jsonResponse(422, { detail: [{ msg: 'Field required' }] }))
   const alert = await screen.findByRole('alert')
-  expect(alert.textContent).toBe('The preview failed (status 422).')
+  expect(alert.textContent).toBe('The preview failed: Field required')
 })
 
 test('tells users when proposing sources was disabled meanwhile', async () => {
