@@ -25,9 +25,9 @@ from app.registry.registry import SemanticRegistry
 logger = logging.getLogger(__name__)
 
 # Prefixes of the built-in sources, which are not part of the catalog yet.
-BUILTIN_PREFIXES = ("kbl:", "vec:", "qudt:unit:", "dppo:")
+BUILTIN_PREFIXES = ("kbl:", "vec:", "dppo:")
 # Registry IDs of the built-in sources; catalog sources must not reuse them.
-BUILTIN_IDS = ("mock", "kbl", "vec", "qudt", "dppo")
+BUILTIN_IDS = ("mock", "kbl", "vec", "dppo")
 
 
 @dataclass

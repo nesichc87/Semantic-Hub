@@ -1,14 +1,12 @@
 import pytest
 
 from app.sources.kbl.client import KBLClient
-from app.sources.qudt.client import QUDTClient
 from app.sources.vec.client import VECClient
 
 
 CLIENTS = [
     pytest.param(KBLClient, "get_xsd", id="kbl"),
     pytest.param(VECClient, "get_ttl", id="vec"),
-    pytest.param(QUDTClient, "get_ttl", id="qudt"),
 ]
 
 

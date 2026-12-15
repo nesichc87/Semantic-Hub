@@ -2,6 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.auth.dependencies import CSRF_COOKIE, CSRF_HEADER
+from app.catalog.seed import DEFAULT_SEED_PATH, load_seed
 from app.fetch.safe_fetcher import SafeFetcher
 from app.main import app
 from app.api.routes import semantic
@@ -124,7 +125,9 @@ def test_seed_sources_are_available_while_app_is_running(tmp_path, monkeypatch):
         response = client.get("/api/seed-sources")
 
     assert response.status_code == 200
-    assert response.json() == []
+    ids = [item["id"] for item in response.json()]
+    assert ids
+    assert ids == [seed.id for seed in load_seed(DEFAULT_SEED_PATH)]
     assert app.state.seeds is None
 
 
