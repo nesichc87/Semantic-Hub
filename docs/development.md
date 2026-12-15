@@ -26,27 +26,9 @@ python -m pytest
 
 The tests also run automatically on every push and pull request (GitHub Actions, `.github/workflows/tests.yml`).
 
-Note: The KBL source loads its source data (KBL XSD) from the prostep ECAD wiki on first use; seed sources such as the QUDT units, the DPPO modules or the VEC ontology are loaded from their location (e.g. qudt.org, liusemweb.github.io, ecad-wiki.prostep.org) once they are active in the catalog. Resolving these identifiers therefore requires network access; KBL-related tests may require it as well. The QUDT, DPPO and VEC seed sources are checked with real data only when `SEMANTIC_HUB_TEST_SOURCES_DIR` points to a folder with `qudt-unit.ttl`, the five DPPO modules (`dpp-odp.ttl`, `dpp-core.ttl`, `dpp-info.ttl`, `dpp-comp.ttl`, `dpp-prov.ttl`) or `vec-2.2.0-ontology.ttl`; otherwise these tests are skipped.
+Note: Seed sources such as the QUDT units, the DPPO modules, the VEC ontology or the KBL schema are loaded from their location (e.g. qudt.org, liusemweb.github.io, ecad-wiki.prostep.org) once they are active in the catalog. Resolving these identifiers therefore requires network access. The seed sources are checked with real data only when `SEMANTIC_HUB_TEST_SOURCES_DIR` points to a folder with `qudt-unit.ttl`, the five DPPO modules (`dpp-odp.ttl`, `dpp-core.ttl`, `dpp-info.ttl`, `dpp-comp.ttl`, `dpp-prov.ttl`), `vec-2.2.0-ontology.ttl` or `kbl2.5-sr1.xsd`; otherwise these tests are skipped.
 
-To run without network access, local copies of the source data can be configured (see below).
-
-## Configuring source URLs
-
-The source URLs can be overridden with environment variables. If a variable is not set or empty, the default online URL is used.
-
-| Variable | Source | Default |
-|---|---|---|
-| `SEMANTIC_HUB_KBL_XSD_URL` | KBL XSD | `https://ecad-wiki.prostep.org/specifications/kbl/v25-sr1/kbl2.5-sr1.xsd` |
-
-The variables are read when the application starts, so they must be set before the server is started. Local copies can be configured as `file://` URLs, e.g. in PowerShell:
-
-```
-$env:SEMANTIC_HUB_KBL_XSD_URL = "file:///C:/sources/kbl2.5-sr1.xsd"
-uvicorn app.main:app
-```
-
-
-A local copy must have the same format as the online source (XSD for KBL). Local copies of source data are not part of this repository; the licenses of the respective sources apply (see [Semantic sources](sources.md)).
+Offline use is being reworked: no source reads local copies at the moment (see [Running the demo offline](#running-the-demo-offline)).
 
 ## Source catalog database (in development)
 
@@ -64,7 +46,7 @@ Migrations are part of the application (`app/catalog/migrations`) and are run fr
 
 | Variable | Meaning |
 |---|---|
-| `SEMANTIC_HUB_SEED_SOURCES` | Comma-separated IDs of shipped seed sources to activate at the first start (only if the catalog is empty). Setting it confirms the licenses of these sources. The shipped seed list is currently empty. |
+| `SEMANTIC_HUB_SEED_SOURCES` | Comma-separated IDs of shipped seed sources to activate at the first start (only if the catalog is empty). Setting it confirms the licenses of these sources. The shipped seed list offers `qudt`, `dppo`, `vec` and `kbl`. |
 
 ## User accounts (in development)
 
@@ -113,15 +95,12 @@ The application calls the API only through `src/api.ts`, which sends the CSRF to
 
 ## Running the demo offline
 
-`scripts/start-demo.ps1` (Windows PowerShell) starts the application with a local copy of the built-in source KBL and loads it before the first request, so that the first visitor does not have to wait for the source data to be parsed.
+`scripts/start-demo.ps1` (Windows PowerShell) starts the application and opens the demo page. All sources are seed sources now; they are available only while they are active in the catalog and, like every catalog source, are fetched from their location or read from the file cache. The script does not load local copies any more; its parameter `-SourceDir` is still required but unused until the script is reworked. It
 
-The script expects a folder containing `kbl2.5-sr1.xsd`. QUDT, DPPO and VEC are seed sources now and are not loaded by the script yet; they are available only while they are active in the catalog and, like every catalog source, are fetched from their location or read from the file cache. It
-
-1. checks that the source files exist and sets the source URL variables to the corresponding `file://` URLs,
-2. refuses to start if a server is already running on the port,
-3. starts uvicorn in a separate window, using the Python interpreter from `.venv`,
-4. waits until `/health` responds and resolves one identifier per source,
-5. opens the demo page in the browser.
+1. refuses to start if a server is already running on the port,
+2. starts uvicorn in a separate window, using the Python interpreter from `.venv`,
+3. waits until `/health` responds and requests one suggestion,
+4. opens the demo page in the browser.
 
 ```
 powershell -ExecutionPolicy Bypass -File .\scripts\start-demo.ps1 -SourceDir <folder with local copies>
@@ -131,7 +110,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start-demo.ps1 -SourceDir <fo
 
 ## Deployment
 
-The Semantic Hub runs as two Docker containers: `semantic-hub` with the FastAPI application (resolver, registry, the built-in source KBL, demo page) and `db` with PostgreSQL for the source catalog. A third container, `frontend`, is optional: nginx serves the web application and forwards `/api` to `semantic-hub`; it is only started with the Compose profile `frontend`. The images only package the state of the checked-out tag; they contain no source data.
+The Semantic Hub runs as two Docker containers: `semantic-hub` with the FastAPI application (resolver, registry, catalog sources, demo page) and `db` with PostgreSQL for the source catalog. A third container, `frontend`, is optional: nginx serves the web application and forwards `/api` to `semantic-hub`; it is only started with the Compose profile `frontend`. The images only package the state of the checked-out tag; they contain no source data.
 
 ```
 ┌──────────────────────────┐      ┌──────────────────────────────┐      ┌──────────────────────┐
@@ -142,7 +121,7 @@ The Semantic Hub runs as two Docker containers: `semantic-hub` with the FastAPI 
 └──────────────────────────┘      └──────────────────────────────┘      └──────────────────────┘
 ```
 
-Requirements: Docker with Docker Compose v2, and network access to the source servers (prostep ECAD wiki, qudt.org, liusemweb.github.io) unless local copies are configured (see below).
+Requirements: Docker with Docker Compose v2, and network access to the servers of the active sources (e.g. prostep ECAD wiki, qudt.org, liusemweb.github.io).
 
 ### Start
 
@@ -170,7 +149,7 @@ curl "http://localhost:8000/api/resolve/kbl:Component"
 ```
 
 - `docker compose ps` shows the state `healthy` once the health check on `/health` succeeds.
-- `/health` returns `{"status": "ok", "database": "ok"}`. If the catalog database cannot be reached, it returns 503 with `{"status": "degraded", "database": "unavailable"}`, and the container is reported as `unhealthy`; the demo page and the built-in source KBL keeps working.
+- `/health` returns `{"status": "ok", "database": "ok"}`. If the catalog database cannot be reached, it returns 503 with `{"status": "degraded", "database": "unavailable"}`, and the container is reported as `unhealthy`; the demo page keeps working, but no catalog source is available.
 - The demo page is at `http://localhost:8000/ui/`, Swagger UI at `http://localhost:8000/docs`.
 - With the profile `frontend`, `docker compose --profile frontend ps` also lists `frontend`. `http://localhost:8080/` shows the web application, and `http://localhost:8080/api/resolve/kbl:Component` reaches the API through nginx.
 - The sources load their data on first use, so the first request per source takes longer. A source that cannot be loaded returns 503 and does not affect the others.
@@ -185,28 +164,9 @@ docker compose exec semantic-hub python -m app.cli create-user <name> --role adm
 
 The other commands work the same way (see [User accounts](#user-accounts-in-development)).
 
-### Source URLs and local copies
+### Local copies
 
-The source URLs are passed to the container through the environment variables described in "Configuring source URLs". If they are not set, the default online URLs are used. They can be set in the shell or in a `.env` file next to `docker-compose.yml`.
-
-For use without internet access, put the local copies into one folder (same file names as for `scripts/start-demo.ps1`). Build the image once while online, then start with the override file and without `--build`:
-
-```
-docker compose build
-SEMANTIC_HUB_SOURCE_DIR=/path/to/sources docker compose -f docker-compose.yml -f docker-compose.local-sources.yml up -d
-```
-
-In PowerShell:
-
-```
-docker compose build
-$env:SEMANTIC_HUB_SOURCE_DIR = "C:\sources"
-docker compose -f docker-compose.yml -f docker-compose.local-sources.yml up -d
-```
-
-Starting with `--build` requires network access even if all image layers are cached, because Docker looks up the base image `python:3.13-slim` in the registry.
-
-The folder is mounted read-only into the container. Local copies of source data are not part of this repository; the licenses of the respective sources apply (see [Semantic sources](sources.md)).
+No source reads local copies at the moment: all sources are catalog sources, loaded from their location and kept in the volume `cache-data`. `docker-compose.local-sources.yml` still mounts a folder of local copies, but nothing uses it until the offline setup is reworked.
 
 ### Logs, restart, stop
 

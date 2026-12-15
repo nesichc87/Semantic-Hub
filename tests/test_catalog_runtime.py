@@ -65,10 +65,10 @@ def test_init_reports_unreachable_database_instead_of_raising(tmp_path):
 
 
 def test_builtin_prefixes_are_reserved(ok_state):
-    assert set(BUILTIN_PREFIXES) == {"kbl:"}
+    assert set(BUILTIN_PREFIXES) == {"mock:"}
 
     with pytest.raises(CatalogConflictError):
-        ok_state.catalog.add(rdf_entry("other", "kbl:x:"))
+        ok_state.catalog.add(rdf_entry("other", "mock:x:"))
 
 
 def test_init_preselects_seed_sources(tmp_path, catalog_url):
@@ -104,10 +104,10 @@ def test_failed_preselection_keeps_catalog_usable(tmp_path, catalog_url, caplog)
         state.close()
 
 def test_builtin_source_ids_are_reserved(ok_state):
-    assert set(BUILTIN_IDS) == {"mock", "kbl"}
+    assert set(BUILTIN_IDS) == {"mock"}
 
     with pytest.raises(CatalogConflictError):
-        ok_state.catalog.add(rdf_entry("kbl", "x:"))
+        ok_state.catalog.add(rdf_entry("mock", "x:"))
 
 def test_start_worker_loads_only_loadable_sources(tmp_path, catalog_url):
     state = init_catalog({"SEMANTIC_HUB_DATABASE_URL": catalog_url})

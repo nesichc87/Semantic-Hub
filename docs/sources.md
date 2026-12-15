@@ -4,18 +4,17 @@
 
 The Semantic Hub is intended to work with heterogeneous semantic resources.
 
-## KBL (implemented, limited scope)
+## KBL (seed source, limited scope)
 
-KBL is the first real semantic source. The source evaluates the KBL XSD v2.5 SR-1 schema, i.e. the type definitions, not KBL instance documents.
+KBL is the first real semantic source. It is shipped as a seed source (`kbl` in `app/catalog/seed.json`) of the [generic XSD source type](#generic-xsd-source-type-in-development) and is available once an admin activates it on the page "Seed sources" or it is listed in `SEMANTIC_HUB_SEED_SOURCES` at the first start. Its configuration reproduces the former built-in KBL source: before that source was removed, both were compared for every named type of a local copy (104 complex and 19 simple types), with the same identifiers, names, descriptions, data types and properties, and with the same suggestions for sample queries; there was no difference. The source evaluates the KBL XSD v2.5 SR-1 schema (`https://ecad-wiki.prostep.org/specifications/kbl/v25-sr1/kbl2.5-sr1.xsd`), i.e. the type definitions, not KBL instance documents.
 
 Semantic identifiers use the form `kbl:<TypeName>` for concepts and `kbl:<TypeName>:<ElementName>` for properties, e.g. `kbl:Component` and `kbl:Component:Part_number`.
 
 **Supported:**
 
 - named simple and complex XSD types
-- complex type inheritance, including inherited elements
-- simple type restrictions, resolved down to the built-in XSD type
-- simple types are returned as concepts without properties; their base type is kept as the concept's `data_type`
+- complex type inheritance, including inherited elements; inherited elements come first
+- simple types are returned as concepts without properties; the base of their restriction is kept as the concept's `data_type`, one level only (e.g. `kbl:SI_unit_name` → `xs:string`)
 - exact, case-sensitive resolution of type names
 - case-insensitive search of named types for suggestions
 - source provenance for concepts and properties
@@ -25,10 +24,12 @@ Semantic identifiers use the form `kbl:<TypeName>` for concepts and `kbl:<TypeNa
 - Only the XSD constructs listed above are supported. The goal is not to support every possible XSD structure.
 - Types that cannot be resolved are not guessed. They are kept as a type reference (`original`) or returned with `data_type: null` (`iec61360`).
 - Numeric XSD types are not mapped to an IEC 61360 data type, because the semantic context is missing.
-- `definition` is `null` for KBL. The KBL XSD v2.5 SR-1 contains no descriptive documentation: its `xs:documentation` entries are exclusively reference hints on `IDREF`/`IDREFS` elements (e.g. "ref to External_reference"). These are not definitions and are currently not evaluated.
+- `definition` is `null` for KBL. The KBL XSD v2.5 SR-1 contains no descriptive documentation: its `xs:documentation` entries are exclusively reference hints on `IDREF`/`IDREFS` elements (e.g. "ref to External_reference"). These are not definitions; the seed entry therefore leaves `documentation` off.
 - `unit` is `null` for KBL. The KBL schema does not define concrete units: types derived from `Value_with_unit` (e.g. `Numerical_value`) reference a `Unit` object via `xs:IDREF`, so the unit is only determined in a KBL instance document. Since the Semantic Hub evaluates the schema, not instance documents, no unit can be derived.
-- The XSD is loaded on first use and then kept in memory for the lifetime of the process. There is no persistent cache yet; without network access, a local copy must be configured (see [Development](development.md#configuring-source-urls)).
+- The schema is loaded by the source worker when the source becomes active, through the file cache (see [Architecture](architecture.md#fetching-and-caching-in-development)), and then kept in memory.
 - This is not a complete KBL implementation.
+
+**License:** The header of the schema file states the MIT License, "Copyright © 2021 prostep ivip association". The seed entry states the license as "MIT (KBL, prostep ivip association)"; activating the source confirms it. No KBL data is included in this repository.
 
 ## VEC (seed source, limited scope)
 
@@ -155,7 +156,7 @@ A source can also be defined by configuration only, without source-specific code
 
 ## Generic XSD source type (in development)
 
-An XML Schema can also be added by configuration only. The generic XSD source type (`app/sources/generic/xsd.py`) is built by `create_source` from a catalog entry of the form `{"type": "xsd", "config": {...}}`. It is not yet used by the API; the KBL source above is unchanged.
+An XML Schema can also be added by configuration only. The generic XSD source type (`app/sources/generic/xsd.py`) is built by `create_source` from a catalog entry of the form `{"type": "xsd", "config": {...}}`. The seed source KBL uses it.
 
 **Configuration:**
 
@@ -175,7 +176,6 @@ An XML Schema can also be added by configuration only. The generic XSD source ty
 
 **Current limitations:**
 
-- Not yet used by the API; there is no source catalog yet.
 - Imported namespaces without an entry in `import_prefixes` are loaded but not resolvable.
 - Restriction chains of simple types are not followed to the built-in base type.
 

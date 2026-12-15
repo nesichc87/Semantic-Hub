@@ -87,7 +87,7 @@ def test_add_conflicting_source_is_409(auth, catalog_state):
     assert client.post("/api/sources", json=rdf_entry()).status_code == 201
 
     same_id = client.post("/api/sources", json=rdf_entry(prefix="other:"))
-    reserved_prefix = client.post("/api/sources", json=rdf_entry("other", "kbl:"))
+    reserved_prefix = client.post("/api/sources", json=rdf_entry("other", "mock:"))
 
     assert same_id.status_code == 409
     assert reserved_prefix.status_code == 409
@@ -858,13 +858,13 @@ def test_preview_warns_about_reserved_id_and_prefix(auth, catalog_state):
 
     response = client.post(
         "/api/sources/preview",
-        json={"location": VOCAB_URL, "source_id": "kbl", "prefix": "kbl:"},
+        json={"location": VOCAB_URL, "source_id": "mock", "prefix": "mock:"},
     )
 
     assert response.status_code == 200
     assert response.json()["warnings"] == [
-        "Source ID is reserved: kbl",
-        "Prefix 'kbl:' overlaps with 'kbl:' (reserved)",
+        "Source ID is reserved: mock",
+        "Prefix 'mock:' overlaps with 'mock:' (reserved)",
     ]
 
 

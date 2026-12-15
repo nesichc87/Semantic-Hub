@@ -1,7 +1,6 @@
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
-import os
 import logging
 
 
@@ -9,39 +8,11 @@ from app.formatter.original import OriginalFormatter
 from app.registry.registry import SemanticRegistry
 from app.resolver.resolver import SemanticResolver
 from app.sources.mock import MockSemanticSource
-from app.sources.kbl.client import KBLClient
-from app.sources.kbl.parser import KBLParser
-from app.sources.kbl.service import KBLService
-from app.sources.kbl.source import KBLSemanticSource
 from app.formatter.iec61360 import IEC61360Formatter
-from app.config import source_url
 
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
-
-
-KBL_XSD_URL = source_url(
-    os.environ,
-    "SEMANTIC_HUB_KBL_XSD_URL",
-    "https://ecad-wiki.prostep.org/"
-    "specifications/kbl/v25-sr1/kbl2.5-sr1.xsd",
-)
-
-
-# ---------------------------------------------------------------------------
-# KBL source configuration
-# ---------------------------------------------------------------------------
-
-kbl_client = KBLClient(KBL_XSD_URL)
-kbl_parser = KBLParser()
-
-kbl_service = KBLService(
-    client=kbl_client,
-    parser=kbl_parser,
-)
-
-kbl_source = KBLSemanticSource(kbl_service)
 
 
 # ---------------------------------------------------------------------------
@@ -51,7 +22,6 @@ kbl_source = KBLSemanticSource(kbl_service)
 registry = SemanticRegistry()
 
 registry.register("mock", MockSemanticSource())
-registry.register("kbl", kbl_source)
 
 
 resolver = SemanticResolver(registry)
