@@ -92,6 +92,7 @@ button { justify-self: start; font: inherit; font-weight: 600; padding: 8px 16px
 button:disabled { opacity: 0.6; cursor: default; }
 header button { padding: 4px 12px; background: none; color: var(--accent); }
 section > button + button { margin-left: 8px; }
+section > button { margin-bottom: 12px; }
 
 /* Collapsible JSON blocks */
 details { margin-top: 12px; }
