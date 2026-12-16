@@ -131,3 +131,30 @@ test('sends no request for an empty field', () => {
   clickResolve()
   expect(resolveCalls()).toBe(0)
 })
+
+
+test('lists the properties with both data types', async () => {
+  renderAt('/', FOUND)
+  enter('vec:GrommetType')
+  clickResolve()
+  const table = await screen.findByRole('table', { name: 'Properties (1)' })
+  const rows = within(table).getAllByRole('row')
+  expect(rows).toHaveLength(2)
+  const cells = within(rows[1]).getAllByRole('cell').map((cell) => cell.textContent)
+  expect(cells).toEqual(['vec:enumLiteral', 'xs:string', 'STRING', 'null'])
+})
+
+test('shows no property table when the term has none', async () => {
+  const withoutProperties = (answer: { result: object }) => ({
+    ...answer,
+    result: { ...answer.result, properties: [] },
+  })
+  renderAt('/', {
+    [ORIGINAL_URL]: () => jsonResponse(200, withoutProperties(GROMMET_ORIGINAL)),
+    [IEC_URL]: () => jsonResponse(200, withoutProperties(GROMMET_IEC)),
+  })
+  enter('vec:GrommetType')
+  clickResolve()
+  await screen.findByRole('heading', { level: 3, name: 'vec:GrommetType' })
+  expect(screen.queryByRole('table')).toBeNull()
+})

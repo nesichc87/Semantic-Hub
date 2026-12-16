@@ -62,6 +62,43 @@ function Field({ name, value }: { name: string; value: Value }) {
   )
 }
 
+/** A table cell; a missing value is shown as null. */
+function Cell({ value }: { value: Value }) {
+  const missing = value === null || value === undefined
+  return <td className={missing ? 'null' : 'code'}>{missing ? 'null' : value}</td>
+}
+
+/** The properties with their data type in the source and in IEC 61360. */
+function PropertyTable({ original, iec }: Resolved) {
+  if (original.properties.length === 0) {
+    return null
+  }
+  const iecTypes = new Map(iec.properties.map((property) => [property.semantic_id, property.data_type]))
+  return (
+    <table>
+      <caption>Properties ({original.properties.length})</caption>
+      <thead>
+        <tr>
+          <th>semantic_id</th>
+          <th>data_type (source)</th>
+          <th>data_type (IEC 61360)</th>
+          <th>unit</th>
+        </tr>
+      </thead>
+      <tbody>
+        {original.properties.map((property) => (
+          <tr key={property.semantic_id}>
+            <td className="code">{property.semantic_id}</td>
+            <Cell value={property.data_type} />
+            <Cell value={iecTypes.get(property.semantic_id)} />
+            <Cell value={property.unit} />
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
 /** The resolved term in both formats, side by side. */
 function ResolvedView({ original, iec }: Resolved) {
   return (
@@ -96,6 +133,7 @@ function ResolvedView({ original, iec }: Resolved) {
         </article>
       </div>
       <p>null: the source does not give this value; the hub does not guess.</p>
+       <PropertyTable original={original} iec={iec} />
     </>
   )
 }
