@@ -200,3 +200,32 @@ test('offers nothing when no ID differs only in letter case', async () => {
   await screen.findByRole('heading', { level: 3, name: 'vec:grommettype' })
   expect(screen.queryByText(/Did you mean/)).toBeNull()
 })
+
+test('shows the reason when the source is not available', async () => {
+  const unavailable = () => jsonResponse(503, { detail: "Source 'vec' is loading" })
+  renderAt('/', { [ORIGINAL_URL]: unavailable, [IEC_URL]: unavailable })
+  enter('vec:GrommetType')
+  clickResolve()
+  expect((await screen.findByRole('alert')).textContent).toBe("Resolving failed: Source 'vec' is loading")
+})
+
+test('shows the status of other failures', async () => {
+  const failed = () => jsonResponse(500, {})
+  renderAt('/', { [ORIGINAL_URL]: failed, [IEC_URL]: failed })
+  enter('vec:GrommetType')
+  clickResolve()
+  expect((await screen.findByRole('alert')).textContent).toBe('Resolving failed (status 500).')
+})
+
+test('says when the server cannot be reached', async () => {
+  const unreachable = (): Response => {
+    throw new TypeError('Failed to fetch')
+  }
+  renderAt('/', { [ORIGINAL_URL]: unreachable, [IEC_URL]: unreachable })
+  enter('vec:GrommetType')
+  clickResolve()
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Resolving failed: the server could not be reached.',
+  )
+  expect((screen.getByRole('button', { name: 'Resolve' }) as HTMLButtonElement).disabled).toBe(false)
+})

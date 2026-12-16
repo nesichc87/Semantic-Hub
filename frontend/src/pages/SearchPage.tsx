@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { apiFetch } from '../api'
+import { failureText, unreachableText } from '../failures'
 
 /** A property in the format "original". */
 interface OriginalProperty {
@@ -168,6 +169,10 @@ function NotFoundView({
 type Outcome =
   | ({ kind: 'found' } & Resolved)
   | { kind: 'not-found'; semanticId: string; variant: string | null }
+  | { kind: 'failed'; message: string }
+
+/** Text for 403, which the resolve endpoint does not use; failureText needs one. */
+const FORBIDDEN = 'Resolving is not allowed.'
 
 /** Search and exact resolution of semantic IDs; the start page. */
 function SearchPage() {
@@ -216,13 +221,21 @@ function SearchPage() {
         return
       }
       if (!originalResponse.ok || !iecResponse.ok) {
-        setOutcome(null)
+        const failed = originalResponse.ok ? iecResponse : originalResponse
+        const message = await failureText(failed, 'Resolving', [422, 503], FORBIDDEN)
+        if (request === latest.current) {
+          setOutcome({ kind: 'failed', message })
+        }
         return
       }
       const original = ((await originalResponse.json()) as { result: OriginalConcept }).result
       const iec = ((await iecResponse.json()) as { result: IecConcept }).result
       if (request === latest.current) {
         setOutcome({ kind: 'found', original, iec })
+      }
+    } catch {
+      if (request === latest.current) {
+        setOutcome({ kind: 'failed', message: unreachableText('Resolving') })
       }
     } finally {
       if (request === latest.current) {
@@ -269,6 +282,7 @@ function SearchPage() {
       {outcome?.kind === 'not-found' && (
         <NotFoundView semanticId={outcome.semanticId} variant={outcome.variant} onPick={pick} />
       )}
+      {outcome?.kind === 'failed' && <p role="alert">{outcome.message}</p>}
     </section>
   )
 }
