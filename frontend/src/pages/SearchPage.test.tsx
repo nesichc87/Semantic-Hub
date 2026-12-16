@@ -158,3 +158,45 @@ test('shows no property table when the term has none', async () => {
   await screen.findByRole('heading', { level: 3, name: 'vec:GrommetType' })
   expect(screen.queryByRole('table')).toBeNull()
 })
+
+const NOT_FOUND = () => jsonResponse(404, { detail: 'Unknown semantic ID: vec:grommettype' })
+const LOWER_ORIGINAL_URL = '/api/resolve/vec%3Agrommettype?format=original'
+const LOWER_IEC_URL = '/api/resolve/vec%3Agrommettype?format=iec61360'
+const SUGGEST_URL = '/api/suggest?query=grommettype'
+
+test('says that no term has an unknown ID', async () => {
+  renderAt('/', { [LOWER_ORIGINAL_URL]: NOT_FOUND, [LOWER_IEC_URL]: NOT_FOUND })
+  enter('vec:grommettype')
+  clickResolve()
+  expect(await screen.findByRole('heading', { level: 3, name: 'vec:grommettype' })).toBeDefined()
+  expect(
+    screen.getByText('No term has this ID. Resolution is exact and case-sensitive; the hub does not guess.'),
+  ).toBeDefined()
+})
+
+test('offers the ID that differs only in letter case and resolves it', async () => {
+  renderAt('/', {
+    ...FOUND,
+    [LOWER_ORIGINAL_URL]: NOT_FOUND,
+    [LOWER_IEC_URL]: NOT_FOUND,
+    [SUGGEST_URL]: () => jsonResponse(200, { query: 'grommettype', results: ['vec:Grommet', 'vec:GrommetType'] }),
+  })
+  enter('vec:grommettype')
+  clickResolve()
+  fireEvent.click(await screen.findByRole('button', { name: 'vec:GrommetType' }))
+  expect(await screen.findByRole('heading', { level: 3, name: 'vec:GrommetType' })).toBeDefined()
+  expect((screen.getByLabelText('Semantic ID') as HTMLInputElement).value).toBe('vec:GrommetType')
+})
+
+test('offers nothing when no ID differs only in letter case', async () => {
+  renderAt('/', {
+    [LOWER_ORIGINAL_URL]: NOT_FOUND,
+    [LOWER_IEC_URL]: NOT_FOUND,
+    [SUGGEST_URL]: () => jsonResponse(200, { query: 'grommettype', results: ['vec:Grommet'] }),
+  })
+  enter('vec:grommettype')
+  clickResolve()
+  await vi.waitFor(() => expect(callsTo(SUGGEST_URL)).toBe(1))
+  await screen.findByRole('heading', { level: 3, name: 'vec:grommettype' })
+  expect(screen.queryByText(/Did you mean/)).toBeNull()
+})

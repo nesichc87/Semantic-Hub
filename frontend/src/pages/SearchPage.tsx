@@ -133,18 +133,71 @@ function ResolvedView({ original, iec }: Resolved) {
         </article>
       </div>
       <p>null: the source does not give this value; the hub does not guess.</p>
-       <PropertyTable original={original} iec={iec} />
+      <PropertyTable original={original} iec={iec} />
     </>
   )
 }
 
+/** An ID that no term has, with an ID that differs only in letter case, if there is one. */
+function NotFoundView({
+  semanticId,
+  variant,
+  onPick,
+}: {
+  semanticId: string
+  variant: string | null
+  onPick: (semanticId: string) => void
+}) {
+  return (
+    <>
+      <h3>{semanticId}</h3>
+      <p>No term has this ID. Resolution is exact and case-sensitive; the hub does not guess.</p>
+      {variant && (
+        <p>
+          Did you mean{' '}
+          <button type="button" className="link" onClick={() => onPick(variant)}>
+            {variant}
+          </button>
+          ?
+        </p>
+      )}
+    </>
+  )
+}
+
+type Outcome =
+  | ({ kind: 'found' } & Resolved)
+  | { kind: 'not-found'; semanticId: string; variant: string | null }
+
 /** Search and exact resolution of semantic IDs; the start page. */
 function SearchPage() {
   const [query, setQuery] = useState('')
-  const [resolved, setResolved] = useState<Resolved | null>(null)
+  const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [busy, setBusy] = useState(false)
   // Only the answer to the latest request is shown.
   const latest = useRef(0)
+
+  /** Look for an ID that differs only in letter case, searching for the part after the last colon. */
+  async function findCaseVariant(semanticId: string, request: number) {
+    const colon = semanticId.lastIndexOf(':')
+    if (colon <= 0 || colon === semanticId.length - 1) {
+      return
+    }
+    try {
+      const response = await apiFetch(`/api/suggest?query=${encodeURIComponent(semanticId.slice(colon + 1))}`)
+      if (!response.ok) {
+        return
+      }
+      const { results } = (await response.json()) as { results: string[] }
+      const wanted = semanticId.toLowerCase()
+      const variant = results.find((id) => id !== semanticId && id.toLowerCase() === wanted)
+      if (variant && request === latest.current) {
+        setOutcome({ kind: 'not-found', semanticId, variant })
+      }
+    } catch {
+      // Without an answer there is simply no hint.
+    }
+  }
 
   async function resolve(semanticId: string) {
     const request = ++latest.current
@@ -157,20 +210,30 @@ function SearchPage() {
       if (request !== latest.current) {
         return
       }
+      if (originalResponse.status === 404 || iecResponse.status === 404) {
+        setOutcome({ kind: 'not-found', semanticId, variant: null })
+        void findCaseVariant(semanticId, request)
+        return
+      }
       if (!originalResponse.ok || !iecResponse.ok) {
-        setResolved(null)
+        setOutcome(null)
         return
       }
       const original = ((await originalResponse.json()) as { result: OriginalConcept }).result
       const iec = ((await iecResponse.json()) as { result: IecConcept }).result
       if (request === latest.current) {
-        setResolved({ original, iec })
+        setOutcome({ kind: 'found', original, iec })
       }
     } finally {
       if (request === latest.current) {
         setBusy(false)
       }
     }
+  }
+
+  function pick(semanticId: string) {
+    setQuery(semanticId)
+    void resolve(semanticId)
   }
 
   return (
@@ -202,7 +265,10 @@ function SearchPage() {
           Resolve
         </button>
       </form>
-      {resolved && <ResolvedView original={resolved.original} iec={resolved.iec} />}
+      {outcome?.kind === 'found' && <ResolvedView original={outcome.original} iec={outcome.iec} />}
+      {outcome?.kind === 'not-found' && (
+        <NotFoundView semanticId={outcome.semanticId} variant={outcome.variant} onPick={pick} />
+      )}
     </section>
   )
 }
