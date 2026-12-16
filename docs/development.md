@@ -26,9 +26,9 @@ python -m pytest
 
 The tests also run automatically on every push and pull request (GitHub Actions, `.github/workflows/tests.yml`).
 
-Note: Seed sources such as the QUDT units, the DPPO modules, the VEC ontology or the KBL schema are loaded from their location (e.g. qudt.org, liusemweb.github.io, ecad-wiki.prostep.org) once they are active in the catalog. Resolving these identifiers therefore requires network access. The seed sources are checked with real data only when `SEMANTIC_HUB_TEST_SOURCES_DIR` points to a folder with `qudt-unit.ttl`, the five DPPO modules (`dpp-odp.ttl`, `dpp-core.ttl`, `dpp-info.ttl`, `dpp-comp.ttl`, `dpp-prov.ttl`), `vec-2.2.0-ontology.ttl` or `kbl2.5-sr1.xsd`; otherwise these tests are skipped.
+Note: Seed sources such as the QUDT units, the DPPO modules, the VEC ontology or the KBL schema are loaded from their location (e.g. qudt.org, liusemweb.github.io, ecad-wiki.prostep.org) once they are active in the catalog. Resolving these identifiers therefore requires network access at least once; afterwards they are read from the file cache. The seed sources are checked with real data only when `SEMANTIC_HUB_TEST_SOURCES_DIR` points to a folder with `qudt-unit.ttl`, the five DPPO modules (`dpp-odp.ttl`, `dpp-core.ttl`, `dpp-info.ttl`, `dpp-comp.ttl`, `dpp-prov.ttl`), `vec-2.2.0-ontology.ttl` or `kbl2.5-sr1.xsd`; otherwise these tests are skipped.
 
-Offline use is being reworked: no source reads local copies at the moment (see [Running the demo offline](#running-the-demo-offline)).
+After one start with network access, active sources are read from the file cache, so later starts also work offline (see [Running the demo offline](#running-the-demo-offline)).
 
 ## Source catalog database (in development)
 
@@ -95,18 +95,21 @@ The application calls the API only through `src/api.ts`, which sends the CSRF to
 
 ## Running the demo offline
 
-`scripts/start-demo.ps1` (Windows PowerShell) starts the application and opens the demo page. All sources are seed sources now; they are available only while they are active in the catalog and, like every catalog source, are fetched from their location or read from the file cache. The script does not load local copies any more; its parameter `-SourceDir` is still required but unused until the script is reworked. It
+`scripts/start-demo.ps1` (Windows PowerShell) starts the application for a demo and opens the demo page. The sources come from the catalog: the seed sources must be active there, and after one start with network access they are read from the file cache, so later starts also work without network. The script uses the same catalog database and file cache as a local start (by default `semantic-hub.db` and `cache` in the repository folder, see [Source catalog database](#source-catalog-database-in-development)). It
 
 1. refuses to start if a server is already running on the port,
 2. starts uvicorn in a separate window, using the Python interpreter from `.venv`,
-3. waits until `/health` responds and requests one suggestion,
-4. opens the demo page in the browser.
+3. waits until `/health` responds,
+4. resolves one identifier per shipped seed source (`kbl:Component`, `vec:PartVersion`, `qudt:unit:M`, `dppo:dpp-core:ComponentDPP`) and waits until each one is loaded,
+5. opens the demo page in the browser.
+
+If a seed source is not active, or not loaded within the time limit (e.g. no network at the first start), the script stops the server, explains what to do and ends with exit code 1. For a new, empty catalog, set `SEMANTIC_HUB_SEED_SOURCES` before the start, e.g. `$env:SEMANTIC_HUB_SEED_SOURCES = 'kbl,vec,qudt,dppo'`; this confirms their licenses (see [Sources](sources.md)). In a catalog already in use, an admin activates them on the page "Seed sources" of the web application.
 
 ```
-powershell -ExecutionPolicy Bypass -File .\scripts\start-demo.ps1 -SourceDir <folder with local copies>
+powershell -ExecutionPolicy Bypass -File .\scripts\start-demo.ps1
 ```
 
-`-Port` selects a different port (default: 8000). `-ExecutionPolicy Bypass` applies to this call only and is needed if running scripts is disabled on the machine.
+`-Port` selects a different port (default: 8000), `-LoadTimeoutSec` the time limit for loading all seed sources in seconds (default: 120). `-ExecutionPolicy Bypass` applies to this call only and is needed if running scripts is disabled on the machine.
 
 ## Deployment
 
@@ -121,7 +124,7 @@ The Semantic Hub runs as two Docker containers: `semantic-hub` with the FastAPI 
 └──────────────────────────┘      └──────────────────────────────┘      └──────────────────────┘
 ```
 
-Requirements: Docker with Docker Compose v2, and network access to the servers of the active sources (e.g. prostep ECAD wiki, qudt.org, liusemweb.github.io).
+Requirements: Docker with Docker Compose v2, and network access to the servers of the active sources (e.g. prostep ECAD wiki, qudt.org, liusemweb.github.io) when a source is loaded for the first time (see [Offline use](#offline-use)).
 
 ### Start
 
@@ -152,7 +155,7 @@ curl "http://localhost:8000/api/resolve/kbl:Component"
 - `/health` returns `{"status": "ok", "database": "ok"}`. If the catalog database cannot be reached, it returns 503 with `{"status": "degraded", "database": "unavailable"}`, and the container is reported as `unhealthy`; the demo page keeps working, but no catalog source is available.
 - The demo page is at `http://localhost:8000/ui/`, Swagger UI at `http://localhost:8000/docs`.
 - With the profile `frontend`, `docker compose --profile frontend ps` also lists `frontend`. `http://localhost:8080/` shows the web application, and `http://localhost:8080/api/resolve/kbl:Component` reaches the API through nginx.
-- The sources load their data on first use, so the first request per source takes longer. A source that cannot be loaded returns 503 and does not affect the others.
+- At start, the application loads the active sources in the background; until a source is loaded, its identifiers return 503. A source that cannot be loaded returns 503 and does not affect the others.
 
 ### User accounts
 
@@ -164,9 +167,9 @@ docker compose exec semantic-hub python -m app.cli create-user <name> --role adm
 
 The other commands work the same way (see [User accounts](#user-accounts-in-development)).
 
-### Local copies
+### Offline use
 
-No source reads local copies at the moment: all sources are catalog sources, loaded from their location and kept in the volume `cache-data`. `docker-compose.local-sources.yml` still mounts a folder of local copies, but nothing uses it until the offline setup is reworked.
+Active sources keep their raw data in the volume `cache-data`. After one start with network access, a restart loads them from there, so the containers also run without network. `docker compose down -v` deletes the cache together with the catalog; the next start then needs network access again.
 
 ### Logs, restart, stop
 
@@ -176,7 +179,7 @@ docker compose restart
 docker compose down
 ```
 
-All containers restart automatically after a reboot of the Docker host (`restart: unless-stopped`). With the web application, add `--profile frontend` to these commands and to the update commands below; without it, `docker compose down` leaves the `frontend` container running. The application keeps no data; sources are loaded again after every restart. The source catalog is kept in the volume `db-data`, the raw data of catalog sources in the volume `cache-data`; `docker compose down -v` deletes both.
+All containers restart automatically after a reboot of the Docker host (`restart: unless-stopped`). With the web application, add `--profile frontend` to these commands and to the update commands below; without it, `docker compose down` leaves the `frontend` container running. Sources are loaded again after every restart, from the volume `cache-data` if their raw data is there. The source catalog is kept in the volume `db-data`, the raw data of catalog sources in the volume `cache-data`; `docker compose down -v` deletes both.
 
 ### Update
 
