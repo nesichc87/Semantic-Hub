@@ -355,7 +355,7 @@ Semantic-Hub/
 │   └── main.py                     # FastAPI application, demo page and local Swagger UI
 │
 ├── scripts/
-│   └── start-demo.ps1              # offline start with local sources and warm-up
+│   └── start-demo.ps1              # demo start, waits for the seed sources
 │
 ├── docs/                           # documentation (architecture, sources, API, development)
 ├── tests/                          # pytest test suite
