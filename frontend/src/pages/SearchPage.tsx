@@ -17,7 +17,7 @@ interface OriginalConcept {
   description: string | null
   data_type: string | null
   properties: OriginalProperty[]
-  // Not every source gives the provenance of the term itself.
+   // Optional, so that an answer without provenance still shows.
   provenance?: { source_reference?: string | null } | null
 }
 
