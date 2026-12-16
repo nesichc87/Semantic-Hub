@@ -1,9 +1,10 @@
-import { Navigate, Route, Routes } from 'react-router'
+import { Link, Route, Routes } from 'react-router'
 import AuthProvider from './AuthProvider'
 import UserStatus from './components/UserStatus'
 import AddSourcePage from './pages/AddSourcePage'
 import LoginPage from './pages/LoginPage'
 import OverlapsPage from './pages/OverlapsPage'
+import SearchPage from './pages/SearchPage'
 import SeedSourcesPage from './pages/SeedSourcesPage'
 import SettingsPage from './pages/SettingsPage'
 import SourceDetailPage from './pages/SourceDetailPage'
@@ -14,13 +15,15 @@ function App() {
   return (
     <AuthProvider>
       <header>
-        <h1>Semantic Hub</h1>
-          <MainNav />
+        <h1>
+          <Link to="/">Semantic Hub</Link>
+        </h1>
+        <MainNav />
         <UserStatus />
       </header>
       <main>
         <Routes>
-          <Route path="/" element={<Navigate to="/sources" replace />} />
+          <Route path="/" element={<SearchPage />} />
           <Route path="/sources" element={<SourcesPage />} />
           <Route path="/sources/new" element={<AddSourcePage />} />
           <Route path="/sources/:id" element={<SourceDetailPage />} />
