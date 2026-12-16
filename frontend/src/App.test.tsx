@@ -28,11 +28,23 @@ test('links to the sources page in the navigation', () => {
   expect(link.getAttribute('href')).toBe('/sources')
 })
 
-test('redirects the start page to the sources page', () => {
+test('shows the search page at the start', () => {
   renderAt('/')
-  expect(screen.getByRole('heading', { level: 2, name: 'Sources' })).toBeDefined()
+  expect(screen.getByRole('heading', { level: 2, name: 'Search' })).toBeDefined()
 })
 
+test('links to the search page in the navigation', () => {
+  renderAt('/sources')
+  const nav = screen.getByRole('navigation')
+  const link = within(nav).getByRole('link', { name: 'Search' })
+  expect(link.getAttribute('href')).toBe('/')
+})
+
+test('links the title to the start page', () => {
+  renderAt('/sources')
+  const title = screen.getByRole('heading', { level: 1, name: 'Semantic Hub' })
+  expect(within(title).getByRole('link').getAttribute('href')).toBe('/')
+})
 test('shows the logged-in user and a logout button', async () => {
   renderAt('/sources', { '/api/auth/me': ALICE })
   const header = screen.getByRole('banner')
