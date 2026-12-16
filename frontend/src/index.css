@@ -1,6 +1,6 @@
 /* Semantic Hub frontend.
-   Colours and fonts follow the demo page (app/static/ui/ui.css); keep both
-   in step until the demo page moves into this application. */
+      Colours and fonts follow the demo page (app/static/ui/ui.css). The demo
+   page stays as it is, so changes here are not copied there. */
 
 :root {
   color-scheme: light dark;
