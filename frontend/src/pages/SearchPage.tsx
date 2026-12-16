@@ -1,8 +1,170 @@
+import { useRef, useState } from 'react'
+import { apiFetch } from '../api'
+
+/** A property in the format "original". */
+interface OriginalProperty {
+  semantic_id: string
+  data_type: string | null
+  unit: string | null
+}
+
+/** A resolved term in the format "original" (GET /api/resolve/{id}?format=original). */
+interface OriginalConcept {
+  semantic_id: string
+  source: string
+  name: string | null
+  description: string | null
+  data_type: string | null
+  properties: OriginalProperty[]
+  // Not every source gives the provenance of the term itself.
+  provenance?: { source_reference?: string | null } | null
+}
+
+/** A property in the format "iec61360". */
+interface IecProperty {
+  semantic_id: string
+  data_type: string | null
+}
+
+/** A resolved term in the format "iec61360". */
+interface IecConcept {
+  semantic_id: string
+  preferred_name: string | null
+  definition: string | null
+  source_of_definition: string | null
+  data_type: string | null
+  properties: IecProperty[]
+}
+
+interface Resolved {
+  original: OriginalConcept
+  iec: IecConcept
+}
+
+type Value = string | null | undefined
+
+function resolveUrl(semanticId: string, format: 'original' | 'iec61360'): string {
+  return `/api/resolve/${encodeURIComponent(semanticId)}?format=${format}`
+}
+
+function propertyCount(properties: unknown[]): string {
+  return properties.length === 1 ? '1 property' : `${properties.length} properties`
+}
+
+/** One key and its value; a missing value is shown as null. */
+function Field({ name, value }: { name: string; value: Value }) {
+  const missing = value === null || value === undefined
+  return (
+    <>
+      <dt>{name}</dt>
+      <dd className={missing ? 'null' : undefined}>{missing ? 'null' : value}</dd>
+    </>
+  )
+}
+
+/** The resolved term in both formats, side by side. */
+function ResolvedView({ original, iec }: Resolved) {
+  return (
+    <>
+      <h3>{original.semantic_id}</h3>
+      <p>
+        Source: <span className="code">{original.source}</span>
+      </p>
+      <div className="views">
+        <article aria-labelledby="view-original">
+          <h4 id="view-original">format=original</h4>
+          <dl>
+            <Field name="semantic_id" value={original.semantic_id} />
+            <Field name="source" value={original.source} />
+            <Field name="name" value={original.name} />
+            <Field name="description" value={original.description} />
+            <Field name="data_type" value={original.data_type} />
+            <Field name="provenance" value={original.provenance?.source_reference} />
+            <Field name="properties" value={propertyCount(original.properties)} />
+          </dl>
+        </article>
+        <article aria-labelledby="view-iec">
+          <h4 id="view-iec">format=iec61360</h4>
+          <dl>
+            <Field name="semantic_id" value={iec.semantic_id} />
+            <Field name="preferred_name" value={iec.preferred_name} />
+            <Field name="definition" value={iec.definition} />
+            <Field name="source_of_definition" value={iec.source_of_definition} />
+            <Field name="data_type" value={iec.data_type} />
+            <Field name="properties" value={propertyCount(iec.properties)} />
+          </dl>
+        </article>
+      </div>
+      <p>null: the source does not give this value; the hub does not guess.</p>
+    </>
+  )
+}
+
 /** Search and exact resolution of semantic IDs; the start page. */
 function SearchPage() {
+  const [query, setQuery] = useState('')
+  const [resolved, setResolved] = useState<Resolved | null>(null)
+  const [busy, setBusy] = useState(false)
+  // Only the answer to the latest request is shown.
+  const latest = useRef(0)
+
+  async function resolve(semanticId: string) {
+    const request = ++latest.current
+    setBusy(true)
+    try {
+      const [originalResponse, iecResponse] = await Promise.all([
+        apiFetch(resolveUrl(semanticId, 'original')),
+        apiFetch(resolveUrl(semanticId, 'iec61360')),
+      ])
+      if (request !== latest.current) {
+        return
+      }
+      if (!originalResponse.ok || !iecResponse.ok) {
+        setResolved(null)
+        return
+      }
+      const original = ((await originalResponse.json()) as { result: OriginalConcept }).result
+      const iec = ((await iecResponse.json()) as { result: IecConcept }).result
+      if (request === latest.current) {
+        setResolved({ original, iec })
+      }
+    } finally {
+      if (request === latest.current) {
+        setBusy(false)
+      }
+    }
+  }
+
   return (
     <section>
       <h2>Search</h2>
+      <form
+        role="search"
+        onSubmit={(event) => {
+          event.preventDefault()
+          const semanticId = query.trim()
+          if (semanticId) {
+            void resolve(semanticId)
+          }
+        }}
+      >
+        <label>
+          Semantic ID
+          <input
+            type="search"
+            name="semantic_id"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="e.g. kbl:Component"
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </label>
+        <button type="submit" disabled={busy}>
+          Resolve
+        </button>
+      </form>
+      {resolved && <ResolvedView original={resolved.original} iec={resolved.iec} />}
     </section>
   )
 }
