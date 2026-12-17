@@ -281,3 +281,9 @@ test('suggests the first ten IDs in the order of the API while typing', async ()
   const options = within(list).getAllByRole('option').map((option) => option.textContent)
   expect(options).toEqual(COMPONENT_IDS.slice(0, 10))
 })
+
+test('says how many suggestions are not shown', async () => {
+  renderAt('/', COMPONENT_SUGGESTIONS)
+  enter('component')
+  expect(await screen.findByText('and 26 more')).toBeDefined()
+})

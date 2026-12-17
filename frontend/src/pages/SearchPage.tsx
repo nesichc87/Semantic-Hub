@@ -321,14 +321,17 @@ function SearchPage() {
           Resolve
         </button>
       </form>
-      {suggestions.length > 0 && (
-        <ul role="listbox" aria-label="Suggestions">
-          {suggestions.slice(0, SUGGEST_LIMIT).map((id) => (
-            <li key={id} role="option" aria-selected={false}>
-              {id}
-            </li>
-          ))}
-        </ul>
+            {suggestions.length > 0 && (
+        <div className="suggestions">
+          <ul role="listbox" aria-label="Suggestions">
+            {suggestions.slice(0, SUGGEST_LIMIT).map((id) => (
+              <li key={id} role="option" aria-selected={false}>
+                {id}
+              </li>
+            ))}
+          </ul>
+          {suggestions.length > SUGGEST_LIMIT && <p>{`and ${suggestions.length - SUGGEST_LIMIT} more`}</p>}
+        </div>
       )}
       {outcome?.kind === 'found' && <ResolvedView original={outcome.original} iec={outcome.iec} />}
       {outcome?.kind === 'not-found' && (
