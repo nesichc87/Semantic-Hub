@@ -4,7 +4,8 @@ import { callsTo, jsonResponse, renderAt } from '../test-utils'
 
 afterEach(() => {
   cleanup()
-  vi.unstubAllGlobals()
+    vi.unstubAllGlobals()
+  localStorage.clear()
 })
 
 // Real answers of the hub for vec:GrommetType (16.12.2026).
@@ -395,4 +396,59 @@ test('keeps the focus in the field when a suggestion is pressed', async () => {
   const press = createEvent.mouseDown(option)
   fireEvent(option, press)
   expect(press.defaultPrevented).toBe(true)
+})
+
+test('shows the search form and a resolved term in German', async () => {
+  renderAt('/', FOUND)
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(screen.getByRole('heading', { level: 2, name: 'Suche' })).toBeDefined()
+  expect((screen.getByLabelText('Semantic ID') as HTMLInputElement).placeholder).toBe('z. B. kbl:Component')
+  enter('vec:GrommetType')
+  fireEvent.click(screen.getByRole('button', { name: 'Auflösen' }))
+  expect(await screen.findByRole('table', { name: 'Eigenschaften (1)' })).toBeDefined()
+  expect(await valueIn('format=original', 'properties')).toBe('1 Eigenschaft')
+  expect(screen.getByText('Quelle:')).toBeDefined()
+  expect(screen.getByText('null: Die Quelle liefert diesen Wert nicht; der Hub rät nicht.')).toBeDefined()
+  expect(screen.getByRole('columnheader', { name: 'data_type (Quelle)' })).toBeDefined()
+})
+
+test('says in German that no term has an unknown ID and offers the other spelling', async () => {
+  renderAt('/', {
+    [LOWER_ORIGINAL_URL]: NOT_FOUND,
+    [LOWER_IEC_URL]: NOT_FOUND,
+    [SUGGEST_URL]: () => jsonResponse(200, { query: 'grommettype', results: ['vec:GrommetType'] }),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  enter('vec:grommettype')
+  fireEvent.click(screen.getByRole('button', { name: 'Auflösen' }))
+  expect(
+    await screen.findByText(
+      'Kein Begriff hat diese ID. Das Auflösen ist exakt und unterscheidet Groß- und Kleinschreibung; der Hub rät nicht.',
+    ),
+  ).toBeDefined()
+  expect(await screen.findByText(/Meinten Sie/)).toBeDefined()
+})
+
+test('shows failures in German', async () => {
+  const unavailable = () => jsonResponse(503, { detail: "Source 'vec' is loading" })
+  renderAt('/', { [ORIGINAL_URL]: unavailable, [IEC_URL]: unavailable })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  enter('vec:GrommetType')
+  fireEvent.click(screen.getByRole('button', { name: 'Auflösen' }))
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    "Das Auflösen ist fehlgeschlagen: Source 'vec' is loading",
+  )
+})
+
+test('shows the suggestions in German', async () => {
+  renderAt('/', {
+    ...COMPONENT_SUGGESTIONS,
+    '/api/suggest?query=xyzqq': () => jsonResponse(200, { query: 'xyzqq', results: [] }),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  enter('component')
+  expect(await screen.findByRole('listbox', { name: 'Vorschläge' })).toBeDefined()
+  expect(screen.getByText('und 26 weitere')).toBeDefined()
+  enter('xyzqq')
+  expect(await screen.findByText('Keine Vorschläge für „xyzqq“.')).toBeDefined()
 })

@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest'
 import { failureText, unreachableText } from './failures'
+import { type TextKey, translate } from './texts'
 
+const german = (key: TextKey, values?: Record<string, string | number>) => translate('de', key, values)
 function answer(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
@@ -53,5 +55,19 @@ test('falls back to the status when no error has a message', async () => {
   const response = answer(422, { detail: [{ type: 'missing' }] })
   expect(await failureText(response, 'The preview', [422], FORBIDDEN)).toBe(
     'The preview failed (status 422).',
+  )
+})
+
+test('builds German messages with the given translation', async () => {
+  const conflict = answer(409, { detail: 'Status change not allowed' })
+  expect(await failureText(conflict, 'Die Freigabe', [409], FORBIDDEN, german)).toBe(
+    'Die Freigabe ist fehlgeschlagen: Status change not allowed',
+  )
+  const failed = answer(500, { detail: 'Internal error' })
+  expect(await failureText(failed, 'Die Freigabe', [409], FORBIDDEN, german)).toBe(
+    'Die Freigabe ist fehlgeschlagen (Status 500).',
+  )
+  expect(unreachableText('Die Freigabe', german)).toBe(
+    'Die Freigabe ist fehlgeschlagen: Der Server ist nicht erreichbar.',
   )
 })
