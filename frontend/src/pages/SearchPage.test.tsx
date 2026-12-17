@@ -4,7 +4,8 @@ import { callsTo, jsonResponse, renderAt } from '../test-utils'
 
 afterEach(() => {
   cleanup()
-  vi.unstubAllGlobals()
+    vi.unstubAllGlobals()
+  localStorage.clear()
 })
 
 // Real answers of the hub for vec:GrommetType (16.12.2026).
@@ -395,4 +396,18 @@ test('keeps the focus in the field when a suggestion is pressed', async () => {
   const press = createEvent.mouseDown(option)
   fireEvent(option, press)
   expect(press.defaultPrevented).toBe(true)
+})
+
+test('shows the search form and a resolved term in German', async () => {
+  renderAt('/', FOUND)
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(screen.getByRole('heading', { level: 2, name: 'Suche' })).toBeDefined()
+  expect((screen.getByLabelText('Semantic ID') as HTMLInputElement).placeholder).toBe('z. B. kbl:Component')
+  enter('vec:GrommetType')
+  fireEvent.click(screen.getByRole('button', { name: 'Auflösen' }))
+  expect(await screen.findByRole('table', { name: 'Eigenschaften (1)' })).toBeDefined()
+  expect(await valueIn('format=original', 'properties')).toBe('1 Eigenschaft')
+  expect(screen.getByText('Quelle:')).toBeDefined()
+  expect(screen.getByText('null: Die Quelle liefert diesen Wert nicht; der Hub rät nicht.')).toBeDefined()
+  expect(screen.getByRole('columnheader', { name: 'data_type (Quelle)' })).toBeDefined()
 })

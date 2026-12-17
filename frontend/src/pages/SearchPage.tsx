@@ -1,6 +1,8 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { apiFetch } from '../api'
 import { failureText, unreachableText } from '../failures'
+import { useText } from '../language-context'
+import type { Translate } from '../texts'
 
 /** A property in the format "original". */
 interface OriginalProperty {
@@ -48,8 +50,8 @@ function resolveUrl(semanticId: string, format: 'original' | 'iec61360'): string
   return `/api/resolve/${encodeURIComponent(semanticId)}?format=${format}`
 }
 
-function propertyCount(properties: unknown[]): string {
-  return properties.length === 1 ? '1 property' : `${properties.length} properties`
+function propertyCount(properties: unknown[], t: Translate): string {
+  return properties.length === 1 ? t('search.propertyOne') : t('search.propertyOther', { count: properties.length })
 }
 
 /** One key and its value; a missing value is shown as null. */
@@ -71,17 +73,18 @@ function Cell({ value }: { value: Value }) {
 
 /** The properties with their data type in the source and in IEC 61360. */
 function PropertyTable({ original, iec }: Resolved) {
+  const { t } = useText()
   if (original.properties.length === 0) {
     return null
   }
   const iecTypes = new Map(iec.properties.map((property) => [property.semantic_id, property.data_type]))
   return (
     <table>
-      <caption>Properties ({original.properties.length})</caption>
+      <caption>{t('search.propertiesCaption', { count: original.properties.length })}</caption>
       <thead>
         <tr>
           <th>semantic_id</th>
-          <th>data_type (source)</th>
+          <th>{t('search.dataTypeSource')}</th>
           <th>data_type (IEC 61360)</th>
           <th>unit</th>
         </tr>
@@ -102,11 +105,12 @@ function PropertyTable({ original, iec }: Resolved) {
 
 /** The resolved term in both formats, side by side. */
 function ResolvedView({ original, iec }: Resolved) {
+  const { t } = useText()
   return (
     <>
       <h3>{original.semantic_id}</h3>
       <p>
-        Source: <span className="code">{original.source}</span>
+        {t('search.source')} <span className="code">{original.source}</span>
       </p>
       <div className="views">
         <article aria-labelledby="view-original">
@@ -118,7 +122,7 @@ function ResolvedView({ original, iec }: Resolved) {
             <Field name="description" value={original.description} />
             <Field name="data_type" value={original.data_type} />
             <Field name="provenance" value={original.provenance?.source_reference} />
-            <Field name="properties" value={propertyCount(original.properties)} />
+            <Field name="properties" value={propertyCount(original.properties, t)} />
           </dl>
         </article>
         <article aria-labelledby="view-iec">
@@ -129,11 +133,11 @@ function ResolvedView({ original, iec }: Resolved) {
             <Field name="definition" value={iec.definition} />
             <Field name="source_of_definition" value={iec.source_of_definition} />
             <Field name="data_type" value={iec.data_type} />
-            <Field name="properties" value={propertyCount(iec.properties)} />
+            <Field name="properties" value={propertyCount(iec.properties, t)} />
           </dl>
         </article>
       </div>
-      <p>null: the source does not give this value; the hub does not guess.</p>
+      <p>{t('search.nullHint')}</p>
       <PropertyTable original={original} iec={iec} />
     </>
   )
@@ -185,6 +189,7 @@ const SUGGEST_LIMIT = 10
 
 /** Search and exact resolution of semantic IDs; the start page. */
 function SearchPage() {
+  const { t } = useText()
   const [query, setQuery] = useState('')
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [busy, setBusy] = useState(false)
@@ -240,14 +245,14 @@ function SearchPage() {
     setMarked(-1)
   }
 
-   /** Escape closes the suggestions; the arrow keys move the mark, the focus stays in the field. */
+  /** Escape closes the suggestions; the arrow keys move the mark, the focus stays in the field. */
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === 'Escape' && suggestions) {
       // Keep the typed text; a second Escape clears the field as usual.
       event.preventDefault()
       closeSuggestions()
       return
-        }
+    }
     if (!suggestions || suggestions.ids.length === 0) {
       return
     }
@@ -259,7 +264,7 @@ function SearchPage() {
       event.preventDefault()
       setMarked((index) => Math.max(index - 1, -1))
     }
-    }
+  }
 
   // A press outside the search form and the list closes the list.
   useEffect(() => {
@@ -345,11 +350,11 @@ function SearchPage() {
 
   return (
     <section>
-      <h2>Search</h2>
+      <h2>{t('search.title')}</h2>
       <form
         role="search"
         onSubmit={(event) => {
-                    event.preventDefault()
+          event.preventDefault()
           if (suggestions && marked >= 0) {
             pick(suggestions.ids[marked])
             return
@@ -373,13 +378,13 @@ function SearchPage() {
             aria-expanded={listShown}
             aria-controls={listShown ? 'suggestions' : undefined}
             aria-activedescendant={marked >= 0 ? `suggestion-${marked}` : undefined}
-            placeholder="e.g. kbl:Component"
+            placeholder={t('search.placeholder')}
             autoComplete="off"
             spellCheck={false}
           />
         </label>
         <button type="submit" disabled={busy}>
-          Resolve
+          {t('search.resolve')}
         </button>
       </form>
       {suggestions && (
