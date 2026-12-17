@@ -287,3 +287,15 @@ test('says how many suggestions are not shown', async () => {
   enter('component')
   expect(await screen.findByText('and 26 more')).toBeDefined()
 })
+
+/** Number of requests for suggestions. */
+function suggestCalls(): number {
+  return vi.mocked(fetch).mock.calls.filter(([url]) => String(url).startsWith('/api/suggest?')).length
+}
+
+test('asks for suggestions only from two characters on', async () => {
+  renderAt('/', COMPONENT_SUGGESTIONS)
+  enter('c')
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  expect(suggestCalls()).toBe(0)
+})

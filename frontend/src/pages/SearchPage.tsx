@@ -174,6 +174,9 @@ type Outcome =
 /** Text for 403, which the resolve endpoint does not use; failureText needs one. */
 const FORBIDDEN = 'Resolving is not allowed.'
 
+/** Suggestions start from this many typed characters. */
+const SUGGEST_MIN_CHARS = 2
+
 /** Wait this long after the last keystroke before asking for suggestions. */
 const SUGGEST_DELAY_MS = 250
 
@@ -217,7 +220,7 @@ function SearchPage() {
     setQuery(value)
     clearTimeout(suggestTimer.current)
     const text = value.trim()
-    if (!text) {
+      if (text.length < SUGGEST_MIN_CHARS) {
       latestSuggest.current++
       setSuggestions([])
       return
