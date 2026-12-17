@@ -299,3 +299,11 @@ test('asks for suggestions only from two characters on', async () => {
   await new Promise((resolve) => setTimeout(resolve, 400))
   expect(suggestCalls()).toBe(0)
 })
+
+test('says when no ID matches the typed text', async () => {
+  renderAt('/', {
+    '/api/suggest?query=xyzqq': () => jsonResponse(200, { query: 'xyzqq', results: [] }),
+  })
+  enter('xyzqq')
+  expect(await screen.findByText('No suggestions for "xyzqq".')).toBeDefined()
+})

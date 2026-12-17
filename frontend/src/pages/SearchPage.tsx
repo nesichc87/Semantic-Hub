@@ -190,7 +190,8 @@ function SearchPage() {
   const [busy, setBusy] = useState(false)
   // Only the answer to the latest request is shown.
   const latest = useRef(0)
-  const [suggestions, setSuggestions] = useState<string[]>([])
+  // null: no list is shown; otherwise the typed text and the IDs the API suggests for it.
+  const [suggestions, setSuggestions] = useState<{ text: string; ids: string[] } | null>(null)
   // Only the answer to the latest suggestion request is shown.
   const latestSuggest = useRef(0)
   const suggestTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -203,14 +204,14 @@ function SearchPage() {
     const request = ++latestSuggest.current
     try {
       const response = await apiFetch(`/api/suggest?query=${encodeURIComponent(text)}`)
-      const results = response.ok ? ((await response.json()) as { results: string[] }).results : []
+      const ids = response.ok ? ((await response.json()) as { results: string[] }).results : null
       if (request === latestSuggest.current) {
-        setSuggestions(results)
+        setSuggestions(ids && { text, ids })
       }
     } catch {
       // Without an answer there are simply no suggestions.
       if (request === latestSuggest.current) {
-        setSuggestions([])
+        setSuggestions(null)
       }
     }
   }
@@ -220,9 +221,9 @@ function SearchPage() {
     setQuery(value)
     clearTimeout(suggestTimer.current)
     const text = value.trim()
-      if (text.length < SUGGEST_MIN_CHARS) {
+    if (text.length < SUGGEST_MIN_CHARS) {
       latestSuggest.current++
-      setSuggestions([])
+      setSuggestions(null)
       return
     }
     suggestTimer.current = setTimeout(() => void suggest(text), SUGGEST_DELAY_MS)
@@ -324,16 +325,20 @@ function SearchPage() {
           Resolve
         </button>
       </form>
-            {suggestions.length > 0 && (
+      {suggestions && (
         <div className="suggestions">
-          <ul role="listbox" aria-label="Suggestions">
-            {suggestions.slice(0, SUGGEST_LIMIT).map((id) => (
-              <li key={id} role="option" aria-selected={false}>
-                {id}
-              </li>
-            ))}
-          </ul>
-          {suggestions.length > SUGGEST_LIMIT && <p>{`and ${suggestions.length - SUGGEST_LIMIT} more`}</p>}
+          {suggestions.ids.length === 0 ? (
+            <p>{`No suggestions for "${suggestions.text}".`}</p>
+          ) : (
+            <ul role="listbox" aria-label="Suggestions">
+              {suggestions.ids.slice(0, SUGGEST_LIMIT).map((id) => (
+                <li key={id} role="option" aria-selected={false}>
+                  {id}
+                </li>
+              ))}
+            </ul>
+          )}
+          {suggestions.ids.length > SUGGEST_LIMIT && <p>{`and ${suggestions.ids.length - SUGGEST_LIMIT} more`}</p>}
         </div>
       )}
       {outcome?.kind === 'found' && <ResolvedView original={outcome.original} iec={outcome.iec} />}
