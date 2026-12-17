@@ -1,5 +1,7 @@
 import { Link, Route, Routes } from 'react-router'
 import AuthProvider from './AuthProvider'
+import LanguageProvider from './LanguageProvider'
+import LanguageSwitch from './components/LanguageSwitch'
 import UserStatus from './components/UserStatus'
 import AddSourcePage from './pages/AddSourcePage'
 import LoginPage from './pages/LoginPage'
@@ -13,27 +15,30 @@ import MainNav from './components/MainNav'
 
 function App() {
   return (
-    <AuthProvider>
-      <header>
-        <h1>
-          <Link to="/">Semantic Hub</Link>
-        </h1>
-        <MainNav />
-        <UserStatus />
-      </header>
-      <main>
-        <Routes>
-          <Route path="/" element={<SearchPage />} />
-          <Route path="/sources" element={<SourcesPage />} />
-          <Route path="/sources/new" element={<AddSourcePage />} />
-          <Route path="/sources/:id" element={<SourceDetailPage />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/seed-sources" element={<SeedSourcesPage />} />
-          <Route path="/overlaps" element={<OverlapsPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
-        </Routes>
-      </main>
-    </AuthProvider>
+    <LanguageProvider>
+      <AuthProvider>
+        <header>
+          <h1>
+            <Link to="/">Semantic Hub</Link>
+          </h1>
+          <MainNav />
+          <UserStatus />
+          <LanguageSwitch />
+        </header>
+        <main>
+          <Routes>
+            <Route path="/" element={<SearchPage />} />
+            <Route path="/sources" element={<SourcesPage />} />
+            <Route path="/sources/new" element={<AddSourcePage />} />
+            <Route path="/sources/:id" element={<SourceDetailPage />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/seed-sources" element={<SeedSourcesPage />} />
+            <Route path="/overlaps" element={<OverlapsPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+          </Routes>
+        </main>
+      </AuthProvider>
+    </LanguageProvider>
   )
 }
 
