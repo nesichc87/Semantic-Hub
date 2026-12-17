@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { apiFetch } from '../api'
 import { failureText, unreachableText } from '../failures'
 
@@ -195,6 +195,9 @@ function SearchPage() {
   // Only the answer to the latest suggestion request is shown.
   const latestSuggest = useRef(0)
   const suggestTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // Index of the suggestion marked with the arrow keys; -1: none.
+  const [marked, setMarked] = useState(-1)
+  const listShown = suggestions !== null && suggestions.ids.length > 0
 
   // No suggestion request after the page is left.
   useEffect(() => () => clearTimeout(suggestTimer.current), [])
@@ -207,6 +210,7 @@ function SearchPage() {
       const ids = response.ok ? ((await response.json()) as { results: string[] }).results : null
       if (request === latestSuggest.current) {
         setSuggestions(ids && { text, ids })
+        setMarked(-1)
       }
     } catch {
       // Without an answer there are simply no suggestions.
@@ -233,6 +237,22 @@ function SearchPage() {
     clearTimeout(suggestTimer.current)
     latestSuggest.current++
     setSuggestions(null)
+    setMarked(-1)
+  }
+
+  /** Move the mark through the shown suggestions; the focus stays in the field. */
+  function moveMark(event: KeyboardEvent<HTMLInputElement>) {
+    if (!suggestions || suggestions.ids.length === 0) {
+      return
+    }
+    const last = Math.min(suggestions.ids.length, SUGGEST_LIMIT) - 1
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      setMarked((index) => Math.min(index + 1, last))
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      setMarked((index) => Math.max(index - 1, -1))
+    }
   }
 
   /** Look for an ID that differs only in letter case, searching for the part after the last colon. */
@@ -323,6 +343,12 @@ function SearchPage() {
             name="semantic_id"
             value={query}
             onChange={(event) => changeQuery(event.target.value)}
+            onKeyDown={moveMark}
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={listShown}
+            aria-controls={listShown ? 'suggestions' : undefined}
+            aria-activedescendant={marked >= 0 ? `suggestion-${marked}` : undefined}
             placeholder="e.g. kbl:Component"
             autoComplete="off"
             spellCheck={false}
@@ -337,9 +363,15 @@ function SearchPage() {
           {suggestions.ids.length === 0 ? (
             <p>{`No suggestions for "${suggestions.text}".`}</p>
           ) : (
-            <ul role="listbox" aria-label="Suggestions">
-              {suggestions.ids.slice(0, SUGGEST_LIMIT).map((id) => (
-                <li key={id} role="option" aria-selected={false} onClick={() => pick(id)}>
+            <ul id="suggestions" role="listbox" aria-label="Suggestions">
+              {suggestions.ids.slice(0, SUGGEST_LIMIT).map((id, index) => (
+                <li
+                  key={id}
+                  id={`suggestion-${index}`}
+                  role="option"
+                  aria-selected={index === marked}
+                  onClick={() => pick(id)}
+                >
                   {id}
                 </li>
               ))}

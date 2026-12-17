@@ -319,3 +319,18 @@ test('resolves a suggestion on click and closes the list', async () => {
   expect((screen.getByLabelText('Semantic ID') as HTMLInputElement).value).toBe('vec:GrommetType')
   expect(screen.queryByRole('listbox')).toBeNull()
 })
+
+test('marks suggestions with the arrow keys', async () => {
+  renderAt('/', COMPONENT_SUGGESTIONS)
+  enter('component')
+  await screen.findByRole('listbox', { name: 'Suggestions' })
+  const field = screen.getByRole('combobox', { name: 'Semantic ID' })
+  expect(field.getAttribute('aria-expanded')).toBe('true')
+  fireEvent.keyDown(field, { key: 'ArrowDown' })
+  fireEvent.keyDown(field, { key: 'ArrowDown' })
+  const marked = screen.getByRole('option', { selected: true })
+  expect(marked.textContent).toBe('kbl:Component')
+  expect(field.getAttribute('aria-activedescendant')).toBe(marked.id)
+  fireEvent.keyDown(field, { key: 'ArrowUp' })
+  expect(screen.getByRole('option', { selected: true }).textContent).toBe('dppo:dpp-core:Component')
+})
