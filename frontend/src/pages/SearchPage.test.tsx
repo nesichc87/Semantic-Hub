@@ -439,3 +439,16 @@ test('shows failures in German', async () => {
     "Das Auflösen ist fehlgeschlagen: Source 'vec' is loading",
   )
 })
+
+test('shows the suggestions in German', async () => {
+  renderAt('/', {
+    ...COMPONENT_SUGGESTIONS,
+    '/api/suggest?query=xyzqq': () => jsonResponse(200, { query: 'xyzqq', results: [] }),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  enter('component')
+  expect(await screen.findByRole('listbox', { name: 'Vorschläge' })).toBeDefined()
+  expect(screen.getByText('und 26 weitere')).toBeDefined()
+  enter('xyzqq')
+  expect(await screen.findByText('Keine Vorschläge für „xyzqq“.')).toBeDefined()
+})

@@ -389,9 +389,9 @@ function SearchPage() {
       {suggestions && (
         <div className="suggestions">
           {suggestions.ids.length === 0 ? (
-            <p>{`No suggestions for "${suggestions.text}".`}</p>
+            <p>{t('search.noSuggestions', { text: suggestions.text })}</p>
           ) : (
-            <ul id="suggestions" role="listbox" aria-label="Suggestions">
+            <ul id="suggestions" role="listbox" aria-label={t('search.suggestions')}>
               {suggestions.ids.slice(0, SUGGEST_LIMIT).map((id, index) => (
                 <li
                   key={id}
@@ -407,7 +407,7 @@ function SearchPage() {
               ))}
             </ul>
           )}
-          {suggestions.ids.length > SUGGEST_LIMIT && <p>{`and ${suggestions.ids.length - SUGGEST_LIMIT} more`}</p>}
+          {suggestions.ids.length > SUGGEST_LIMIT && <p>{t('search.more', { count: suggestions.ids.length - SUGGEST_LIMIT })}</p>}
         </div>
       )}
       {outcome?.kind === 'found' && <ResolvedView original={outcome.original} iec={outcome.iec} />}
