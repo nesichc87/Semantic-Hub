@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, within } from '@testing-library/react'
+import { cleanup, createEvent, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { callsTo, jsonResponse, renderAt } from '../test-utils'
 
@@ -228,4 +228,171 @@ test('says when the server cannot be reached', async () => {
     'Resolving failed: the server could not be reached.',
   )
   expect((screen.getByRole('button', { name: 'Resolve' }) as HTMLButtonElement).disabled).toBe(false)
+})
+
+// Real answer of the hub for "component" (17.12.2026), in the order of the API.
+const COMPONENT_IDS = [
+  'dppo:dpp-core:Component',
+  'kbl:Component',
+  'dppo:dpp-core:ComponentDPP',
+  'kbl:Component_box',
+  'kbl:Component_box_connection',
+  'kbl:Component_box_connector',
+  'kbl:Component_box_connector_occurrence',
+  'kbl:Component_box_occurrence',
+  'kbl:Component_cavity',
+  'kbl:Component_cavity_occurrence',
+  'kbl:Component_occurrence',
+  'kbl:Component_pin_map',
+  'kbl:Component_slot',
+  'kbl:Component_slot_occurrence',
+  'vec:ComponentConnector',
+  'vec:ComponentNode',
+  'vec:ComponentNodeSubType',
+  'vec:ComponentNodeType',
+  'vec:ComponentNodeViewItem',
+  'vec:ComponentPort',
+  'vec:ComponentPortViewItem',
+  'vec:ComponentPortViewItemSide',
+  'kbl:Specified_component_box_occurrence',
+  'kbl:Specified_component_occurrence',
+  'vec:EEComponentRole',
+  'vec:EEComponentSpecification',
+  'vec:FuseComponent',
+  'vec:HousingComponent',
+  'vec:HousingComponentReference',
+  'vec:HousingComponentType',
+  'vec:InternalComponentConnection',
+  'vec:PartWithSubComponentsRole',
+  'vec:PinComponent',
+  'vec:PinComponentBehavior',
+  'vec:PinComponentReference',
+  'vec:PinComponentType',
+]
+const COMPONENT_URL = '/api/suggest?query=component'
+const COMPONENT_SUGGESTIONS = {
+  [COMPONENT_URL]: () => jsonResponse(200, { query: 'component', results: COMPONENT_IDS }),
+}
+
+test('suggests the first ten IDs in the order of the API while typing', async () => {
+  renderAt('/', COMPONENT_SUGGESTIONS)
+  enter('component')
+  const list = await screen.findByRole('listbox', { name: 'Suggestions' })
+  const options = within(list).getAllByRole('option').map((option) => option.textContent)
+  expect(options).toEqual(COMPONENT_IDS.slice(0, 10))
+})
+
+test('says how many suggestions are not shown', async () => {
+  renderAt('/', COMPONENT_SUGGESTIONS)
+  enter('component')
+  expect(await screen.findByText('and 26 more')).toBeDefined()
+})
+
+/** Number of requests for suggestions. */
+function suggestCalls(): number {
+  return vi.mocked(fetch).mock.calls.filter(([url]) => String(url).startsWith('/api/suggest?')).length
+}
+
+test('asks for suggestions only from two characters on', async () => {
+  renderAt('/', COMPONENT_SUGGESTIONS)
+  enter('c')
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  expect(suggestCalls()).toBe(0)
+})
+
+test('says when no ID matches the typed text', async () => {
+  renderAt('/', {
+    '/api/suggest?query=xyzqq': () => jsonResponse(200, { query: 'xyzqq', results: [] }),
+  })
+  enter('xyzqq')
+  expect(await screen.findByText('No suggestions for "xyzqq".')).toBeDefined()
+})
+
+test('resolves a suggestion on click and closes the list', async () => {
+  renderAt('/', {
+    ...FOUND,
+    [SUGGEST_URL]: () => jsonResponse(200, { query: 'grommettype', results: ['vec:Grommet', 'vec:GrommetType'] }),
+  })
+  enter('grommettype')
+  fireEvent.click(await screen.findByRole('option', { name: 'vec:GrommetType' }))
+  expect(await screen.findByRole('heading', { level: 3, name: 'vec:GrommetType' })).toBeDefined()
+  expect((screen.getByLabelText('Semantic ID') as HTMLInputElement).value).toBe('vec:GrommetType')
+  expect(screen.queryByRole('listbox')).toBeNull()
+})
+
+test('marks suggestions with the arrow keys', async () => {
+  renderAt('/', COMPONENT_SUGGESTIONS)
+  enter('component')
+  await screen.findByRole('listbox', { name: 'Suggestions' })
+  const field = screen.getByRole('combobox', { name: 'Semantic ID' })
+  expect(field.getAttribute('aria-expanded')).toBe('true')
+  fireEvent.keyDown(field, { key: 'ArrowDown' })
+  fireEvent.keyDown(field, { key: 'ArrowDown' })
+  const marked = screen.getByRole('option', { selected: true })
+  expect(marked.textContent).toBe('kbl:Component')
+  expect(field.getAttribute('aria-activedescendant')).toBe(marked.id)
+  fireEvent.keyDown(field, { key: 'ArrowUp' })
+  expect(screen.getByRole('option', { selected: true }).textContent).toBe('dppo:dpp-core:Component')
+})
+
+test('resolves the marked suggestion on Enter', async () => {
+  renderAt('/', {
+    ...FOUND,
+    [SUGGEST_URL]: () => jsonResponse(200, { query: 'grommettype', results: ['vec:Grommet', 'vec:GrommetType'] }),
+  })
+  enter('grommettype')
+  await screen.findByRole('listbox', { name: 'Suggestions' })
+  const field = screen.getByRole('combobox', { name: 'Semantic ID' })
+  fireEvent.keyDown(field, { key: 'ArrowDown' })
+  fireEvent.keyDown(field, { key: 'ArrowDown' })
+  fireEvent.submit(screen.getByRole('search'))
+  expect(await screen.findByRole('heading', { level: 3, name: 'vec:GrommetType' })).toBeDefined()
+  expect((field as HTMLInputElement).value).toBe('vec:GrommetType')
+  expect(screen.queryByRole('listbox')).toBeNull()
+})
+
+test('keeps the mark within the list', async () => {
+  renderAt('/', {
+    [SUGGEST_URL]: () => jsonResponse(200, { query: 'grommettype', results: ['vec:Grommet', 'vec:GrommetType'] }),
+  })
+  enter('grommettype')
+  await screen.findByRole('listbox', { name: 'Suggestions' })
+  const field = screen.getByRole('combobox', { name: 'Semantic ID' })
+  fireEvent.keyDown(field, { key: 'ArrowDown' })
+  fireEvent.keyDown(field, { key: 'ArrowDown' })
+  fireEvent.keyDown(field, { key: 'ArrowDown' })
+  expect(screen.getByRole('option', { selected: true }).textContent).toBe('vec:GrommetType')
+  fireEvent.keyDown(field, { key: 'ArrowUp' })
+  fireEvent.keyDown(field, { key: 'ArrowUp' })
+  expect(screen.queryByRole('option', { selected: true })).toBeNull()
+  expect(field.getAttribute('aria-activedescendant')).toBeNull()
+})
+
+test('closes the suggestions with Escape', async () => {
+  renderAt('/', COMPONENT_SUGGESTIONS)
+  enter('component')
+  await screen.findByRole('listbox', { name: 'Suggestions' })
+  const field = screen.getByRole('combobox', { name: 'Semantic ID' })
+  fireEvent.keyDown(field, { key: 'Escape' })
+  expect(screen.queryByRole('listbox')).toBeNull()
+  expect(field.getAttribute('aria-expanded')).toBe('false')
+  expect((field as HTMLInputElement).value).toBe('component')
+})
+
+
+test('closes the suggestions on a click outside the field and the list', async () => {
+  renderAt('/', COMPONENT_SUGGESTIONS)
+  enter('component')
+  await screen.findByRole('listbox', { name: 'Suggestions' })
+  fireEvent.mouseDown(document.body)
+  expect(screen.queryByRole('listbox')).toBeNull()
+})
+
+test('keeps the focus in the field when a suggestion is pressed', async () => {
+  renderAt('/', COMPONENT_SUGGESTIONS)
+  enter('component')
+  const option = await screen.findByRole('option', { name: 'kbl:Component' })
+  const press = createEvent.mouseDown(option)
+  fireEvent(option, press)
+  expect(press.defaultPrevented).toBe(true)
 })

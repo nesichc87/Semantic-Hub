@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { apiFetch } from '../api'
 import { failureText, unreachableText } from '../failures'
 
@@ -174,6 +174,15 @@ type Outcome =
 /** Text for 403, which the resolve endpoint does not use; failureText needs one. */
 const FORBIDDEN = 'Resolving is not allowed.'
 
+/** Suggestions start from this many typed characters. */
+const SUGGEST_MIN_CHARS = 2
+
+/** Wait this long after the last keystroke before asking for suggestions. */
+const SUGGEST_DELAY_MS = 250
+
+/** Number of suggestions shown. */
+const SUGGEST_LIMIT = 10
+
 /** Search and exact resolution of semantic IDs; the start page. */
 function SearchPage() {
   const [query, setQuery] = useState('')
@@ -181,6 +190,90 @@ function SearchPage() {
   const [busy, setBusy] = useState(false)
   // Only the answer to the latest request is shown.
   const latest = useRef(0)
+  // null: no list is shown; otherwise the typed text and the IDs the API suggests for it.
+  const [suggestions, setSuggestions] = useState<{ text: string; ids: string[] } | null>(null)
+  // Only the answer to the latest suggestion request is shown.
+  const latestSuggest = useRef(0)
+  const suggestTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // Index of the suggestion marked with the arrow keys; -1: none.
+  const [marked, setMarked] = useState(-1)
+  const listShown = suggestions !== null && suggestions.ids.length > 0
+
+  // No suggestion request after the page is left.
+  useEffect(() => () => clearTimeout(suggestTimer.current), [])
+
+  /** Ask for suggestions; the API ranks them across all sources. */
+  async function suggest(text: string) {
+    const request = ++latestSuggest.current
+    try {
+      const response = await apiFetch(`/api/suggest?query=${encodeURIComponent(text)}`)
+      const ids = response.ok ? ((await response.json()) as { results: string[] }).results : null
+      if (request === latestSuggest.current) {
+        setSuggestions(ids && { text, ids })
+        setMarked(-1)
+      }
+    } catch {
+      // Without an answer there are simply no suggestions.
+      if (request === latestSuggest.current) {
+        setSuggestions(null)
+      }
+    }
+  }
+
+  /** Take the typed text and ask for suggestions once typing pauses. */
+  function changeQuery(value: string) {
+    setQuery(value)
+    clearTimeout(suggestTimer.current)
+    const text = value.trim()
+    if (text.length < SUGGEST_MIN_CHARS) {
+      closeSuggestions()
+      return
+    }
+    suggestTimer.current = setTimeout(() => void suggest(text), SUGGEST_DELAY_MS)
+  }
+
+  /** Hide the list; a pending or running request no longer shows it. */
+  function closeSuggestions() {
+    clearTimeout(suggestTimer.current)
+    latestSuggest.current++
+    setSuggestions(null)
+    setMarked(-1)
+  }
+
+   /** Escape closes the suggestions; the arrow keys move the mark, the focus stays in the field. */
+  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'Escape' && suggestions) {
+      // Keep the typed text; a second Escape clears the field as usual.
+      event.preventDefault()
+      closeSuggestions()
+      return
+        }
+    if (!suggestions || suggestions.ids.length === 0) {
+      return
+    }
+    const last = Math.min(suggestions.ids.length, SUGGEST_LIMIT) - 1
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      setMarked((index) => Math.min(index + 1, last))
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      setMarked((index) => Math.max(index - 1, -1))
+    }
+    }
+
+  // A press outside the search form and the list closes the list.
+  useEffect(() => {
+    if (!suggestions) {
+      return
+    }
+    function closeOnOutsidePress(event: MouseEvent) {
+      if (!(event.target instanceof Element && event.target.closest('form[role="search"], .suggestions'))) {
+        closeSuggestions()
+      }
+    }
+    document.addEventListener('mousedown', closeOnOutsidePress)
+    return () => document.removeEventListener('mousedown', closeOnOutsidePress)
+  }, [suggestions])
 
   /** Look for an ID that differs only in letter case, searching for the part after the last colon. */
   async function findCaseVariant(semanticId: string, request: number) {
@@ -206,6 +299,7 @@ function SearchPage() {
 
   async function resolve(semanticId: string) {
     const request = ++latest.current
+    closeSuggestions()
     setBusy(true)
     try {
       const [originalResponse, iecResponse] = await Promise.all([
@@ -255,7 +349,11 @@ function SearchPage() {
       <form
         role="search"
         onSubmit={(event) => {
-          event.preventDefault()
+                    event.preventDefault()
+          if (suggestions && marked >= 0) {
+            pick(suggestions.ids[marked])
+            return
+          }
           const semanticId = query.trim()
           if (semanticId) {
             void resolve(semanticId)
@@ -268,7 +366,13 @@ function SearchPage() {
             type="search"
             name="semantic_id"
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => changeQuery(event.target.value)}
+            onKeyDown={handleKeyDown}
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={listShown}
+            aria-controls={listShown ? 'suggestions' : undefined}
+            aria-activedescendant={marked >= 0 ? `suggestion-${marked}` : undefined}
             placeholder="e.g. kbl:Component"
             autoComplete="off"
             spellCheck={false}
@@ -278,6 +382,30 @@ function SearchPage() {
           Resolve
         </button>
       </form>
+      {suggestions && (
+        <div className="suggestions">
+          {suggestions.ids.length === 0 ? (
+            <p>{`No suggestions for "${suggestions.text}".`}</p>
+          ) : (
+            <ul id="suggestions" role="listbox" aria-label="Suggestions">
+              {suggestions.ids.slice(0, SUGGEST_LIMIT).map((id, index) => (
+                <li
+                  key={id}
+                  id={`suggestion-${index}`}
+                  role="option"
+                  aria-selected={index === marked}
+                  // Keep the focus in the field, as in a combobox.
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => pick(id)}
+                >
+                  {id}
+                </li>
+              ))}
+            </ul>
+          )}
+          {suggestions.ids.length > SUGGEST_LIMIT && <p>{`and ${suggestions.ids.length - SUGGEST_LIMIT} more`}</p>}
+        </div>
+      )}
       {outcome?.kind === 'found' && <ResolvedView original={outcome.original} iec={outcome.iec} />}
       {outcome?.kind === 'not-found' && (
         <NotFoundView semanticId={outcome.semanticId} variant={outcome.variant} onPick={pick} />
