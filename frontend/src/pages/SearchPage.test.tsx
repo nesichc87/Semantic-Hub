@@ -229,3 +229,55 @@ test('says when the server cannot be reached', async () => {
   )
   expect((screen.getByRole('button', { name: 'Resolve' }) as HTMLButtonElement).disabled).toBe(false)
 })
+
+// Real answer of the hub for "component" (17.12.2026), in the order of the API.
+const COMPONENT_IDS = [
+  'dppo:dpp-core:Component',
+  'kbl:Component',
+  'dppo:dpp-core:ComponentDPP',
+  'kbl:Component_box',
+  'kbl:Component_box_connection',
+  'kbl:Component_box_connector',
+  'kbl:Component_box_connector_occurrence',
+  'kbl:Component_box_occurrence',
+  'kbl:Component_cavity',
+  'kbl:Component_cavity_occurrence',
+  'kbl:Component_occurrence',
+  'kbl:Component_pin_map',
+  'kbl:Component_slot',
+  'kbl:Component_slot_occurrence',
+  'vec:ComponentConnector',
+  'vec:ComponentNode',
+  'vec:ComponentNodeSubType',
+  'vec:ComponentNodeType',
+  'vec:ComponentNodeViewItem',
+  'vec:ComponentPort',
+  'vec:ComponentPortViewItem',
+  'vec:ComponentPortViewItemSide',
+  'kbl:Specified_component_box_occurrence',
+  'kbl:Specified_component_occurrence',
+  'vec:EEComponentRole',
+  'vec:EEComponentSpecification',
+  'vec:FuseComponent',
+  'vec:HousingComponent',
+  'vec:HousingComponentReference',
+  'vec:HousingComponentType',
+  'vec:InternalComponentConnection',
+  'vec:PartWithSubComponentsRole',
+  'vec:PinComponent',
+  'vec:PinComponentBehavior',
+  'vec:PinComponentReference',
+  'vec:PinComponentType',
+]
+const COMPONENT_URL = '/api/suggest?query=component'
+const COMPONENT_SUGGESTIONS = {
+  [COMPONENT_URL]: () => jsonResponse(200, { query: 'component', results: COMPONENT_IDS }),
+}
+
+test('suggests the first ten IDs in the order of the API while typing', async () => {
+  renderAt('/', COMPONENT_SUGGESTIONS)
+  enter('component')
+  const list = await screen.findByRole('listbox', { name: 'Suggestions' })
+  const options = within(list).getAllByRole('option').map((option) => option.textContent)
+  expect(options).toEqual(COMPONENT_IDS.slice(0, 10))
+})

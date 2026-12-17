@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { apiFetch } from '../api'
 import { failureText, unreachableText } from '../failures'
 
@@ -174,6 +174,12 @@ type Outcome =
 /** Text for 403, which the resolve endpoint does not use; failureText needs one. */
 const FORBIDDEN = 'Resolving is not allowed.'
 
+/** Wait this long after the last keystroke before asking for suggestions. */
+const SUGGEST_DELAY_MS = 250
+
+/** Number of suggestions shown. */
+const SUGGEST_LIMIT = 10
+
 /** Search and exact resolution of semantic IDs; the start page. */
 function SearchPage() {
   const [query, setQuery] = useState('')
@@ -181,6 +187,43 @@ function SearchPage() {
   const [busy, setBusy] = useState(false)
   // Only the answer to the latest request is shown.
   const latest = useRef(0)
+  const [suggestions, setSuggestions] = useState<string[]>([])
+  // Only the answer to the latest suggestion request is shown.
+  const latestSuggest = useRef(0)
+  const suggestTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
+  // No suggestion request after the page is left.
+  useEffect(() => () => clearTimeout(suggestTimer.current), [])
+
+  /** Ask for suggestions; the API ranks them across all sources. */
+  async function suggest(text: string) {
+    const request = ++latestSuggest.current
+    try {
+      const response = await apiFetch(`/api/suggest?query=${encodeURIComponent(text)}`)
+      const results = response.ok ? ((await response.json()) as { results: string[] }).results : []
+      if (request === latestSuggest.current) {
+        setSuggestions(results)
+      }
+    } catch {
+      // Without an answer there are simply no suggestions.
+      if (request === latestSuggest.current) {
+        setSuggestions([])
+      }
+    }
+  }
+
+  /** Take the typed text and ask for suggestions once typing pauses. */
+  function changeQuery(value: string) {
+    setQuery(value)
+    clearTimeout(suggestTimer.current)
+    const text = value.trim()
+    if (!text) {
+      latestSuggest.current++
+      setSuggestions([])
+      return
+    }
+    suggestTimer.current = setTimeout(() => void suggest(text), SUGGEST_DELAY_MS)
+  }
 
   /** Look for an ID that differs only in letter case, searching for the part after the last colon. */
   async function findCaseVariant(semanticId: string, request: number) {
@@ -268,7 +311,7 @@ function SearchPage() {
             type="search"
             name="semantic_id"
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => changeQuery(event.target.value)}
             placeholder="e.g. kbl:Component"
             autoComplete="off"
             spellCheck={false}
@@ -278,6 +321,15 @@ function SearchPage() {
           Resolve
         </button>
       </form>
+      {suggestions.length > 0 && (
+        <ul role="listbox" aria-label="Suggestions">
+          {suggestions.slice(0, SUGGEST_LIMIT).map((id) => (
+            <li key={id} role="option" aria-selected={false}>
+              {id}
+            </li>
+          ))}
+        </ul>
+      )}
       {outcome?.kind === 'found' && <ResolvedView original={outcome.original} iec={outcome.iec} />}
       {outcome?.kind === 'not-found' && (
         <NotFoundView semanticId={outcome.semanticId} variant={outcome.variant} onPick={pick} />
