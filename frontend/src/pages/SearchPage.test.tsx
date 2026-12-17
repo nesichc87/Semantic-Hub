@@ -350,3 +350,20 @@ test('resolves the marked suggestion on Enter', async () => {
   expect((field as HTMLInputElement).value).toBe('vec:GrommetType')
   expect(screen.queryByRole('listbox')).toBeNull()
 })
+
+test('keeps the mark within the list', async () => {
+  renderAt('/', {
+    [SUGGEST_URL]: () => jsonResponse(200, { query: 'grommettype', results: ['vec:Grommet', 'vec:GrommetType'] }),
+  })
+  enter('grommettype')
+  await screen.findByRole('listbox', { name: 'Suggestions' })
+  const field = screen.getByRole('combobox', { name: 'Semantic ID' })
+  fireEvent.keyDown(field, { key: 'ArrowDown' })
+  fireEvent.keyDown(field, { key: 'ArrowDown' })
+  fireEvent.keyDown(field, { key: 'ArrowDown' })
+  expect(screen.getByRole('option', { selected: true }).textContent).toBe('vec:GrommetType')
+  fireEvent.keyDown(field, { key: 'ArrowUp' })
+  fireEvent.keyDown(field, { key: 'ArrowUp' })
+  expect(screen.queryByRole('option', { selected: true })).toBeNull()
+  expect(field.getAttribute('aria-activedescendant')).toBeNull()
+})
