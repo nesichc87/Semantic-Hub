@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import { renderAt } from './test-utils'
+import { ALICE, renderAt } from './test-utils'
 
 afterEach(() => {
   cleanup()
@@ -29,4 +29,16 @@ test('starts in German in a German browser', () => {
   vi.spyOn(navigator, 'language', 'get').mockReturnValue('de-DE')
   renderAt('/')
   expect(screen.getByRole('link', { name: 'Suche' })).toBeDefined()
+})
+
+test('translates the login link', async () => {
+  renderAt('/')
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(await screen.findByRole('link', { name: 'Anmelden' })).toBeDefined()
+})
+
+test('translates the logout button', async () => {
+  renderAt('/', { '/api/auth/me': ALICE })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(await screen.findByRole('button', { name: 'Abmelden' })).toBeDefined()
 })

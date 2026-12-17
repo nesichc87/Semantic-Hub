@@ -10,7 +10,9 @@ export const en = {
   'nav.addSource': 'Add source',
   'nav.seedSources': 'Seed sources',
   'nav.overlaps': 'Overlaps',
-  'nav.settings': 'Settings',
+    'nav.settings': 'Settings',
+  'user.login': 'Log in',
+  'user.logout': 'Log out',
 }
 
 export type TextKey = keyof typeof en
@@ -22,7 +24,9 @@ export const de: Record<TextKey, string> = {
   'nav.addSource': 'Quelle hinzufügen',
   'nav.seedSources': 'Seed-Quellen',
   'nav.overlaps': 'Überschneidungen',
-  'nav.settings': 'Einstellungen',
+    'nav.settings': 'Einstellungen',
+  'user.login': 'Anmelden',
+  'user.logout': 'Abmelden',
 }
 
 export const TEXTS = { en, de }
