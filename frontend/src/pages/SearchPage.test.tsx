@@ -367,3 +367,14 @@ test('keeps the mark within the list', async () => {
   expect(screen.queryByRole('option', { selected: true })).toBeNull()
   expect(field.getAttribute('aria-activedescendant')).toBeNull()
 })
+
+test('closes the suggestions with Escape', async () => {
+  renderAt('/', COMPONENT_SUGGESTIONS)
+  enter('component')
+  await screen.findByRole('listbox', { name: 'Suggestions' })
+  const field = screen.getByRole('combobox', { name: 'Semantic ID' })
+  fireEvent.keyDown(field, { key: 'Escape' })
+  expect(screen.queryByRole('listbox')).toBeNull()
+  expect(field.getAttribute('aria-expanded')).toBe('false')
+  expect((field as HTMLInputElement).value).toBe('component')
+})

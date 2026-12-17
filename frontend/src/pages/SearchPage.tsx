@@ -240,8 +240,14 @@ function SearchPage() {
     setMarked(-1)
   }
 
-  /** Move the mark through the shown suggestions; the focus stays in the field. */
-  function moveMark(event: KeyboardEvent<HTMLInputElement>) {
+   /** Escape closes the suggestions; the arrow keys move the mark, the focus stays in the field. */
+  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'Escape' && suggestions) {
+      // Keep the typed text; a second Escape clears the field as usual.
+      event.preventDefault()
+      closeSuggestions()
+      return
+        }
     if (!suggestions || suggestions.ids.length === 0) {
       return
     }
@@ -347,7 +353,7 @@ function SearchPage() {
             name="semantic_id"
             value={query}
             onChange={(event) => changeQuery(event.target.value)}
-            onKeyDown={moveMark}
+            onKeyDown={handleKeyDown}
             role="combobox"
             aria-autocomplete="list"
             aria-expanded={listShown}
