@@ -153,13 +153,14 @@ function NotFoundView({
   variant: string | null
   onPick: (semanticId: string) => void
 }) {
+  const { t } = useText()
   return (
     <>
       <h3>{semanticId}</h3>
-      <p>No term has this ID. Resolution is exact and case-sensitive; the hub does not guess.</p>
+      <p>{t('search.notFound')}</p>
       {variant && (
         <p>
-          Did you mean{' '}
+          {t('search.didYouMean')}{' '}
           <button type="button" className="link" onClick={() => onPick(variant)}>
             {variant}
           </button>
@@ -174,9 +175,6 @@ type Outcome =
   | ({ kind: 'found' } & Resolved)
   | { kind: 'not-found'; semanticId: string; variant: string | null }
   | { kind: 'failed'; message: string }
-
-/** Text for 403, which the resolve endpoint does not use; failureText needs one. */
-const FORBIDDEN = 'Resolving is not allowed.'
 
 /** Suggestions start from this many typed characters. */
 const SUGGEST_MIN_CHARS = 2
@@ -321,7 +319,8 @@ function SearchPage() {
       }
       if (!originalResponse.ok || !iecResponse.ok) {
         const failed = originalResponse.ok ? iecResponse : originalResponse
-        const message = await failureText(failed, 'Resolving', [422, 503], FORBIDDEN)
+        // 403 is not used by the resolve endpoint, but failureText needs a text for it.
+        const message = await failureText(failed, t('search.action'), [422, 503], t('search.forbidden'), t)
         if (request === latest.current) {
           setOutcome({ kind: 'failed', message })
         }
@@ -334,7 +333,7 @@ function SearchPage() {
       }
     } catch {
       if (request === latest.current) {
-        setOutcome({ kind: 'failed', message: unreachableText('Resolving') })
+        setOutcome({ kind: 'failed', message: unreachableText(t('search.action'), t) })
       }
     } finally {
       if (request === latest.current) {
