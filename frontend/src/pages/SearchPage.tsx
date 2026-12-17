@@ -259,7 +259,21 @@ function SearchPage() {
       event.preventDefault()
       setMarked((index) => Math.max(index - 1, -1))
     }
-  }
+    }
+
+  // A press outside the search form and the list closes the list.
+  useEffect(() => {
+    if (!suggestions) {
+      return
+    }
+    function closeOnOutsidePress(event: MouseEvent) {
+      if (!(event.target instanceof Element && event.target.closest('form[role="search"], .suggestions'))) {
+        closeSuggestions()
+      }
+    }
+    document.addEventListener('mousedown', closeOnOutsidePress)
+    return () => document.removeEventListener('mousedown', closeOnOutsidePress)
+  }, [suggestions])
 
   /** Look for an ID that differs only in letter case, searching for the part after the last colon. */
   async function findCaseVariant(semanticId: string, request: number) {

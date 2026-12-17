@@ -378,3 +378,12 @@ test('closes the suggestions with Escape', async () => {
   expect(field.getAttribute('aria-expanded')).toBe('false')
   expect((field as HTMLInputElement).value).toBe('component')
 })
+
+
+test('closes the suggestions on a click outside the field and the list', async () => {
+  renderAt('/', COMPONENT_SUGGESTIONS)
+  enter('component')
+  await screen.findByRole('listbox', { name: 'Suggestions' })
+  fireEvent.mouseDown(document.body)
+  expect(screen.queryByRole('listbox')).toBeNull()
+})
