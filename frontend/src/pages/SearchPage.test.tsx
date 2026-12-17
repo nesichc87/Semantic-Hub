@@ -307,3 +307,15 @@ test('says when no ID matches the typed text', async () => {
   enter('xyzqq')
   expect(await screen.findByText('No suggestions for "xyzqq".')).toBeDefined()
 })
+
+test('resolves a suggestion on click and closes the list', async () => {
+  renderAt('/', {
+    ...FOUND,
+    [SUGGEST_URL]: () => jsonResponse(200, { query: 'grommettype', results: ['vec:Grommet', 'vec:GrommetType'] }),
+  })
+  enter('grommettype')
+  fireEvent.click(await screen.findByRole('option', { name: 'vec:GrommetType' }))
+  expect(await screen.findByRole('heading', { level: 3, name: 'vec:GrommetType' })).toBeDefined()
+  expect((screen.getByLabelText('Semantic ID') as HTMLInputElement).value).toBe('vec:GrommetType')
+  expect(screen.queryByRole('listbox')).toBeNull()
+})

@@ -222,11 +222,17 @@ function SearchPage() {
     clearTimeout(suggestTimer.current)
     const text = value.trim()
     if (text.length < SUGGEST_MIN_CHARS) {
-      latestSuggest.current++
-      setSuggestions(null)
+      closeSuggestions()
       return
     }
     suggestTimer.current = setTimeout(() => void suggest(text), SUGGEST_DELAY_MS)
+  }
+
+  /** Hide the list; a pending or running request no longer shows it. */
+  function closeSuggestions() {
+    clearTimeout(suggestTimer.current)
+    latestSuggest.current++
+    setSuggestions(null)
   }
 
   /** Look for an ID that differs only in letter case, searching for the part after the last colon. */
@@ -253,6 +259,7 @@ function SearchPage() {
 
   async function resolve(semanticId: string) {
     const request = ++latest.current
+    closeSuggestions()
     setBusy(true)
     try {
       const [originalResponse, iecResponse] = await Promise.all([
@@ -332,7 +339,7 @@ function SearchPage() {
           ) : (
             <ul role="listbox" aria-label="Suggestions">
               {suggestions.ids.slice(0, SUGGEST_LIMIT).map((id) => (
-                <li key={id} role="option" aria-selected={false}>
+                <li key={id} role="option" aria-selected={false} onClick={() => pick(id)}>
                   {id}
                 </li>
               ))}
