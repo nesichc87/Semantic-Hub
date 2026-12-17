@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, within } from '@testing-library/react'
+import { cleanup, createEvent, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { callsTo, jsonResponse, renderAt } from '../test-utils'
 
@@ -386,4 +386,13 @@ test('closes the suggestions on a click outside the field and the list', async (
   await screen.findByRole('listbox', { name: 'Suggestions' })
   fireEvent.mouseDown(document.body)
   expect(screen.queryByRole('listbox')).toBeNull()
+})
+
+test('keeps the focus in the field when a suggestion is pressed', async () => {
+  renderAt('/', COMPONENT_SUGGESTIONS)
+  enter('component')
+  const option = await screen.findByRole('option', { name: 'kbl:Component' })
+  const press = createEvent.mouseDown(option)
+  fireEvent(option, press)
+  expect(press.defaultPrevented).toBe(true)
 })

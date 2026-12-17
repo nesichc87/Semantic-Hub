@@ -394,6 +394,8 @@ function SearchPage() {
                   id={`suggestion-${index}`}
                   role="option"
                   aria-selected={index === marked}
+                  // Keep the focus in the field, as in a combobox.
+                  onMouseDown={(event) => event.preventDefault()}
                   onClick={() => pick(id)}
                 >
                   {id}
