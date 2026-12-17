@@ -123,3 +123,7 @@ section:has(> form[role="search"]) { position: relative; }
 .suggestions li[aria-selected="true"] { background: var(--accent); color: var(--surface); }
 .suggestions p { margin: 0; padding: 6px 12px; color: var(--muted); font-size: 0.9em; }
 .suggestions ul + p { border-top: 1px solid var(--line); }
+/* Language switch in the header: the chosen language is filled */
+header [role="group"] { gap: 4px; }
+header [role="group"] button { padding: 2px 8px; font-size: 0.85em; }
+header [role="group"] button[aria-pressed="true"] { background: var(--accent); color: var(--surface); }
