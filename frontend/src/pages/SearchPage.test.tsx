@@ -334,3 +334,19 @@ test('marks suggestions with the arrow keys', async () => {
   fireEvent.keyDown(field, { key: 'ArrowUp' })
   expect(screen.getByRole('option', { selected: true }).textContent).toBe('dppo:dpp-core:Component')
 })
+
+test('resolves the marked suggestion on Enter', async () => {
+  renderAt('/', {
+    ...FOUND,
+    [SUGGEST_URL]: () => jsonResponse(200, { query: 'grommettype', results: ['vec:Grommet', 'vec:GrommetType'] }),
+  })
+  enter('grommettype')
+  await screen.findByRole('listbox', { name: 'Suggestions' })
+  const field = screen.getByRole('combobox', { name: 'Semantic ID' })
+  fireEvent.keyDown(field, { key: 'ArrowDown' })
+  fireEvent.keyDown(field, { key: 'ArrowDown' })
+  fireEvent.submit(screen.getByRole('search'))
+  expect(await screen.findByRole('heading', { level: 3, name: 'vec:GrommetType' })).toBeDefined()
+  expect((field as HTMLInputElement).value).toBe('vec:GrommetType')
+  expect(screen.queryByRole('listbox')).toBeNull()
+})

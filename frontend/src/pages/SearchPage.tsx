@@ -329,7 +329,11 @@ function SearchPage() {
       <form
         role="search"
         onSubmit={(event) => {
-          event.preventDefault()
+                    event.preventDefault()
+          if (suggestions && marked >= 0) {
+            pick(suggestions.ids[marked])
+            return
+          }
           const semanticId = query.trim()
           if (semanticId) {
             void resolve(semanticId)
