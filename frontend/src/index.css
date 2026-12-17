@@ -114,3 +114,12 @@ form[role="search"] { grid-template-columns: 1fr auto; align-items: end; max-wid
 .views dd { margin: 0; overflow-wrap: anywhere; }
 .null { color: var(--muted); font-style: italic; }
 button.link { padding: 0; border: 0; background: none; color: var(--accent); font-family: var(--font-mono); text-decoration: underline; }
+/* Suggestions: a list over the content, directly under the search field */
+section:has(> form[role="search"]) { position: relative; }
+.suggestions { position: absolute; z-index: 10; width: min(100%, 600px); margin-top: 4px; background: var(--surface); border: 1.5px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.15); }
+.suggestions ul { list-style: none; margin: 0; padding: 4px 0; }
+.suggestions li { padding: 6px 12px; font-family: var(--font-mono); font-size: 0.9em; cursor: pointer; overflow-wrap: anywhere; }
+.suggestions li:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.suggestions li[aria-selected="true"] { background: var(--accent); color: var(--surface); }
+.suggestions p { margin: 0; padding: 6px 12px; color: var(--muted); font-size: 0.9em; }
+.suggestions ul + p { border-top: 1px solid var(--line); }
