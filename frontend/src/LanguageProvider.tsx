@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { LanguageContext, type LanguageState } from './language-context'
-import { type Language, TEXTS } from './texts'
+import { type Language, translate } from './texts'
 
 // Same key as the demo page; the stored value is "de" or "en".
 const STORAGE_KEY = 'semantic-hub-language'
@@ -36,10 +36,7 @@ function LanguageProvider({ children }: { children: ReactNode }) {
           // Not critical: the choice is just not remembered.
         }
       },
-      t(key, values) {
-        const text = TEXTS[language][key]
-        return values ? text.replace(/\{(\w+)\}/g, (match, name: string) => (name in values ? String(values[name]) : match)) : text
-      },
+            t: (key, values) => translate(language, key, values),
     }),
     [language],
   )

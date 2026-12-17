@@ -1,3 +1,8 @@
+import { type Translate, translate } from './texts'
+
+/** English texts, for callers that do not pass a translation yet. */
+const english: Translate = (key, values) => translate('en', key, values)
+
 /** "field: message" for one validation error (FastAPI/Pydantic), or only the message. */
 function validationText(item: unknown): string | null {
   if (typeof item !== 'object' || item === null) {
@@ -27,13 +32,15 @@ function detailText(detail: unknown): string | null {
 /**
  * Message for a failed answer: 403 gives `forbidden`. Answers with a status in `withDetail`
  * show their `detail`, a text or the messages of validation errors; otherwise, and when
- * `detail` holds nothing readable, only the status is shown.
+ * `detail` holds nothing readable, only the status is shown. `action` and `forbidden` come
+ * translated from the caller; `t` gives the frame in the same language (English without it).
  */
 export async function failureText(
   response: Response,
   action: string,
   withDetail: number[],
   forbidden: string,
+  t: Translate = english,
 ): Promise<string> {
   if (response.status === 403) {
     return forbidden
@@ -41,11 +48,11 @@ export async function failureText(
   const body = (await response.json().catch(() => null)) as { detail?: unknown } | null
   const detail = withDetail.includes(response.status) ? detailText(body?.detail) : null
   return detail !== null
-    ? `${action} failed: ${detail}`
-    : `${action} failed (status ${response.status}).`
+    ? t('failure.detail', { action, detail })
+    : t('failure.status', { action, status: response.status })
 }
 
 /** Message when the server could not be reached. */
-export function unreachableText(action: string): string {
-  return `${action} failed: the server could not be reached.`
+export function unreachableText(action: string, t: Translate = english): string {
+  return t('failure.unreachable', { action })
 }
