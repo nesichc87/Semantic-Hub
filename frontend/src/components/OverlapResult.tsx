@@ -1,4 +1,6 @@
 import { useId } from 'react'
+import { useText } from '../language-context'
+import type { Translate } from '../texts'
 
 /** A pair of concepts from two sources (ConfirmedPair in the API). */
 export interface OverlapPair {
@@ -20,10 +22,9 @@ export interface OverlapReport {
 const CANDIDATE_LIMIT = 20
 
 /** Column headings of a pair; with a source ID, its own source is not shown. */
-function pairColumns(sourceId?: string): string[] {
-  return sourceId === undefined
-    ? ['Source', 'Concept', 'Other source', 'Other concept']
-    : ['Concept', 'Other source', 'Other concept']
+function pairColumns(t: Translate, sourceId?: string): string[] {
+  const own = [t('overlaps.concept'), t('overlaps.otherSource'), t('overlaps.otherConcept')]
+  return sourceId === undefined ? [t('overlaps.source'), ...own] : own
 }
 
 /**
@@ -44,16 +45,17 @@ function pairCells(pair: OverlapPair, sourceId?: string): string[] {
  * without it (the report of all sources) both sides of a pair are shown alike.
  */
 export function OverlapResult({ report, sourceId }: { report: OverlapReport; sourceId?: string }) {
+  const { t } = useText()
   const skippedId = useId()
   const { confirmed, external, candidates, skipped } = report
   const found = confirmed.length + external.length + candidates.length > 0
-  const columns = pairColumns(sourceId)
+  const columns = pairColumns(t, sourceId)
   return (
     <>
-      {!found && <p>No overlaps found.</p>}
+      {!found && <p>{t('overlaps.none')}</p>}
       {confirmed.length > 0 && (
         <table>
-          <caption>Confirmed overlaps</caption>
+          <caption>{t('overlaps.confirmed')}</caption>
           <thead>
             <tr>
               {columns.map((column) => (
@@ -80,10 +82,10 @@ export function OverlapResult({ report, sourceId }: { report: OverlapReport; sou
       {candidates.length > 0 && (
         <>
           <table>
-            <caption>Candidates</caption>
+            <caption>{t('overlaps.candidates')}</caption>
             <thead>
               <tr>
-                <th>Name</th>
+                <th>{t('overlaps.name')}</th>
                 {columns.map((column) => (
                   <th key={column}>{column}</th>
                 ))}
@@ -106,17 +108,17 @@ export function OverlapResult({ report, sourceId }: { report: OverlapReport; sou
             </tbody>
           </table>
           {candidates.length > CANDIDATE_LIMIT && (
-            <p>{`and ${candidates.length - CANDIDATE_LIMIT} more`}</p>
+            <p>{t('overlaps.more', { count: candidates.length - CANDIDATE_LIMIT })}</p>
           )}
         </>
       )}
       {external.length > 0 && (
         <table>
-          <caption>External namespaces</caption>
+          <caption>{t('overlaps.external')}</caption>
           <thead>
             <tr>
-              <th>Namespace</th>
-              <th>References</th>
+              <th>{t('overlaps.namespace')}</th>
+              <th>{t('overlaps.references')}</th>
             </tr>
           </thead>
           <tbody>
@@ -131,7 +133,7 @@ export function OverlapResult({ report, sourceId }: { report: OverlapReport; sou
       )}
       {skipped.length > 0 && (
         <>
-          <h4 id={skippedId}>Not compared</h4>
+          <h4 id={skippedId}>{t('overlaps.notCompared')}</h4>
           <ul aria-labelledby={skippedId}>
             {skipped.map((item) => (
               <li key={item.source}>{`${item.source}: ${item.reason}`}</li>

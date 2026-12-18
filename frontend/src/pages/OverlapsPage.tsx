@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { apiFetch } from '../api'
 import { useAuth, type AuthState } from '../auth-context'
 import { OverlapResult, type OverlapReport } from '../components/OverlapResult'
+import { useText } from '../language-context'
 
 type ReportResult = { kind: 'error' } | { kind: 'loaded'; report: OverlapReport }
 
@@ -17,6 +18,7 @@ interface Loaded {
 /** The overlap report of all registered sources (GET /api/overlaps, admins only). */
 function OverlapsPage() {
   const { user } = useAuth()
+  const { t } = useText()
   const isAdmin = user?.role === 'admin'
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   // Counts the checks; "Check again" starts a new one.
@@ -58,22 +60,22 @@ function OverlapsPage() {
   if (user !== undefined && !isAdmin) {
     return (
       <section>
-        <h2>Overlaps</h2>
-        <p>Only admins can see the overlap report.</p>
+        <h2>{t('overlaps.title')}</h2>
+        <p>{t('overlaps.forbidden')}</p>
       </section>
     )
   }
 
   return (
     <section>
-      <h2>Overlaps</h2>
+      <h2>{t('overlaps.title')}</h2>
       {isAdmin && state.kind !== 'loading' && (
         <button type="button" disabled={checking} onClick={() => setVersion((count) => count + 1)}>
-          Check again
+          {t('overlaps.checkAgain')}
         </button>
       )}
-      {isAdmin && checking && <p>Checking overlaps…</p>}
-      {isAdmin && state.kind === 'error' && <p role="alert">The overlap report could not be loaded.</p>}
+      {isAdmin && checking && <p>{t('overlaps.checking')}</p>}
+      {isAdmin && state.kind === 'error' && <p role="alert">{t('overlaps.error')}</p>}
       {isAdmin && state.kind === 'loaded' && <OverlapResult report={state.report} />}
     </section>
   )
