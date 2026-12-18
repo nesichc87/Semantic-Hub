@@ -64,9 +64,6 @@ function text(value: unknown): string {
   return typeof value === 'string' ? value : '–'
 }
 
-/** Text when proposing is not allowed (403 of the overlap check and the proposal; English until translated). */
-const DISABLED = 'Proposing sources is currently disabled.'
-
 /** The preview; `children` (e.g. the table settings) are shown between the examples and the facts. */
 function PreviewResult({ preview, children }: { preview: Preview; children?: ReactNode }) {
   const { t } = useText()
@@ -355,6 +352,7 @@ interface SavedSource {
  * preview is on its way and the entry may change, so nothing can be checked or proposed.
  */
 function ProposeSource({ preview, busy }: { preview: Preview; busy: boolean }) {
+  const { t } = useText()
   const headingId = useId()
   const [checking, setChecking] = useState(false)
   const [report, setReport] = useState<OverlapReport | null>(null)
@@ -386,10 +384,10 @@ function ProposeSource({ preview, busy }: { preview: Preview; busy: boolean }) {
       if (response.ok) {
         setReport((await response.json()) as OverlapReport)
       } else {
-        setError(await failureText(response, 'The overlap check', [422], DISABLED))
+        setError(await failureText(response, t('add.overlapAction'), [422], t('add.disabled'), t))
       }
     } catch {
-      setError(unreachableText('The overlap check'))
+      setError(unreachableText(t('add.overlapAction'), t))
     } finally {
       setChecking(false)
     }
@@ -415,10 +413,10 @@ function ProposeSource({ preview, busy }: { preview: Preview; busy: boolean }) {
       if (response.ok) {
         setSaved((await response.json()) as SavedSource)
       } else {
-        setSaveError(await failureText(response, 'The proposal', [409, 422], DISABLED))
+        setSaveError(await failureText(response, t('add.proposalAction'), [409, 422], t('add.disabled'), t))
       }
     } catch {
-      setSaveError(unreachableText('The proposal'))
+      setSaveError(unreachableText(t('add.proposalAction'), t))
     } finally {
       setSaving(false)
     }
@@ -433,15 +431,15 @@ function ProposeSource({ preview, busy }: { preview: Preview; busy: boolean }) {
         void propose()
       }}
     >
-      <h3 id={headingId}>Propose source</h3>
+      <h3 id={headingId}>{t('add.propose')}</h3>
       <button type="button" disabled={busy || checking} onClick={() => void checkOverlaps()}>
-        Check overlaps
+        {t('add.checkOverlaps')}
       </button>
-      {checking && <p>Checking overlaps…</p>}
+      {checking && <p>{t('add.checking')}</p>}
       {error && <p role="alert">{error}</p>}
       {report && <OverlapResult report={report} sourceId={text(preview.entry.config.id)} />}
       <label>
-        License
+        {t('add.license')}
         {/* Same length as LICENSE_MAX_LENGTH in the API. */}
         <input
           name="license"
@@ -451,7 +449,7 @@ function ProposeSource({ preview, busy }: { preview: Preview; busy: boolean }) {
           onChange={(event) => setLicense(event.target.value)}
         />
       </label>
-      {licenses.length > 0 && <p id={hintId}>{`Licenses named in the file: ${licenses.join(', ')}`}</p>}
+      {licenses.length > 0 && <p id={hintId}>{t('add.licensesInFile', { licenses: licenses.join(', ') })}</p>}
       {isAdmin && (
         <label>
           <input
@@ -460,18 +458,18 @@ function ProposeSource({ preview, busy }: { preview: Preview; busy: boolean }) {
             checked={approve}
             onChange={(event) => setApprove(event.target.checked)}
           />
-          Approve and load now
+          {t('add.approveNow')}
         </label>
       )}
       <button type="submit" disabled={busy || saving || saved !== null || (approveNow && !license.trim())}>
-        Propose source
+        {t('add.propose')}
       </button>
       {saveError && <p role="alert">{saveError}</p>}
       {saved && (
         <>
-          <p role="status">{`The source ${saved.id} was saved with status ${saved.status}.`}</p>
+          <p role="status">{t('add.saved', { id: saved.id, status: saved.status })}</p>
           <p>
-            <Link to="/sources">Sources</Link>
+            <Link to="/sources">{t('add.sourcesLink')}</Link>
           </p>
         </>
       )}

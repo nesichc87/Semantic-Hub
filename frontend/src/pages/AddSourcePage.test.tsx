@@ -992,3 +992,103 @@ test('lists the columns of the file in German', async () => {
   const headers = within(table).getAllByRole('columnheader').map((header) => header.textContent)
   expect(headers).toEqual(['Spalte', 'Beispiele'])
 })
+
+/** Preview DPPO as admin in German and return the proposal form. */
+async function proposalFormInGerman(responses: Responses = {}, preview: unknown = PREVIEW) {
+  renderAt('/sources/new', {
+    '/api/auth/me': ALICE,
+    '/api/sources/preview': () => jsonResponse(200, preview),
+    ...responses,
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  fireEvent.change(await screen.findByRole('textbox', { name: 'Ort' }), {
+    target: { value: DPPO_LOCATION },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Vorschau' }))
+  return screen.findByRole('form', { name: 'Quelle vorschlagen' })
+}
+
+test('shows the proposal form in German', async () => {
+  const facts = { triples: 98, licenses_in_file: [DPPO_LICENSE] }
+  const propose = await proposalFormInGerman({}, { ...PREVIEW, facts })
+  expect(
+    within(propose).getByRole('textbox', {
+      name: 'Lizenz',
+      description: `In der Datei genannte Lizenzen: ${DPPO_LICENSE}`,
+    }),
+  ).toBeTruthy()
+  expect(within(propose).getByRole('checkbox', { name: 'Jetzt freigeben und laden' })).toBeTruthy()
+  expect(within(propose).getByRole('button', { name: 'Überschneidungen prüfen' })).toBeTruthy()
+  expect(within(propose).getByRole('button', { name: 'Quelle vorschlagen' })).toBeTruthy()
+})
+
+/** Check the overlaps in the German proposal form; the check answers with `response`. */
+async function checkOverlapsInGerman(response: () => Response) {
+  const propose = await proposalFormInGerman({ '/api/overlaps': response })
+  fireEvent.click(within(propose).getByRole('button', { name: 'Überschneidungen prüfen' }))
+  return propose
+}
+
+test('shows in German that the overlaps are being checked', async () => {
+  const propose = await checkOverlapsInGerman(
+    () => new Promise<Response>(() => undefined) as unknown as Response,
+  )
+  expect(await within(propose).findByText('Überschneidungen werden geprüft …')).toBeTruthy()
+})
+
+test('shows the overlaps of the new source in German', async () => {
+  const propose = await checkOverlapsInGerman(() => jsonResponse(200, OVERLAPS))
+  const table = await within(propose).findByRole('table', { name: 'Bestätigte Überschneidungen' })
+  const headers = within(table).getAllByRole('columnheader').map((header) => header.textContent)
+  expect(headers).toEqual(['Begriff', 'Andere Quelle', 'Anderer Begriff'])
+})
+
+test('reports failures of the overlap check in German', async () => {
+  const propose = await checkOverlapsInGerman(() => jsonResponse(500, { detail: 'Internal Server Error' }))
+  expect((await within(propose).findByRole('alert')).textContent).toBe(
+    'Die Überschneidungsprüfung ist fehlgeschlagen (Status 500).',
+  )
+})
+
+test('tells users in German when proposing was disabled before the overlap check', async () => {
+  const propose = await checkOverlapsInGerman(() =>
+    jsonResponse(403, { detail: 'User proposals are disabled' }),
+  )
+  expect((await within(propose).findByRole('alert')).textContent).toBe(
+    'Das Vorschlagen von Quellen ist derzeit abgeschaltet.',
+  )
+})
+
+/** Enter a license in the German proposal form and propose; the proposal answers with `response`. */
+async function proposeInGerman(response: () => Response) {
+  const propose = await proposalFormInGerman({ '/api/sources': response })
+  fireEvent.change(within(propose).getByLabelText('Lizenz'), { target: { value: 'CC BY 4.0' } })
+  fireEvent.click(within(propose).getByRole('button', { name: 'Quelle vorschlagen' }))
+  return propose
+}
+
+test('reports the saved source in German', async () => {
+  const approved = { ...SAVED, status: 'approved', license: 'CC BY 4.0' }
+  const propose = await proposeInGerman(() => jsonResponse(201, approved))
+  expect((await within(propose).findByRole('status')).textContent).toBe(
+    'Die Quelle dpp-core wurde mit dem Status approved gespeichert.',
+  )
+  expect(within(propose).getByRole('link', { name: 'Quellen' }).getAttribute('href')).toBe('/sources')
+})
+
+test('reports the message of a conflicting proposal in German', async () => {
+  const detail = "Source ID 'dpp-core' already exists"
+  const propose = await proposeInGerman(() => jsonResponse(409, { detail }))
+  expect((await within(propose).findByRole('alert')).textContent).toBe(
+    `Der Vorschlag ist fehlgeschlagen: ${detail}`,
+  )
+})
+
+test('reports in German when the server cannot be reached for the proposal', async () => {
+  const propose = await proposeInGerman(() => {
+    throw new TypeError('Failed to fetch')
+  })
+  expect((await within(propose).findByRole('alert')).textContent).toBe(
+    'Der Vorschlag ist fehlgeschlagen: Der Server ist nicht erreichbar.',
+  )
+})
