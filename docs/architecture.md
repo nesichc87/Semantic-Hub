@@ -202,7 +202,7 @@ Data type mapping (`app/formatter/iec61360_types.py`):
 
 Unsupported types are not guessed. Properties with an unsupported type are kept in the output and returned with `data_type: null`.
 
-## Fetching and caching (in development)
+## Fetching and caching
 
 External content for the generic source types is loaded through two building blocks in `app/fetch/`; the source worker (see below) uses both.
 
@@ -219,7 +219,7 @@ External content for the generic source types is loaded through two building blo
 
 **`SourceCache`** (`cache.py`) keeps the latest raw data per source and location as `<root>/<source id>/<SHA-256 of the location>.data`, with a `.json` file holding location, format, fetch time (UTC), SHA-256 and size. `cache.fetcher(source_id, fetch, refresh=False)` returns a fetch function that uses the cached state if present and otherwise fetches and stores; with `refresh=True` it always fetches. A failed fetch leaves the cached state unchanged. Files are written atomically, and source IDs are restricted to lowercase letters, digits, `.`, `_` and `-`.
 
-## Source catalog (in development)
+## Source catalog
 
 The catalog in `app/catalog/` holds the generic sources with their configuration and status, never their triples. It is built with SQLAlchemy; migrations use Alembic.
 
@@ -236,9 +236,9 @@ The **source worker** (`worker.py`) loads catalog sources into the registry in a
 
 Each loaded source is wrapped in `ProvenanceSource` (`app/sources/provenance.py`), which adds `license`, `locations` and `loaded_at` to the provenance of every resolved concept and property without changing the source itself. Everything else is passed on to the wrapped source: `suggest_ranked` explicitly, because `SemanticSource` defines a default for it, and all other attributes, such as `names`, `find` and `equivalents`, through `__getattr__`, so that ranked suggestions and the overlap report treat a loaded source like the wrapped one. Disabling a source removes it from the registry (`SourceWorker.remove`).
 
-The endpoints in `app/api/routes/sources.py` and `settings.py` expose the catalog, the seed list and the settings (see [REST API](api.md#source-catalog-in-development)). Who sees what is decided in one place (`_visible`): everyone sees active sources, users also their own proposals, admins everything. Status reasons may contain host names or paths, so users only see the reason an admin gave when rejecting their own proposal.
+The endpoints in `app/api/routes/sources.py` and `settings.py` expose the catalog, the seed list and the settings (see [REST API](api.md#source-catalog)). Who sees what is decided in one place (`_visible`): everyone sees active sources, users also their own proposals, admins everything. Status reasons may contain host names or paths, so users only see the reason an admin gave when rejecting their own proposal.
 
-## Source preview (in development)
+## Source preview
 
 The preview (`POST /api/sources/preview`, see [REST API](api.md#preview)) suggests a catalog entry for a location and samples it, without storing, caching or registering anything. Its building blocks are plain functions in `app/sources/generic/`:
 
@@ -250,13 +250,13 @@ The route fetches the location once through the `SafeFetcher` (`app.state.fetche
 
 The context analysis (`POST /api/sources/context`, see [REST API](api.md#context-analysis)) uses `context.py`: `describe_context` reads a JSON-LD context as plain JSON (remote contexts are never loaded) and lists its namespaces from prefix definitions, scoped `@vocab` entries and full IRIs, with the number of references. The route fetches the context through the `SafeFetcher` and adds the hits of `find_locations` for each namespace, using only the catalog sources the caller may see (`_visible`) and, for admins, the seed list. Whether a namespace URL itself delivers data is checked with the preview, not by a separate request.
 
-## Overlap report (in development)
+## Overlap report
 
 `app/registry/overlaps.py` builds the report as a pure function `overlap_report(sources, candidate=None)` over pairs of source ID and source, usually `SemanticRegistry.sources()`. A source is compared if it offers `names()` (names per semantic identifier: labels in the configured languages or else the short name for RDF, the name column for tables, the type name for XSD) and `find(reference)` (the semantic identifier of the concept a full IRI or an identifier refers to, exact like `resolve`); `equivalents()` is optional. Equivalence targets that another compared source finds are confirmed; targets that no compared source finds count as external per namespace (`namespace_of`: an IRI up to its last `/` or `#`, an identifier up to its first `:`). Names are compared after the normalization of suggestions (`_normalize` in `ranking.py`). Sources without these methods (the built-in mock source) are skipped as `unsupported`, sources that fail to load as `failed` (logged).
 
-The endpoints in `app/api/routes/overlaps.py` (see [REST API](api.md#overlap-report-in-development)) take the registry from `app.state.registry`. With a candidate, only pairs with it are reported, and the other sources look for their targets only in the candidate. A candidate that is not registered is built with `create_source` and loaded before the report, so that its errors are answered with 422 instead of being skipped. The preview does not include overlaps, so it stays fast.
+The endpoints in `app/api/routes/overlaps.py` (see [REST API](api.md#overlap-report)) take the registry from `app.state.registry`. With a candidate, only pairs with it are reported, and the other sources look for their targets only in the candidate. A candidate that is not registered is built with `create_source` and loaded before the report, so that its errors are answered with 422 instead of being skipped. The preview does not include overlaps, so it stays fast.
 
-## User accounts and login (in development)
+## User accounts and login
 
 `app/auth/` adds user accounts with the roles `user` and `admin`. Its tables (`users`, `sessions`, `settings`) live in the catalog database and are created by the same migrations. Accounts are managed on the command line (`app/cli.py`); there is no registration endpoint.
 

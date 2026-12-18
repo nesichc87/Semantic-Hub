@@ -98,7 +98,7 @@ Response:
 ```
 
 
-### Authentication (in development)
+### Authentication
 
 ```
 POST /api/auth/login
@@ -106,7 +106,7 @@ POST /api/auth/logout
 GET  /api/auth/me
 ```
 
-User accounts are created on the command line (see [Development](development.md#user-accounts-in-development)).
+User accounts are created on the command line (see [Development](development.md#user-accounts)).
 
 `POST /api/auth/login` expects `{"username": "...", "password": "..."}` and returns `{"username": "...", "role": "user"}` (role `user` or `admin`). It sets two cookies, both with `SameSite=Strict` and, if `SEMANTIC_HUB_COOKIE_SECURE` is on, `Secure`:
 
@@ -125,7 +125,7 @@ Error responses:
 - `429` – too many failed logins for this name or address (5 within 15 minutes)
 - `503` – the catalog database is not available
 
-### Source catalog (in development)
+### Source catalog
 
 ```
 GET  /api/sources
@@ -139,7 +139,7 @@ POST /api/sources/{id}/reload
 POST /api/sources/{id}/disable
 ```
 
-Sources added at runtime are kept in the catalog (see [Architecture](architecture.md#source-catalog-in-development)). QUDT, DPPO, VEC and KBL are shipped as seed sources and appear here once they are activated (see [Seed sources](#seed-sources-in-development)).
+Sources added at runtime are kept in the catalog (see [Architecture](architecture.md#source-catalog)). QUDT, DPPO, VEC and KBL are shipped as seed sources and appear here once they are activated (see [Seed sources](#seed-sources)).
 
 `POST /api/sources` expects a catalog entry `{"type": "rdf" | "xsd" | "table", "config": {...}, "license": "..."}` (license optional, at most 200 characters) and stores it as `proposed` (`201`). Admins may always add sources, users only while the setting `user_proposals_enabled` is on. The account name is stored as `proposed_by`. Admins can add `"approve": true` to store the source as `approved` and queue it for loading in the same step; this needs a license (otherwise `422`), is refused for users (`403`) and answers `503` without storing anything while the source worker is unavailable.
 
@@ -192,7 +192,7 @@ Response (`200`):
 - `complete` – `false` if no identifier column of a table was found; then `concepts` and `examples` are `null` and a warning asks to assign the column.
 - `warnings` – conflicts with existing or reserved source IDs and prefixes (the same rules as `POST /api/sources`), or a note that they could not be checked.
 
-The suggestion is a starting point: types, label and description predicates and the column mapping are derived from the data and should be checked. Data is fetched with the same limits as the source worker (see [Architecture](architecture.md#fetching-and-caching-in-development)). Problems with the location or the data answer `422` with a message; a location with a non-public address answers `422` without naming the address.
+The suggestion is a starting point: types, label and description predicates and the column mapping are derived from the data and should be checked. Data is fetched with the same limits as the source worker (see [Architecture](architecture.md#fetching-and-caching)). Problems with the location or the data answer `422` with a message; a location with a non-public address answers `422` without naming the address.
 
 #### Context analysis
 
@@ -207,7 +207,7 @@ The response (`200`) has the form `{"namespaces": [{"namespace": "https://schema
 
 Problems with the location or the data answer `422` as in the preview, including data that is not a JSON-LD context.
 
-### Overlap report (in development)
+### Overlap report
 
 `GET /api/overlaps` (admins only) compares all registered sources. `POST /api/overlaps` compares one source with the other registered sources and lists only pairs with this source: either `{"source_id": "..."}` (admins only; a registered source is compared as it is, otherwise its catalog entry is loaded) or `{"entry": {"type": "...", "config": {...}}}` (same callers as the preview). A registered source with the same ID as the entry is not compared. Nothing is stored.
 
@@ -215,7 +215,7 @@ The response has four lists: `confirmed` (an equivalence of one source points to
 
 Error responses: `403` not allowed (user proposals disabled, or `source_id` without admin role), `404` unknown source ID, `422` neither or both of `source_id` and `entry`, an invalid entry, or data that cannot be fetched or loaded (blocked locations as in the preview), `503` source catalog not available (only for a source ID that is not registered).
 
-### Seed sources (in development)
+### Seed sources
 
 ```
 GET  /api/seed-sources
@@ -226,7 +226,7 @@ Admins only. Seed sources are shipped with the hub as an offer (`app/catalog/see
 
 Error responses: `404` unknown seed source, `409` already in the catalog, `422` license not confirmed, `503` seed list, catalog database or source worker not available.
 
-### Settings (in development)
+### Settings
 
 ```
 GET   /api/settings
