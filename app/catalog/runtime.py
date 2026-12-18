@@ -2,11 +2,14 @@
 
 A database or migration failure does not stop the application: the
 catalog is then unavailable (``catalog`` is None) and the reason is kept
-in ``error``. A failed preselection of seed sources is only logged.
+in ``error``. Opening the database can be retried for a while, e.g. when
+the database starts later than the hub. A failed preselection of seed
+sources is only logged.
 """
 
 import logging
-from collections.abc import Mapping
+import time
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -44,14 +47,38 @@ class CatalogState:
 def init_catalog(
     environ: Mapping[str, str],
     seed_path: Path | str = DEFAULT_SEED_PATH,
+    *,
+    retry_seconds: float = 0,
+    retry_interval: float = 2,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
 ) -> CatalogState:
+    """Open the catalog; retry opening the database for up to `retry_seconds`.
+
+    A new attempt is only made if it starts within `retry_seconds` after the
+    first one; 0 means a single attempt. Seed sources are preselected once
+    the database is open.
+    """
     url = database_url(environ)
-    try:
-        upgrade_database(url)
-        engine = create_engine(url, pool_pre_ping=True)
-    except Exception as exc:
-        logger.warning("Source catalog unavailable: %s", exc, exc_info=True)
-        return CatalogState(error=f"{type(exc).__name__}: {exc}")
+    deadline = clock() + retry_seconds
+    attempt = 1
+    while True:
+        try:
+            upgrade_database(url)
+            engine = create_engine(url, pool_pre_ping=True)
+            break
+        except Exception as exc:
+            if clock() + retry_interval > deadline:
+                logger.warning("Source catalog unavailable: %s", exc, exc_info=True)
+                return CatalogState(error=f"{type(exc).__name__}: {exc}")
+            logger.info(
+                "Source catalog not reachable yet (attempt %d), retrying in %s s: %s",
+                attempt,
+                retry_interval,
+                exc,
+            )
+            sleep(retry_interval)
+            attempt += 1
 
     catalog = SourceCatalog(
         engine, reserved_prefixes=BUILTIN_PREFIXES, reserved_ids=BUILTIN_IDS

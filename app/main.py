@@ -15,6 +15,7 @@ from app.api.routes import sources as source_routes
 from app.api.routes import overlaps as overlap_routes
 from app.auth.runtime import init_auth
 from app.catalog.runtime import check_database, init_catalog, start_worker
+from app.config import database_start_timeout
 from app.catalog.seed import DEFAULT_SEED_PATH, load_seed
 from app.fetch.safe_fetcher import SafeFetcher
 from app.catalog.downloads import DEFAULT_DOWNLOADS_PATH, load_downloads
@@ -69,11 +70,12 @@ def _load_downloads():
 async def lifespan(app: FastAPI):
     """Set up catalog, seed list, preview fetcher, auth and source worker; stop them at shutdown.
 
-    A database failure does not stop the application; /health reports it,
+    Opening the database is retried for up to SEMANTIC_HUB_DATABASE_START_TIMEOUT
+    seconds. A database failure does not stop the application; /health reports it,
     auth endpoints answer 503, and no worker is started. An invalid
     configuration stops the start, and the catalog is closed again.
     """
-    state = init_catalog(os.environ)
+    state = init_catalog(os.environ, retry_seconds=database_start_timeout(os.environ))
     app.state.catalog = state
     app.state.worker = None
     app.state.seeds = _load_seeds()

@@ -1,3 +1,4 @@
+import math
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -32,6 +33,35 @@ def database_url(environ: Mapping[str, str]) -> str:
     """
 
     return source_url(environ, DATABASE_URL_VARIABLE, DEFAULT_DATABASE_URL)
+
+
+DATABASE_START_TIMEOUT_VARIABLE = "SEMANTIC_HUB_DATABASE_START_TIMEOUT"
+DEFAULT_DATABASE_START_TIMEOUT = 0.0
+
+
+def database_start_timeout(environ: Mapping[str, str]) -> float:
+    """
+    Return how long the catalog database is retried at start, in seconds,
+    from SEMANTIC_HUB_DATABASE_START_TIMEOUT.
+
+    0 (a single attempt) if the variable is not set or empty; the Docker
+    image sets 60. Values that are not a finite number of at least 0 raise
+    ValueError, so that a typo does not silently switch retrying off.
+    """
+
+    value = (environ.get(DATABASE_START_TIMEOUT_VARIABLE) or "").strip()
+    if not value:
+        return DEFAULT_DATABASE_START_TIMEOUT
+    try:
+        seconds = float(value)
+    except ValueError:
+        seconds = math.nan
+    if not math.isfinite(seconds) or seconds < 0:
+        raise ValueError(
+            f"{DATABASE_START_TIMEOUT_VARIABLE} must be a number of seconds of at least 0; "
+            f"got {value!r}"
+        )
+    return seconds
 
 
 CACHE_DIR_VARIABLE = "SEMANTIC_HUB_CACHE_DIR"

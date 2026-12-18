@@ -139,3 +139,89 @@ def test_start_worker_without_catalog_returns_none(tmp_path):
     )
 
     assert start_worker(state, SemanticRegistry(), {}) is None
+
+
+class FakeTime:
+    """Clock and sleep for init_catalog; sleeping advances the clock at once."""
+
+    def __init__(self, on_sleep=lambda count: None):
+        self.now = 0.0
+        self.waits = []
+        self.on_sleep = on_sleep
+
+    def clock(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.waits.append(seconds)
+        self.now += seconds
+        self.on_sleep(len(self.waits))
+
+
+def test_init_makes_a_single_attempt_by_default(tmp_path):
+    fake = FakeTime()
+    state = init_catalog(
+        {"SEMANTIC_HUB_DATABASE_URL": sqlite_url(tmp_path / "missing" / "catalog.db")},
+        sleep=fake.sleep,
+        clock=fake.clock,
+    )
+
+    assert state.catalog is None
+    assert fake.waits == []
+
+
+def test_init_retries_until_the_database_is_reachable(tmp_path):
+    folder = tmp_path / "later"
+
+    def create_folder_after_second_wait(count):
+        if count == 2:
+            folder.mkdir()
+
+    fake = FakeTime(on_sleep=create_folder_after_second_wait)
+    state = init_catalog(
+        {"SEMANTIC_HUB_DATABASE_URL": sqlite_url(folder / "catalog.db")},
+        retry_seconds=60,
+        retry_interval=2,
+        sleep=fake.sleep,
+        clock=fake.clock,
+    )
+    try:
+        assert state.error is None
+        assert state.catalog.list_sources() == []
+        assert fake.waits == [2, 2]
+    finally:
+        state.close()
+
+
+def test_init_gives_up_when_the_time_is_over(tmp_path):
+    fake = FakeTime()
+    state = init_catalog(
+        {"SEMANTIC_HUB_DATABASE_URL": sqlite_url(tmp_path / "missing" / "catalog.db")},
+        retry_seconds=5,
+        retry_interval=2,
+        sleep=fake.sleep,
+        clock=fake.clock,
+    )
+
+    # Attempts at 0, 2 and 4 seconds; another one at 6 would be too late.
+    assert state.catalog is None
+    assert state.error
+    assert fake.waits == [2, 2]
+
+
+def test_init_logs_each_failed_attempt_before_retrying(tmp_path, caplog):
+    fake = FakeTime()
+    with caplog.at_level(logging.INFO, logger="app.catalog.runtime"):
+        init_catalog(
+            {"SEMANTIC_HUB_DATABASE_URL": sqlite_url(tmp_path / "missing" / "catalog.db")},
+            retry_seconds=5,
+            retry_interval=2,
+            sleep=fake.sleep,
+            clock=fake.clock,
+        )
+
+    own = [record for record in caplog.records if record.name == "app.catalog.runtime"]
+    retries = [record for record in own if record.levelno == logging.INFO]
+    warnings = [record for record in own if record.levelno == logging.WARNING]
+    assert len(retries) == 2
+    assert len(warnings) == 1
