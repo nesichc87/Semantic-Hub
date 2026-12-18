@@ -5,6 +5,7 @@ import { ALICE, BOB, callsTo, jsonResponse, renderAt, requestTo } from '../test-
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  localStorage.clear()
 })
 
 const REJECTED = {
@@ -316,4 +317,57 @@ test('reports a failed reload', async () => {
   expect((await screen.findByRole('alert')).textContent).toBe(
     "The reload failed: Source 'ucum' cannot be loaded in status loading",
   )
+})
+
+test('shows the details of a source in German', async () => {
+  renderAt('/sources/ucum', { '/api/sources/ucum': () => jsonResponse(200, REJECTED) })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(screen.getByRole('heading', { level: 2, name: 'Quelle ucum' })).toBeDefined()
+  expect(screen.getByText('Wird geladen …')).toBeDefined()
+  await screen.findByText('Typ', { selector: 'dt' })
+  expect(field('Typ')).toBe('table')
+  expect(field('Präfixe')).toBe('ucum:')
+  expect(field('Status')).toBe('rejected')
+  expect(field('Statusgrund')).toBe('Duplicate of units')
+  expect(field('Lizenz')).toBe('UCUM License 1.1')
+  expect(field('Vorgeschlagen von')).toBe('bob')
+  expect(field('Angelegt')).toBe('2026-12-01T10:00:00Z')
+  expect(field('Geändert')).toBe('2026-12-02T09:30:00Z')
+  expect(screen.getByText('Konfiguration').closest('details')).not.toBeNull()
+})
+
+test('shows the load attempts in German', async () => {
+  renderAt('/sources/ucum', {
+    '/api/auth/me': ALICE,
+    '/api/sources/ucum': () => jsonResponse(200, { ...ACTIVE, loads: LOADS }),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(await screen.findByRole('heading', { level: 3, name: 'Ladeversuche' })).toBeDefined()
+  const table = screen.getByRole('table')
+  const headers = within(table).getAllByRole('columnheader').map((header) => header.textContent)
+  expect(headers).toEqual(['Begonnen', 'Beendet', 'Ergebnis', 'Meldung', 'Aus dem Cache'])
+  const rows = within(table).getAllByRole('row')
+  expect(within(rows[1]).getAllByRole('cell')[4].textContent).toBe('ja')
+  expect(within(rows[2]).getAllByRole('cell')[4].textContent).toBe('nein')
+})
+
+test('says in German when there are no load attempts yet', async () => {
+  renderAt('/sources/ucum', {
+    '/api/auth/me': ALICE,
+    '/api/sources/ucum': () => jsonResponse(200, { ...ACTIVE, loads: [] }),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(await screen.findByText('Noch keine Ladeversuche.')).toBeDefined()
+})
+
+test('says in German when the source is unknown or hidden', async () => {
+  renderAt('/sources/ucum')
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(await screen.findByText('Quelle nicht gefunden.')).toBeDefined()
+})
+
+test('reports in German when the source cannot be loaded', async () => {
+  renderAt('/sources/ucum', { '/api/sources/ucum': () => jsonResponse(500, {}) })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('Die Quelle konnte nicht geladen werden.')
 })

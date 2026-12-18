@@ -3,6 +3,7 @@ import { useParams } from 'react-router'
 import { apiFetch } from '../api'
 import { useAuth, type AuthState } from '../auth-context'
 import { failureText, unreachableText } from '../failures'
+import { useText } from '../language-context'
 
 /** A catalog source as GET /api/sources/{id} returns it (SourceWithLoads in the API). */
 interface SourceDetails {
@@ -44,36 +45,37 @@ interface Loaded {
 }
 
 function SourceFields({ source }: { source: SourceDetails }) {
+  const { t } = useText()
   return (
     <>
       <dl>
-        <dt>Type</dt>
+        <dt>{t('source.type')}</dt>
         <dd className="code">{source.type}</dd>
-        <dt>Prefixes</dt>
+        <dt>{t('source.prefixes')}</dt>
         <dd className="code">{source.prefixes.join(', ')}</dd>
-        <dt>Status</dt>
+        <dt>{t('source.status')}</dt>
         <dd>{source.status}</dd>
         {source.status_reason && (
           <>
-            <dt>Status reason</dt>
+            <dt>{t('source.statusReason')}</dt>
             <dd>{source.status_reason}</dd>
           </>
         )}
-        <dt>License</dt>
+        <dt>{t('source.license')}</dt>
         <dd>{source.license ?? '–'}</dd>
         {source.proposed_by && (
           <>
-            <dt>Proposed by</dt>
+            <dt>{t('source.proposedBy')}</dt>
             <dd>{source.proposed_by}</dd>
           </>
         )}
-        <dt>Created</dt>
+        <dt>{t('source.created')}</dt>
         <dd>{source.created_at}</dd>
-        <dt>Updated</dt>
+        <dt>{t('source.updated')}</dt>
         <dd>{source.updated_at}</dd>
       </dl>
       <details>
-        <summary>Configuration</summary>
+        <summary>{t('source.configuration')}</summary>
         <pre>{JSON.stringify(source.config, null, 2)}</pre>
       </details>
       {source.loads && <LoadAttempts loads={source.loads} />}
@@ -82,19 +84,20 @@ function SourceFields({ source }: { source: SourceDetails }) {
 }
 
 function LoadAttempts({ loads }: { loads: LoadInfo[] }) {
+  const { t } = useText()
   return (
     <>
-      <h3>Load attempts</h3>
-      {loads.length === 0 && <p>No load attempts yet.</p>}
+      <h3>{t('source.loadAttempts')}</h3>
+      {loads.length === 0 && <p>{t('source.noLoadAttempts')}</p>}
       {loads.length > 0 && (
         <table>
           <thead>
             <tr>
-              <th>Started</th>
-              <th>Finished</th>
-              <th>Outcome</th>
-              <th>Message</th>
-              <th>From cache</th>
+              <th>{t('source.started')}</th>
+              <th>{t('source.finished')}</th>
+              <th>{t('source.outcome')}</th>
+              <th>{t('source.message')}</th>
+              <th>{t('source.fromCache')}</th>
             </tr>
           </thead>
           <tbody>
@@ -104,7 +107,7 @@ function LoadAttempts({ loads }: { loads: LoadInfo[] }) {
                 <td>{load.finished_at ?? '–'}</td>
                 <td>{load.outcome ?? '–'}</td>
                 <td>{load.message ?? '–'}</td>
-                <td>{load.from_cache ? 'yes' : 'no'}</td>
+                <td>{load.from_cache ? t('source.yes') : t('source.no')}</td>
               </tr>
             ))}
           </tbody>
@@ -287,6 +290,7 @@ function Maintenance({ source, onDone }: { source: SourceDetails; onDone: (messa
 function SourceDetailPage() {
   const { id = '' } = useParams()
   const { user } = useAuth()
+  const { t } = useText()
   const isAdmin = user?.role === 'admin'
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   // Counts the changes by admins; each one loads the source again.
@@ -335,10 +339,10 @@ function SourceDetailPage() {
 
   return (
     <section>
-      <h2>Source {id}</h2>
-      {state.kind === 'loading' && <p>Loading…</p>}
-      {state.kind === 'missing' && <p>Source not found.</p>}
-      {state.kind === 'error' && <p role="alert">The source could not be loaded.</p>}
+      <h2>{t('source.title', { id })}</h2>
+      {state.kind === 'loading' && <p>{t('common.loading')}</p>}
+      {state.kind === 'missing' && <p>{t('source.notFound')}</p>}
+      {state.kind === 'error' && <p role="alert">{t('source.error')}</p>}
       {state.kind === 'loaded' && (
         <>
           <SourceFields source={state.source} />
