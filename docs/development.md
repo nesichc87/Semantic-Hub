@@ -32,11 +32,12 @@ After one start with network access, active sources are read from the file cache
 
 ## Source catalog database (in development)
 
-The source catalog (configuration, status and load results of the generic sources) is stored in a database. At start, the application brings the database to the latest migration and activates preselected seed sources; `/health` reports whether the database is reachable. If the database is not reachable, the application still starts. Without `SEMANTIC_HUB_DATABASE_URL`, a local start (e.g. `uvicorn app.main:app --reload`) creates `semantic-hub.db` in the working directory.
+The source catalog (configuration, status and load results of the generic sources) is stored in a database. At start, the application brings the database to the latest migration and activates preselected seed sources; `/health` reports whether the database is reachable. If the database is not reachable, the application still starts. If `SEMANTIC_HUB_DATABASE_START_TIMEOUT` is set, the application first retries opening the database every 2 seconds for up to that many seconds; meanwhile the API does not answer yet. A value that is not a number of at least 0 stops the start. Without `SEMANTIC_HUB_DATABASE_URL`, a local start (e.g. `uvicorn app.main:app --reload`) creates `semantic-hub.db` in the working directory.
 
 | Variable | Default |
 |---|---|
 | `SEMANTIC_HUB_DATABASE_URL` | `sqlite:///semantic-hub.db` (SQLite file in the working directory) |
+| `SEMANTIC_HUB_DATABASE_START_TIMEOUT` | `0` (a single attempt; `60` in the Docker image) |
 | `SEMANTIC_HUB_CACHE_DIR` | `cache` (folder in the working directory; `/data/cache` in the Docker image) |
 
 At start, a background worker loads all approved and active catalog sources: from the file cache if present, otherwise from the network. Until a source is loaded, its terms are answered with 503.

@@ -19,6 +19,8 @@ RUN useradd --system --no-create-home hub \
     && chown hub /data/cache
 USER hub
 ENV SEMANTIC_HUB_CACHE_DIR=/data/cache
+# Retry the catalog database for up to 60 seconds at start, e.g. while it restarts.
+ENV SEMANTIC_HUB_DATABASE_START_TIMEOUT=60
 
 EXPOSE 8000
 

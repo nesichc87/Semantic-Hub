@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 from app.auth.dependencies import CSRF_COOKIE, CSRF_HEADER
 from app.catalog.seed import DEFAULT_SEED_PATH, load_seed
 from app.fetch.safe_fetcher import SafeFetcher
+from app import main as main_module
 from app.main import app
 from app.api.routes import semantic
 
@@ -211,3 +212,34 @@ def test_registry_for_overlaps_is_available_while_app_is_running(tmp_path, monke
 
 def test_overlap_report_route_is_included():
     assert "/api/overlaps" in app.openapi()["paths"]
+
+
+def test_invalid_database_start_timeout_stops_start(tmp_path, monkeypatch):
+    monkeypatch.setenv("SEMANTIC_HUB_DATABASE_URL", sqlite_url(tmp_path / "catalog.db"))
+    monkeypatch.setenv("SEMANTIC_HUB_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.delenv("SEMANTIC_HUB_SEED_SOURCES", raising=False)
+    monkeypatch.setenv("SEMANTIC_HUB_DATABASE_START_TIMEOUT", "soon")
+
+    with pytest.raises(ValueError, match="SEMANTIC_HUB_DATABASE_START_TIMEOUT"):
+        with TestClient(app):
+            pass
+
+
+def test_database_start_timeout_is_passed_to_the_catalog(tmp_path, monkeypatch):
+    monkeypatch.setenv("SEMANTIC_HUB_DATABASE_URL", sqlite_url(tmp_path / "catalog.db"))
+    monkeypatch.setenv("SEMANTIC_HUB_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.delenv("SEMANTIC_HUB_SEED_SOURCES", raising=False)
+    monkeypatch.setenv("SEMANTIC_HUB_DATABASE_START_TIMEOUT", "7")
+    real_init_catalog = main_module.init_catalog
+    passed = []
+
+    def spy(environ, *args, **kwargs):
+        passed.append(kwargs.get("retry_seconds"))
+        return real_init_catalog(environ, *args, **kwargs)
+
+    monkeypatch.setattr(main_module, "init_catalog", spy)
+
+    with TestClient(app):
+        pass
+
+    assert passed == [7.0]
