@@ -14,6 +14,7 @@ import {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  localStorage.clear()
 })
 
 test('shows the application title as main heading', () => {
@@ -106,6 +107,33 @@ test('reports too many failed attempts', async () => {
   submitLogin('alice', 'wrong')
   expect((await screen.findByRole('alert')).textContent).toBe(
     'Too many failed login attempts. Please try again later.',
+  )
+})
+
+function submitLoginInGerman(username: string, password: string) {
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  const main = screen.getByRole('main')
+  fireEvent.change(within(main).getByLabelText('Benutzername'), { target: { value: username } })
+  fireEvent.change(within(main).getByLabelText('Passwort'), { target: { value: password } })
+  fireEvent.click(within(main).getByRole('button', { name: 'Anmelden' }))
+}
+
+test('shows the login form and wrong credentials in German', async () => {
+  renderAt('/login', {
+    '/api/auth/login': () => jsonResponse(401, { detail: 'Invalid username or password' }),
+  })
+  submitLoginInGerman('alice', 'wrong')
+  expect(within(screen.getByRole('main')).getByRole('heading', { level: 2, name: 'Anmelden' })).toBeDefined()
+  expect((await screen.findByRole('alert')).textContent).toBe('Benutzername oder Passwort ist falsch.')
+})
+
+test('reports too many failed attempts in German', async () => {
+  renderAt('/login', {
+    '/api/auth/login': () => jsonResponse(429, { detail: 'Too many failed login attempts' }),
+  })
+  submitLoginInGerman('alice', 'wrong')
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Zu viele fehlgeschlagene Anmeldeversuche. Bitte versuchen Sie es später erneut.',
   )
 })
 
