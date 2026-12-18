@@ -61,7 +61,7 @@ Run the tests (they also run on every push via GitHub Actions):
 python -m pytest
 ```
 
-No source is active after the first start: an admin activates the shipped seed sources (QUDT, DPPO, VEC, KBL) on the page "Seed sources" of the web application, or they are listed in `SEMANTIC_HUB_SEED_SOURCES` before the first start (see [docs/development.md](docs/development.md#source-catalog-database-in-development)). Active sources load their data from the internet once and then from a file cache, so later starts also work offline (see [docs/development.md](docs/development.md#running-the-demo-offline)).
+No source is active after the first start: an admin activates the shipped seed sources (QUDT, DPPO, VEC, KBL) on the page "Seed sources" of the web application, or they are listed in `SEMANTIC_HUB_SEED_SOURCES` before the first start (see [docs/development.md](docs/development.md#source-catalog-database)). Active sources load their data from the internet once and then from a file cache, so later starts also work offline (see [docs/development.md](docs/development.md#running-the-demo-offline)).
 
 ## Documentation
 
@@ -69,6 +69,7 @@ No source is active after the first start: an admin activates the shipped seed s
 - [Semantic sources](docs/sources.md) – KBL, VEC, QUDT, DPPO, ECLASS: scope and limitations
 - [REST API](docs/api.md) – endpoints, responses and error codes
 - [Development](docs/development.md) – setup, tests, user accounts, frontend, demo script, deployment with Docker
+- [Architecture decisions](docs/adr/README.md) – reasons for the main design decisions and the alternatives considered
 
 ## Planned
 
