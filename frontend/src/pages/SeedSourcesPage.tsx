@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { apiFetch } from '../api'
 import { useAuth, type AuthState } from '../auth-context'
+import { unreachableText } from '../failures'
+import { useText } from '../language-context'
 
 /** The fields of a seed source (SeedInfo in the API) the page shows. */
 interface SeedSource {
@@ -33,6 +35,7 @@ function SeedRow({
   seed: SeedSource
   onActivate: (id: string) => Promise<void>
 }) {
+  const { t } = useText()
   const [accepted, setAccepted] = useState(false)
   const [busy, setBusy] = useState(false)
 
@@ -49,7 +52,7 @@ function SeedRow({
       <td>{seed.license}</td>
       <td>
         {seed.in_catalog ? (
-          'In catalog'
+          t('seeds.inCatalog')
         ) : (
           <>
             <label>
@@ -58,10 +61,10 @@ function SeedRow({
                 checked={accepted}
                 onChange={(event) => setAccepted(event.target.checked)}
               />
-              I accept the license
+              {t('seeds.accept')}
             </label>
             <button type="button" disabled={!accepted || busy} onClick={activate}>
-              Activate
+              {t('seeds.activate')}
             </button>
           </>
         )}
@@ -72,9 +75,10 @@ function SeedRow({
 
 function SeedSourcesPage() {
   const { user } = useAuth()
+  const { t } = useText()
   const isAdmin = user?.role === 'admin'
   const [loaded, setLoaded] = useState<Loaded | null>(null)
-    const [message, setMessage] = useState<Message | null>(null)
+  const [message, setMessage] = useState<Message | null>(null)
 
   useEffect(() => {
     // Only admins may read the seed list; the API answers 401/403 otherwise.
@@ -107,7 +111,7 @@ function SeedSourcesPage() {
   const state: ListState =
     loaded !== null && loaded.user === user ? loaded.result : { kind: 'loading' }
 
-    function markInCatalog(id: string) {
+  function markInCatalog(id: string) {
     setLoaded((current) =>
       current !== null && current.result.kind === 'loaded'
         ? {
@@ -125,6 +129,7 @@ function SeedSourcesPage() {
 
   async function activate(id: string) {
     setMessage(null)
+    const action = t('seeds.action', { id })
     try {
       const response = await apiFetch(`/api/seed-sources/${encodeURIComponent(id)}/activate`, {
         method: 'POST',
@@ -133,40 +138,40 @@ function SeedSourcesPage() {
       })
       if (response.ok) {
         markInCatalog(id)
-        setMessage({ alert: false, text: `${id} was activated and is being loaded.` })
+        setMessage({ alert: false, text: t('seeds.activated', { id }) })
       } else if (response.status === 409) {
         markInCatalog(id)
-        setMessage({ alert: true, text: `${id} is already in the catalog.` })
+        setMessage({ alert: true, text: t('seeds.alreadyInCatalog', { id }) })
       } else {
-        setMessage({ alert: true, text: `Activating ${id} failed (status ${response.status}).` })
+        setMessage({ alert: true, text: t('failure.status', { action, status: response.status }) })
       }
     } catch {
-      setMessage({ alert: true, text: `Activating ${id} failed: the server could not be reached.` })
+      setMessage({ alert: true, text: unreachableText(action, t) })
     }
   }
 
   let content: ReactNode = null
   if (user !== undefined && !isAdmin) {
-    content = <p>Only admins can activate seed sources.</p>
+    content = <p>{t('seeds.onlyAdmins')}</p>
   } else if (isAdmin && state.kind === 'loading') {
-    content = <p>Loading…</p>
+    content = <p>{t('common.loading')}</p>
   } else if (isAdmin && state.kind === 'error') {
-    content = <p role="alert">The seed list could not be loaded.</p>
+    content = <p role="alert">{t('seeds.error')}</p>
   } else if (isAdmin && state.kind === 'loaded' && state.seeds.length === 0) {
-    content = <p>No seed sources are shipped with this installation.</p>
+    content = <p>{t('seeds.empty')}</p>
   } else if (isAdmin && state.kind === 'loaded') {
     content = (
       <table>
         <thead>
           <tr>
-            <th>ID</th>
-            <th>Description</th>
-            <th>License</th>
-            <th>Status</th>
+            <th>{t('seeds.headerId')}</th>
+            <th>{t('seeds.headerDescription')}</th>
+            <th>{t('seeds.headerLicense')}</th>
+            <th>{t('seeds.headerStatus')}</th>
           </tr>
         </thead>
         <tbody>
-        {state.seeds.map((seed) => (
+          {state.seeds.map((seed) => (
             <SeedRow key={seed.id} seed={seed} onActivate={activate} />
           ))}
         </tbody>
@@ -176,7 +181,7 @@ function SeedSourcesPage() {
 
   return (
     <section>
-      <h2>Seed sources</h2>
+      <h2>{t('seeds.title')}</h2>
       {message && <p role={message.alert ? 'alert' : 'status'}>{message.text}</p>}
       {content}
     </section>

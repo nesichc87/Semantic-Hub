@@ -2,19 +2,22 @@ import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { apiFetch } from '../api'
 import { useAuth, type CurrentUser } from '../auth-context'
+import { useText } from '../language-context'
+import type { Translate } from '../texts'
 
-function errorMessage(status: number): string {
+function errorMessage(status: number, t: Translate): string {
   if (status === 401) {
-    return 'Invalid username or password.'
+    return t('login.invalid')
   }
   if (status === 429) {
-    return 'Too many failed login attempts. Please try again later.'
+    return t('login.tooMany')
   }
-  return `Login failed (status ${status}).`
+  return t('login.failed', { status })
 }
 
 function LoginPage() {
   const { setUser } = useAuth()
+  const { t } = useText()
   const navigate = useNavigate()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -36,9 +39,9 @@ function LoginPage() {
         navigate('/sources')
         return
       }
-      setError(errorMessage(response.status))
+      setError(errorMessage(response.status, t))
     } catch {
-      setError('The server could not be reached.')
+      setError(t('login.unreachable'))
     } finally {
       setBusy(false)
     }
@@ -46,10 +49,10 @@ function LoginPage() {
 
   return (
     <section>
-      <h2>Log in</h2>
+      <h2>{t('login.title')}</h2>
       <form onSubmit={submit}>
         <label>
-          Username
+          {t('login.username')}
           <input
             name="username"
             autoComplete="username"
@@ -59,7 +62,7 @@ function LoginPage() {
           />
         </label>
         <label>
-          Password
+          {t('login.password')}
           <input
             type="password"
             name="password"
@@ -71,7 +74,7 @@ function LoginPage() {
         </label>
         {error && <p role="alert">{error}</p>}
         <button type="submit" disabled={busy}>
-          Log in
+          {t('login.submit')}
         </button>
       </form>
     </section>

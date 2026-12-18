@@ -47,7 +47,8 @@ body {
   padding: 24px clamp(16px, 3vw, 40px) 48px;
 }
 
-/* Header: title, navigation, login status */
+/* Header: title, login status and language switch in the first row, the navigation in a row
+   of its own below, so that longer (e.g. German) menu items do not push the switch around */
 header {
   display: flex;
   flex-wrap: wrap;
@@ -58,10 +59,12 @@ header {
   border-bottom: 1px solid var(--line);
 }
 header h1 { margin: 0; font-family: var(--font-display); font-weight: 650; font-size: 1.8rem; letter-spacing: -0.02em; line-height: 1.1; }
-header nav { flex: 1; display: flex; gap: 20px; }
+header nav { order: 1; flex-basis: 100%; display: flex; gap: 20px; }
 header > div { display: flex; align-items: center; gap: 12px; }
+header > div:first-of-type { margin-left: auto; }
 
 a { color: var(--accent); text-decoration: none; }
+
 a:hover { text-decoration: underline; }
 nav a { font-weight: 600; color: var(--muted); }
 nav a[aria-current="page"] { color: var(--accent); }

@@ -5,6 +5,7 @@ import { ALICE, BOB, callsTo, jsonResponse, renderAt, requestTo } from '../test-
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  localStorage.clear()
 })
 
 const REJECTED = {
@@ -315,5 +316,190 @@ test('reports a failed reload', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Reload' }))
   expect((await screen.findByRole('alert')).textContent).toBe(
     "The reload failed: Source 'ucum' cannot be loaded in status loading",
+  )
+})
+
+test('shows the details of a source in German', async () => {
+  renderAt('/sources/ucum', { '/api/sources/ucum': () => jsonResponse(200, REJECTED) })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(screen.getByRole('heading', { level: 2, name: 'Quelle ucum' })).toBeDefined()
+  expect(screen.getByText('Wird geladen …')).toBeDefined()
+  await screen.findByText('Typ', { selector: 'dt' })
+  expect(field('Typ')).toBe('table')
+  expect(field('Präfixe')).toBe('ucum:')
+  expect(field('Status')).toBe('rejected')
+  expect(field('Statusgrund')).toBe('Duplicate of units')
+  expect(field('Lizenz')).toBe('UCUM License 1.1')
+  expect(field('Vorgeschlagen von')).toBe('bob')
+  expect(field('Angelegt')).toBe('2026-12-01T10:00:00Z')
+  expect(field('Geändert')).toBe('2026-12-02T09:30:00Z')
+  expect(screen.getByText('Konfiguration').closest('details')).not.toBeNull()
+})
+
+test('shows the load attempts in German', async () => {
+  renderAt('/sources/ucum', {
+    '/api/auth/me': ALICE,
+    '/api/sources/ucum': () => jsonResponse(200, { ...ACTIVE, loads: LOADS }),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(await screen.findByRole('heading', { level: 3, name: 'Ladeversuche' })).toBeDefined()
+  const table = screen.getByRole('table')
+  const headers = within(table).getAllByRole('columnheader').map((header) => header.textContent)
+  expect(headers).toEqual(['Begonnen', 'Beendet', 'Ergebnis', 'Meldung', 'Aus dem Cache'])
+  const rows = within(table).getAllByRole('row')
+  expect(within(rows[1]).getAllByRole('cell')[4].textContent).toBe('ja')
+  expect(within(rows[2]).getAllByRole('cell')[4].textContent).toBe('nein')
+})
+
+test('says in German when there are no load attempts yet', async () => {
+  renderAt('/sources/ucum', {
+    '/api/auth/me': ALICE,
+    '/api/sources/ucum': () => jsonResponse(200, { ...ACTIVE, loads: [] }),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(await screen.findByText('Noch keine Ladeversuche.')).toBeDefined()
+})
+
+test('says in German when the source is unknown or hidden', async () => {
+  renderAt('/sources/ucum')
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(await screen.findByText('Quelle nicht gefunden.')).toBeDefined()
+})
+
+test('reports in German when the source cannot be loaded', async () => {
+  renderAt('/sources/ucum', { '/api/sources/ucum': () => jsonResponse(500, {}) })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('Die Quelle konnte nicht geladen werden.')
+})
+
+test('offers approving and rejecting in German', async () => {
+  renderSource(ALICE, PROPOSED)
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(await screen.findByRole('heading', { level: 3, name: 'Freigeben' })).toBeDefined()
+  expect((screen.getByRole('textbox', { name: 'Lizenz' }) as HTMLInputElement).value).toBe('MIT')
+  expect(screen.getByRole('button', { name: 'Freigeben' })).toBeDefined()
+  expect(screen.getByRole('heading', { level: 3, name: 'Ablehnen' })).toBeDefined()
+  expect(screen.getByRole('textbox', { name: 'Begründung' })).toBeDefined()
+  expect(screen.getByRole('button', { name: 'Ablehnen' })).toBeDefined()
+})
+
+test('approves in German', async () => {
+  renderSource(ALICE, PROPOSED, {
+    '/api/sources/ucum/approve': () => jsonResponse(202, { ...PROPOSED, status: 'approved' }),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Freigeben' }))
+  expect((await screen.findByRole('status')).textContent).toBe(
+    'Die Quelle wurde freigegeben und zum Laden eingereiht.',
+  )
+})
+
+test('reports a failed approval in German', async () => {
+  renderSource(ALICE, PROPOSED, {
+    '/api/sources/ucum/approve': () => jsonResponse(409, { detail: 'Status change not allowed' }),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Freigeben' }))
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Die Freigabe ist fehlgeschlagen: Status change not allowed',
+  )
+})
+
+test('says in German that only admins can change sources', async () => {
+  renderSource(ALICE, PROPOSED, {
+    '/api/sources/ucum/approve': () => jsonResponse(403, { detail: 'Admin role required' }),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Freigeben' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('Nur Admins können Quellen ändern.')
+})
+
+test('reports in German when the server cannot be reached during approval', async () => {
+  renderSource(ALICE, PROPOSED, {
+    '/api/sources/ucum/approve': () => {
+      throw new TypeError('Failed to fetch')
+    },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Freigeben' }))
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Die Freigabe ist fehlgeschlagen: Der Server ist nicht erreichbar.',
+  )
+})
+
+test('rejects in German', async () => {
+  renderSource(ALICE, PROPOSED, {
+    '/api/sources/ucum/reject': () => jsonResponse(200, { ...PROPOSED, status: 'rejected', status_reason: 'Duplicate' }),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  fireEvent.change(await screen.findByRole('textbox', { name: 'Begründung' }), {
+    target: { value: 'Duplicate' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Ablehnen' }))
+  expect((await screen.findByRole('status')).textContent).toBe('Die Quelle wurde abgelehnt.')
+})
+
+test('reports a failed rejection in German', async () => {
+  renderSource(ALICE, PROPOSED, {
+    '/api/sources/ucum/reject': () => jsonResponse(409, { detail: 'Status change not allowed' }),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  fireEvent.change(await screen.findByRole('textbox', { name: 'Begründung' }), {
+    target: { value: 'Duplicate' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Ablehnen' }))
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Die Ablehnung ist fehlgeschlagen: Status change not allowed',
+  )
+})
+
+test('offers the maintenance in German', async () => {
+  renderSource(ALICE, { ...ACTIVE, loads: [] })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(await screen.findByRole('heading', { level: 3, name: 'Wartung' })).toBeDefined()
+  expect(screen.getByRole('button', { name: 'Neu laden' })).toBeDefined()
+  expect(screen.getByRole('button', { name: 'Deaktivieren' })).toBeDefined()
+})
+
+test('reloads in German', async () => {
+  renderSource(ALICE, { ...ACTIVE, loads: [] }, {
+    '/api/sources/ucum/reload': () => jsonResponse(202, ACTIVE),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Neu laden' }))
+  expect((await screen.findByRole('status')).textContent).toBe(
+    'Die Quelle wurde erneut zum Laden eingereiht.',
+  )
+})
+
+test('reports a failed reload in German', async () => {
+  renderSource(ALICE, { ...ACTIVE, loads: [] }, {
+    '/api/sources/ucum/reload': () =>
+      jsonResponse(409, { detail: "Source 'ucum' cannot be loaded in status loading" }),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Neu laden' }))
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    "Das Neuladen ist fehlgeschlagen: Source 'ucum' cannot be loaded in status loading",
+  )
+})
+
+test('disables in German', async () => {
+  renderSource(ALICE, { ...ACTIVE, loads: [] }, {
+    '/api/sources/ucum/disable': () => jsonResponse(200, { ...ACTIVE, status: 'disabled' }),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Deaktivieren' }))
+  expect((await screen.findByRole('status')).textContent).toBe('Die Quelle wurde deaktiviert.')
+})
+
+test('reports a failed disabling in German', async () => {
+  renderSource(ALICE, { ...ACTIVE, loads: [] }, {
+    '/api/sources/ucum/disable': () => jsonResponse(500, { detail: 'Internal Server Error' }),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Deaktivieren' }))
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Das Deaktivieren ist fehlgeschlagen (Status 500).',
   )
 })

@@ -5,6 +5,7 @@ import { ALICE, BOB, callsTo, jsonResponse, renderAt, requestTo } from '../test-
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  localStorage.clear()
 })
 
 const ALPHA = {
@@ -108,4 +109,97 @@ test('reports a seed source that is already in the catalog', async () => {
   fireEvent.click(within(row).getByRole('checkbox', { name: 'I accept the license' }))
   fireEvent.click(within(row).getByRole('button', { name: 'Activate' }))
   expect((await screen.findByRole('alert')).textContent).toBe('alpha is already in the catalog.')
+})
+
+test('lists the seed sources in German', async () => {
+  renderAt('/seed-sources', { '/api/auth/me': ALICE, '/api/seed-sources': SEEDS })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(screen.getByRole('heading', { level: 2, name: 'Seed-Quellen' })).toBeDefined()
+  const table = await screen.findByRole('table')
+  const headers = within(table).getAllByRole('columnheader').map((header) => header.textContent)
+  expect(headers).toEqual(['ID', 'Beschreibung', 'Lizenz', 'Status'])
+  const row = await findRow('alpha')
+  expect(within(row).getByRole('checkbox', { name: 'Ich akzeptiere die Lizenz' })).toBeDefined()
+  expect(within(row).getByRole('button', { name: 'Aktivieren' })).toBeDefined()
+  expect(within(await findRow('beta')).getAllByRole('cell')[3].textContent).toBe('Im Katalog')
+})
+
+test('tells other users in German that only admins can use the page', async () => {
+  renderAt('/seed-sources', { '/api/auth/me': BOB, '/api/seed-sources': SEEDS })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(await screen.findByText('Nur Admins können Seed-Quellen aktivieren.')).toBeDefined()
+})
+
+test('says in German that no seed sources are shipped', async () => {
+  renderAt('/seed-sources', {
+    '/api/auth/me': ALICE,
+    '/api/seed-sources': () => jsonResponse(200, []),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(
+    await screen.findByText('Mit dieser Installation werden keine Seed-Quellen mitgeliefert.'),
+  ).toBeDefined()
+})
+
+test('reports in German when the seed list cannot be loaded', async () => {
+  renderAt('/seed-sources', {
+    '/api/auth/me': ALICE,
+    '/api/seed-sources': () => jsonResponse(503, { detail: 'Seed list is unavailable' }),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('Die Seed-Liste konnte nicht geladen werden.')
+})
+
+async function activateInGerman(id: string) {
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  const row = await findRow(id)
+  fireEvent.click(within(row).getByRole('checkbox', { name: 'Ich akzeptiere die Lizenz' }))
+  fireEvent.click(within(row).getByRole('button', { name: 'Aktivieren' }))
+}
+
+test('reports the activation in German', async () => {
+  renderAt('/seed-sources', {
+    '/api/auth/me': ALICE,
+    '/api/seed-sources': SEEDS,
+    '/api/seed-sources/alpha/activate': () => jsonResponse(202, { id: 'alpha', status: 'approved' }),
+  })
+  await activateInGerman('alpha')
+  expect(await screen.findByText('alpha wurde aktiviert und wird geladen.')).toBeDefined()
+})
+
+test('reports in German that a seed source is already in the catalog', async () => {
+  renderAt('/seed-sources', {
+    '/api/auth/me': ALICE,
+    '/api/seed-sources': SEEDS,
+    '/api/seed-sources/alpha/activate': () =>
+      jsonResponse(409, { detail: 'Source alpha is already in the catalog' }),
+  })
+  await activateInGerman('alpha')
+  expect((await screen.findByRole('alert')).textContent).toBe('alpha ist bereits im Katalog.')
+})
+
+test('reports a failed activation in German', async () => {
+  renderAt('/seed-sources', {
+    '/api/auth/me': ALICE,
+    '/api/seed-sources': SEEDS,
+    '/api/seed-sources/alpha/activate': () => jsonResponse(500, { detail: 'Internal Server Error' }),
+  })
+  await activateInGerman('alpha')
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Das Aktivieren von alpha ist fehlgeschlagen (Status 500).',
+  )
+})
+
+test('reports in German when the server cannot be reached during activation', async () => {
+  renderAt('/seed-sources', {
+    '/api/auth/me': ALICE,
+    '/api/seed-sources': SEEDS,
+    '/api/seed-sources/alpha/activate': () => {
+      throw new TypeError('Failed to fetch')
+    },
+  })
+  await activateInGerman('alpha')
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Das Aktivieren von alpha ist fehlgeschlagen: Der Server ist nicht erreichbar.',
+  )
 })

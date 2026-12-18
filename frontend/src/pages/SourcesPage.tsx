@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { apiFetch } from '../api'
 import { useAuth, type AuthState } from '../auth-context'
+import { useText } from '../language-context'
 
 /** The fields of a catalog source (SourceDetails in the API) the list shows. */
 interface Source {
@@ -24,6 +25,7 @@ interface Loaded {
 
 function SourcesPage() {
   const { user } = useAuth()
+  const { t } = useText()
   const [loaded, setLoaded] = useState<Loaded | null>(null)
 
   useEffect(() => {
@@ -59,16 +61,16 @@ function SourcesPage() {
 
   return (
     <section>
-      <h2>Sources</h2>
-      {state.kind === 'loading' && <p>Loading…</p>}
-      {state.kind === 'error' && <p role="alert">The source list could not be loaded.</p>}
-            {state.kind === 'loaded' && state.sources.length === 0 && (
+      <h2>{t('sources.title')}</h2>
+      {state.kind === 'loading' && <p>{t('common.loading')}</p>}
+      {state.kind === 'error' && <p role="alert">{t('sources.error')}</p>}
+      {state.kind === 'loaded' && state.sources.length === 0 && (
         <>
-          <p>No sources in the catalog yet.</p>
+          <p>{t('sources.empty')}</p>
           {user?.role === 'admin' && (
             <p>
-              Activate sources shipped with the hub on the page{' '}
-              <Link to="/seed-sources">Seed sources</Link>.
+              {t('sources.seedHint')}{' '}
+              <Link to="/seed-sources">{t('nav.seedSources')}</Link>.
             </p>
           )}
         </>
@@ -77,11 +79,11 @@ function SourcesPage() {
         <table>
           <thead>
             <tr>
-              <th>ID</th>
-              <th>Type</th>
-              <th>Prefixes</th>
-              <th>Status</th>
-              <th>License</th>
+              <th>{t('sources.headerId')}</th>
+              <th>{t('sources.headerType')}</th>
+              <th>{t('sources.headerPrefixes')}</th>
+              <th>{t('sources.headerStatus')}</th>
+              <th>{t('sources.headerLicense')}</th>
             </tr>
           </thead>
           <tbody>
