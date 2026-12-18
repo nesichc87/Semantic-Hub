@@ -68,14 +68,15 @@ const DISABLED = 'Proposing sources is currently disabled.'
 
 /** The preview; `children` (e.g. the table settings) are shown between the examples and the facts. */
 function PreviewResult({ preview, children }: { preview: Preview; children?: ReactNode }) {
+  const { t } = useText()
   const warningsId = useId()
   const { config } = preview.entry
   return (
     <section>
-      <h3>Preview</h3>
+      <h3>{t('add.previewTitle')}</h3>
       {preview.warnings.length > 0 && (
         <>
-          <h4 id={warningsId}>Warnings</h4>
+          <h4 id={warningsId}>{t('add.warnings')}</h4>
           <ul aria-labelledby={warningsId}>
             {preview.warnings.map((warning) => (
               <li key={warning}>{warning}</li>
@@ -84,39 +85,39 @@ function PreviewResult({ preview, children }: { preview: Preview; children?: Rea
         </>
       )}
       <table className="overview">
-        <caption>Overview</caption>
+        <caption>{t('add.overview')}</caption>
         <tbody>
           <tr>
-            <th scope="row">Type</th>
+            <th scope="row">{t('add.type')}</th>
             <td className="code">{preview.entry.type}</td>
           </tr>
           <tr>
-            <th scope="row">ID</th>
+            <th scope="row">{t('add.id')}</th>
             <td className="code">{text(config.id)}</td>
           </tr>
           <tr>
-            <th scope="row">Prefix</th>
+            <th scope="row">{t('add.prefix')}</th>
             <td className="code">{text(config.prefix)}</td>
           </tr>
           <tr>
-            <th scope="row">Concepts</th>
+            <th scope="row">{t('add.concepts')}</th>
             <td>{preview.concepts ?? '–'}</td>
           </tr>
           <tr>
-            <th scope="row">Complete</th>
-            <td>{preview.complete ? 'Yes' : 'No'}</td>
+            <th scope="row">{t('add.complete')}</th>
+            <td>{preview.complete ? t('add.yes') : t('add.no')}</td>
           </tr>
         </tbody>
       </table>
       {preview.examples !== null && (
         <table>
-          <caption>Examples</caption>
+          <caption>{t('add.examples')}</caption>
           <thead>
             <tr>
-              <th>Semantic ID</th>
-              <th>Name</th>
-              <th>Description</th>
-              <th>Properties</th>
+              <th>{t('add.semanticId')}</th>
+              <th>{t('add.name')}</th>
+              <th>{t('add.description')}</th>
+              <th>{t('add.properties')}</th>
             </tr>
           </thead>
           <tbody>
@@ -134,12 +135,12 @@ function PreviewResult({ preview, children }: { preview: Preview; children?: Rea
       {children}
       {preview.facts !== null && (
         <details>
-          <summary>Facts</summary>
+          <summary>{t('add.facts')}</summary>
           <pre>{JSON.stringify(preview.facts, null, 2)}</pre>
         </details>
       )}
       <details>
-        <summary>Catalog entry</summary>
+        <summary>{t('add.catalogEntry')}</summary>
         <pre>{JSON.stringify(preview.entry, null, 2)}</pre>
       </details>
     </section>

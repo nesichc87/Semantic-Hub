@@ -923,3 +923,38 @@ test('reports in German when the server cannot be reached for the preview', asyn
     'Die Vorschau ist fehlgeschlagen: Der Server ist nicht erreichbar.',
   )
 })
+
+test('shows the overview and examples of a preview in German', async () => {
+  await submitPreviewInGerman(() => jsonResponse(200, PREVIEW))
+  expect(await screen.findByRole('heading', { level: 3, name: 'Vorschau' })).toBeTruthy()
+  const overview = screen.getByRole('table', { name: 'Übersicht' })
+  expect(within(overview).getByRole('row', { name: 'Typ rdf' })).toBeTruthy()
+  expect(within(overview).getByRole('row', { name: 'ID dpp-core' })).toBeTruthy()
+  expect(within(overview).getByRole('row', { name: 'Präfix dpp-core:' })).toBeTruthy()
+  expect(within(overview).getByRole('row', { name: 'Begriffe 8' })).toBeTruthy()
+  expect(within(overview).getByRole('row', { name: 'Vollständig Ja' })).toBeTruthy()
+  const examples = screen.getByRole('table', { name: 'Beispiele' })
+  const headers = within(examples).getAllByRole('columnheader').map((header) => header.textContent)
+  expect(headers).toEqual(['Semantic ID', 'Name', 'Beschreibung', 'Eigenschaften'])
+})
+
+test('lists the warnings of a preview in German', async () => {
+  const warnings = ['The prefix dpp-core: is already used.']
+  await submitPreviewInGerman(() => jsonResponse(200, { ...PREVIEW, warnings }))
+  const list = await screen.findByRole('list', { name: 'Warnungen' })
+  expect(within(list).getByRole('listitem').textContent).toBe(warnings[0])
+})
+
+test('shows an incomplete preview in German', async () => {
+  await submitPreviewInGerman(() =>
+    jsonResponse(200, { ...PREVIEW, complete: false, concepts: null, examples: null }),
+  )
+  const overview = await screen.findByRole('table', { name: 'Übersicht' })
+  expect(within(overview).getByRole('row', { name: 'Vollständig Nein' })).toBeTruthy()
+})
+
+test('shows facts and entry on demand in German', async () => {
+  await submitPreviewInGerman(() => jsonResponse(200, PREVIEW))
+  expect((await screen.findByText('Fakten')).closest('details')).toBeTruthy()
+  expect(screen.getByText('Katalogeintrag').closest('details')).toBeTruthy()
+})
