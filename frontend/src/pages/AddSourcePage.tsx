@@ -5,6 +5,7 @@ import { useAuth, type AuthState } from '../auth-context'
 import { OverlapResult, type OverlapReport } from '../components/OverlapResult'
 import { failureText, unreachableText } from '../failures'
 import { useText } from '../language-context'
+import type { TextKey } from '../texts'
 
 /** Whether a user who is not an admin may propose sources (GET /api/settings). */
 type Access = { kind: 'error' } | { kind: 'loaded'; enabled: boolean }
@@ -163,20 +164,20 @@ interface TableHints {
 }
 
 /** Keys of the column mapping and their labels (TableColumns in the API). */
-const COLUMN_KEYS: [string, string][] = [
-  ['id', 'Identifier'],
-  ['name', 'Name'],
-  ['description', 'Description'],
-  ['equivalence', 'Equivalence'],
+const COLUMN_KEYS: [string, TextKey][] = [
+  ['id', 'add.identifier'],
+  ['name', 'add.name'],
+  ['description', 'add.description'],
+  ['equivalence', 'add.equivalence'],
 ]
 
 /** Delimiters offered for csv tables; empty means the server detects it. */
-const DELIMITERS: [string, string][] = [
-  ['', 'Detect automatically'],
-  [',', 'Comma (,)'],
-  [';', 'Semicolon (;)'],
-  ['\t', 'Tab'],
-  ['|', 'Pipe (|)'],
+const DELIMITERS: [string, TextKey][] = [
+  ['', 'add.detect'],
+  [',', 'add.comma'],
+  [';', 'add.semicolon'],
+  ['\t', 'add.tab'],
+  ['|', 'add.pipe'],
 ]
 
 /** Longest example of a column that is shown in full. */
@@ -225,6 +226,7 @@ function TableSettings({
   busy: boolean
   onCheck: (table: TableHints) => void
 }) {
+  const { t } = useText()
   const headingId = useId()
   const facts = preview.facts as unknown as TableFacts
   const { config } = preview.entry
@@ -254,10 +256,10 @@ function TableSettings({
         onCheck(hints)
       }}
     >
-      <h3 id={headingId}>Table settings</h3>
+      <h3 id={headingId}>{t('add.tableSettings')}</h3>
       {facts.sheets.length > 0 && (
         <label>
-          Sheet
+          {t('add.sheet')}
           <select name="sheet" value={sheet} onChange={(event) => setSheet(event.target.value)}>
             {facts.sheets.map((name) => (
               <option key={name} value={name}>
@@ -268,7 +270,7 @@ function TableSettings({
         </label>
       )}
       <label>
-        Header row
+        {t('add.headerRow')}
         <input
           type="number"
           name="header_row"
@@ -280,7 +282,7 @@ function TableSettings({
       </label>
       {config.format === 'csv' && (
         <label>
-          Delimiter
+          {t('add.delimiter')}
           <select
             name="delimiter"
             value={delimiter}
@@ -288,18 +290,18 @@ function TableSettings({
           >
             {DELIMITERS.map(([value, label]) => (
               <option key={label} value={value}>
-                {label}
+                {t(label)}
               </option>
             ))}
           </select>
         </label>
       )}
       <table>
-        <caption>Columns in the file</caption>
+        <caption>{t('add.columnsInFile')}</caption>
         <thead>
           <tr>
-            <th>Column</th>
-            <th>Examples</th>
+            <th>{t('add.column')}</th>
+            <th>{t('add.examples')}</th>
           </tr>
         </thead>
         <tbody>
@@ -313,7 +315,7 @@ function TableSettings({
       </table>
       {COLUMN_KEYS.map(([key, label]) => (
         <label key={key}>
-          {label}
+          {t(label)}
           <select
             name={key}
             required={key === 'id'}
@@ -322,10 +324,10 @@ function TableSettings({
           >
             {key === 'id' ? (
               <option value="" disabled>
-                Choose a column
+                {t('add.chooseColumn')}
               </option>
             ) : (
-              <option value="">— none —</option>
+              <option value="">{t('add.none')}</option>
             )}
             {facts.columns.map((column) => (
               <option key={column.name} value={column.name}>
@@ -336,7 +338,7 @@ function TableSettings({
         </label>
       ))}
       <button type="submit" disabled={busy}>
-        Check again
+        {t('add.checkAgain')}
       </button>
     </form>
   )

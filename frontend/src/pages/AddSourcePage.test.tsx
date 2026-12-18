@@ -958,3 +958,37 @@ test('shows facts and entry on demand in German', async () => {
   expect((await screen.findByText('Fakten')).closest('details')).toBeTruthy()
   expect(screen.getByText('Katalogeintrag').closest('details')).toBeTruthy()
 })
+
+test('shows the table settings in German', async () => {
+  await submitPreviewInGerman(() => jsonResponse(200, TABLE_PREVIEW))
+  const settings = await screen.findByRole('form', { name: 'Tabelleneinstellungen' })
+  expect(valueOf(settings, 'Blatt')).toBe('Example UCUM v1.5 2020_June')
+  expect(valueOf(settings, 'Kopfzeile')).toBe('2')
+  expect(valueOf(settings, 'Kennung')).toBe('UCUM_CODE')
+  expect(valueOf(settings, 'Name')).toBe(UCUM_NAME)
+  expect(valueOf(settings, 'Beschreibung')).toBe('Comment')
+  expect(valueOf(settings, 'Gleichsetzung')).toBe('')
+  expect(optionsOf(settings, 'Kennung')[0]).toBe('Spalte wählen')
+  expect(optionsOf(settings, 'Gleichsetzung')[0]).toBe('— keine —')
+  expect(within(settings).getByRole('button', { name: 'Erneut prüfen' })).toBeTruthy()
+})
+
+test('offers a delimiter for csv tables in German', async () => {
+  await submitPreviewInGerman(() => jsonResponse(200, csvPreview()))
+  const settings = await screen.findByRole('form', { name: 'Tabelleneinstellungen' })
+  expect(optionsOf(settings, 'Trennzeichen')).toEqual([
+    'Automatisch erkennen',
+    'Komma (,)',
+    'Semikolon (;)',
+    'Tabulator',
+    'Senkrechter Strich (|)',
+  ])
+})
+
+test('lists the columns of the file in German', async () => {
+  await submitPreviewInGerman(() => jsonResponse(200, TABLE_PREVIEW))
+  const settings = await screen.findByRole('form', { name: 'Tabelleneinstellungen' })
+  const table = within(settings).getByRole('table', { name: 'Spalten in der Datei' })
+  const headers = within(table).getAllByRole('columnheader').map((header) => header.textContent)
+  expect(headers).toEqual(['Spalte', 'Beispiele'])
+})
