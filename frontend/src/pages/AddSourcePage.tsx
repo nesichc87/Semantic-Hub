@@ -4,6 +4,8 @@ import { apiFetch } from '../api'
 import { useAuth, type AuthState } from '../auth-context'
 import { OverlapResult, type OverlapReport } from '../components/OverlapResult'
 import { failureText, unreachableText } from '../failures'
+import { useText } from '../language-context'
+import type { TextKey } from '../texts'
 
 /** Whether a user who is not an admin may propose sources (GET /api/settings). */
 type Access = { kind: 'error' } | { kind: 'loaded'; enabled: boolean }
@@ -32,9 +34,8 @@ interface Preview {
   warnings: string[]
 }
 
-/** Formats the preview accepts (PreviewRequest.format in the API); empty means detect. */
+/** Formats the preview accepts (PreviewRequest.format in the API); "detect" comes first in the form. */
 const FORMATS: [string, string][] = [
-  ['', 'Detect automatically'],
   ['turtle', 'Turtle'],
   ['json-ld', 'JSON-LD'],
   ['xml', 'RDF/XML'],
@@ -63,19 +64,17 @@ function text(value: unknown): string {
   return typeof value === 'string' ? value : '–'
 }
 
-/** Text when proposing is not allowed (403 of the preview, the overlap check and the proposal). */
-const DISABLED = 'Proposing sources is currently disabled.'
-
 /** The preview; `children` (e.g. the table settings) are shown between the examples and the facts. */
 function PreviewResult({ preview, children }: { preview: Preview; children?: ReactNode }) {
+  const { t } = useText()
   const warningsId = useId()
   const { config } = preview.entry
   return (
     <section>
-      <h3>Preview</h3>
+      <h3>{t('add.previewTitle')}</h3>
       {preview.warnings.length > 0 && (
         <>
-          <h4 id={warningsId}>Warnings</h4>
+          <h4 id={warningsId}>{t('add.warnings')}</h4>
           <ul aria-labelledby={warningsId}>
             {preview.warnings.map((warning) => (
               <li key={warning}>{warning}</li>
@@ -84,39 +83,39 @@ function PreviewResult({ preview, children }: { preview: Preview; children?: Rea
         </>
       )}
       <table className="overview">
-        <caption>Overview</caption>
+        <caption>{t('add.overview')}</caption>
         <tbody>
           <tr>
-            <th scope="row">Type</th>
+            <th scope="row">{t('add.type')}</th>
             <td className="code">{preview.entry.type}</td>
           </tr>
           <tr>
-            <th scope="row">ID</th>
+            <th scope="row">{t('add.id')}</th>
             <td className="code">{text(config.id)}</td>
           </tr>
           <tr>
-            <th scope="row">Prefix</th>
+            <th scope="row">{t('add.prefix')}</th>
             <td className="code">{text(config.prefix)}</td>
           </tr>
           <tr>
-            <th scope="row">Concepts</th>
+            <th scope="row">{t('add.concepts')}</th>
             <td>{preview.concepts ?? '–'}</td>
           </tr>
           <tr>
-            <th scope="row">Complete</th>
-            <td>{preview.complete ? 'Yes' : 'No'}</td>
+            <th scope="row">{t('add.complete')}</th>
+            <td>{preview.complete ? t('add.yes') : t('add.no')}</td>
           </tr>
         </tbody>
       </table>
       {preview.examples !== null && (
         <table>
-          <caption>Examples</caption>
+          <caption>{t('add.examples')}</caption>
           <thead>
             <tr>
-              <th>Semantic ID</th>
-              <th>Name</th>
-              <th>Description</th>
-              <th>Properties</th>
+              <th>{t('add.semanticId')}</th>
+              <th>{t('add.name')}</th>
+              <th>{t('add.description')}</th>
+              <th>{t('add.properties')}</th>
             </tr>
           </thead>
           <tbody>
@@ -134,12 +133,12 @@ function PreviewResult({ preview, children }: { preview: Preview; children?: Rea
       {children}
       {preview.facts !== null && (
         <details>
-          <summary>Facts</summary>
+          <summary>{t('add.facts')}</summary>
           <pre>{JSON.stringify(preview.facts, null, 2)}</pre>
         </details>
       )}
       <details>
-        <summary>Catalog entry</summary>
+        <summary>{t('add.catalogEntry')}</summary>
         <pre>{JSON.stringify(preview.entry, null, 2)}</pre>
       </details>
     </section>
@@ -162,20 +161,20 @@ interface TableHints {
 }
 
 /** Keys of the column mapping and their labels (TableColumns in the API). */
-const COLUMN_KEYS: [string, string][] = [
-  ['id', 'Identifier'],
-  ['name', 'Name'],
-  ['description', 'Description'],
-  ['equivalence', 'Equivalence'],
+const COLUMN_KEYS: [string, TextKey][] = [
+  ['id', 'add.identifier'],
+  ['name', 'add.name'],
+  ['description', 'add.description'],
+  ['equivalence', 'add.equivalence'],
 ]
 
 /** Delimiters offered for csv tables; empty means the server detects it. */
-const DELIMITERS: [string, string][] = [
-  ['', 'Detect automatically'],
-  [',', 'Comma (,)'],
-  [';', 'Semicolon (;)'],
-  ['\t', 'Tab'],
-  ['|', 'Pipe (|)'],
+const DELIMITERS: [string, TextKey][] = [
+  ['', 'add.detect'],
+  [',', 'add.comma'],
+  [';', 'add.semicolon'],
+  ['\t', 'add.tab'],
+  ['|', 'add.pipe'],
 ]
 
 /** Longest example of a column that is shown in full. */
@@ -224,6 +223,7 @@ function TableSettings({
   busy: boolean
   onCheck: (table: TableHints) => void
 }) {
+  const { t } = useText()
   const headingId = useId()
   const facts = preview.facts as unknown as TableFacts
   const { config } = preview.entry
@@ -253,10 +253,10 @@ function TableSettings({
         onCheck(hints)
       }}
     >
-      <h3 id={headingId}>Table settings</h3>
+      <h3 id={headingId}>{t('add.tableSettings')}</h3>
       {facts.sheets.length > 0 && (
         <label>
-          Sheet
+          {t('add.sheet')}
           <select name="sheet" value={sheet} onChange={(event) => setSheet(event.target.value)}>
             {facts.sheets.map((name) => (
               <option key={name} value={name}>
@@ -267,7 +267,7 @@ function TableSettings({
         </label>
       )}
       <label>
-        Header row
+        {t('add.headerRow')}
         <input
           type="number"
           name="header_row"
@@ -279,7 +279,7 @@ function TableSettings({
       </label>
       {config.format === 'csv' && (
         <label>
-          Delimiter
+          {t('add.delimiter')}
           <select
             name="delimiter"
             value={delimiter}
@@ -287,18 +287,18 @@ function TableSettings({
           >
             {DELIMITERS.map(([value, label]) => (
               <option key={label} value={value}>
-                {label}
+                {t(label)}
               </option>
             ))}
           </select>
         </label>
       )}
       <table>
-        <caption>Columns in the file</caption>
+        <caption>{t('add.columnsInFile')}</caption>
         <thead>
           <tr>
-            <th>Column</th>
-            <th>Examples</th>
+            <th>{t('add.column')}</th>
+            <th>{t('add.examples')}</th>
           </tr>
         </thead>
         <tbody>
@@ -312,7 +312,7 @@ function TableSettings({
       </table>
       {COLUMN_KEYS.map(([key, label]) => (
         <label key={key}>
-          {label}
+          {t(label)}
           <select
             name={key}
             required={key === 'id'}
@@ -321,10 +321,10 @@ function TableSettings({
           >
             {key === 'id' ? (
               <option value="" disabled>
-                Choose a column
+                {t('add.chooseColumn')}
               </option>
             ) : (
-              <option value="">— none —</option>
+              <option value="">{t('add.none')}</option>
             )}
             {facts.columns.map((column) => (
               <option key={column.name} value={column.name}>
@@ -335,7 +335,7 @@ function TableSettings({
         </label>
       ))}
       <button type="submit" disabled={busy}>
-        Check again
+        {t('add.checkAgain')}
       </button>
     </form>
   )
@@ -352,6 +352,7 @@ interface SavedSource {
  * preview is on its way and the entry may change, so nothing can be checked or proposed.
  */
 function ProposeSource({ preview, busy }: { preview: Preview; busy: boolean }) {
+  const { t } = useText()
   const headingId = useId()
   const [checking, setChecking] = useState(false)
   const [report, setReport] = useState<OverlapReport | null>(null)
@@ -383,10 +384,10 @@ function ProposeSource({ preview, busy }: { preview: Preview; busy: boolean }) {
       if (response.ok) {
         setReport((await response.json()) as OverlapReport)
       } else {
-        setError(await failureText(response, 'The overlap check', [422], DISABLED))
+        setError(await failureText(response, t('add.overlapAction'), [422], t('add.disabled'), t))
       }
     } catch {
-      setError(unreachableText('The overlap check'))
+      setError(unreachableText(t('add.overlapAction'), t))
     } finally {
       setChecking(false)
     }
@@ -412,10 +413,10 @@ function ProposeSource({ preview, busy }: { preview: Preview; busy: boolean }) {
       if (response.ok) {
         setSaved((await response.json()) as SavedSource)
       } else {
-        setSaveError(await failureText(response, 'The proposal', [409, 422], DISABLED))
+        setSaveError(await failureText(response, t('add.proposalAction'), [409, 422], t('add.disabled'), t))
       }
     } catch {
-      setSaveError(unreachableText('The proposal'))
+      setSaveError(unreachableText(t('add.proposalAction'), t))
     } finally {
       setSaving(false)
     }
@@ -430,15 +431,15 @@ function ProposeSource({ preview, busy }: { preview: Preview; busy: boolean }) {
         void propose()
       }}
     >
-      <h3 id={headingId}>Propose source</h3>
+      <h3 id={headingId}>{t('add.propose')}</h3>
       <button type="button" disabled={busy || checking} onClick={() => void checkOverlaps()}>
-        Check overlaps
+        {t('add.checkOverlaps')}
       </button>
-      {checking && <p>Checking overlaps…</p>}
+      {checking && <p>{t('add.checking')}</p>}
       {error && <p role="alert">{error}</p>}
       {report && <OverlapResult report={report} sourceId={text(preview.entry.config.id)} />}
       <label>
-        License
+        {t('add.license')}
         {/* Same length as LICENSE_MAX_LENGTH in the API. */}
         <input
           name="license"
@@ -448,7 +449,7 @@ function ProposeSource({ preview, busy }: { preview: Preview; busy: boolean }) {
           onChange={(event) => setLicense(event.target.value)}
         />
       </label>
-      {licenses.length > 0 && <p id={hintId}>{`Licenses named in the file: ${licenses.join(', ')}`}</p>}
+      {licenses.length > 0 && <p id={hintId}>{t('add.licensesInFile', { licenses: licenses.join(', ') })}</p>}
       {isAdmin && (
         <label>
           <input
@@ -457,18 +458,18 @@ function ProposeSource({ preview, busy }: { preview: Preview; busy: boolean }) {
             checked={approve}
             onChange={(event) => setApprove(event.target.checked)}
           />
-          Approve and load now
+          {t('add.approveNow')}
         </label>
       )}
       <button type="submit" disabled={busy || saving || saved !== null || (approveNow && !license.trim())}>
-        Propose source
+        {t('add.propose')}
       </button>
       {saveError && <p role="alert">{saveError}</p>}
       {saved && (
         <>
-          <p role="status">{`The source ${saved.id} was saved with status ${saved.status}.`}</p>
+          <p role="status">{t('add.saved', { id: saved.id, status: saved.status })}</p>
           <p>
-            <Link to="/sources">Sources</Link>
+            <Link to="/sources">{t('add.sourcesLink')}</Link>
           </p>
         </>
       )}
@@ -477,6 +478,7 @@ function ProposeSource({ preview, busy }: { preview: Preview; busy: boolean }) {
 }
 
 function PreviewForm() {
+  const { t } = useText()
   const [location, setLocation] = useState('')
   const [format, setFormat] = useState('')
   const [sourceId, setSourceId] = useState('')
@@ -506,10 +508,10 @@ function PreviewForm() {
         setResult((await response.json()) as Preview)
         setVersion((count) => count + 1)
       } else {
-        setError(await failureText(response, 'The preview', [422], DISABLED))
+        setError(await failureText(response, t('add.previewAction'), [422], t('add.disabled'), t))
       }
     } catch {
-      setError(unreachableText('The preview'))
+      setError(unreachableText(t('add.previewAction'), t))
     } finally {
       setBusy(false)
     }
@@ -527,7 +529,7 @@ function PreviewForm() {
         }}
       >
         <label>
-          Location
+          {t('add.location')}
           <input
             type="url"
             name="location"
@@ -537,8 +539,9 @@ function PreviewForm() {
           />
         </label>
         <label>
-          Format
+          {t('add.format')}
           <select name="format" value={format} onChange={(event) => setFormat(event.target.value)}>
+            <option value="">{t('add.detect')}</option>
             {FORMATS.map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
@@ -547,7 +550,7 @@ function PreviewForm() {
           </select>
         </label>
         <label>
-          Source ID
+          {t('add.sourceId')}
           <input
             name="source_id"
             value={sourceId}
@@ -555,11 +558,11 @@ function PreviewForm() {
           />
         </label>
         <label>
-          Prefix
+          {t('add.prefix')}
           <input name="prefix" value={prefix} onChange={(event) => setPrefix(event.target.value)} />
         </label>
         <button type="submit" disabled={busy}>
-          Preview
+          {t('add.preview')}
         </button>
       </form>
       {error && <p role="alert">{error}</p>}
@@ -582,6 +585,7 @@ function PreviewForm() {
 
 function AddSourcePage() {
   const { user } = useAuth()
+  const { t } = useText()
   const isAdmin = user?.role === 'admin'
   const [loaded, setLoaded] = useState<Loaded | null>(null)
 
@@ -619,22 +623,23 @@ function AddSourcePage() {
   if (user === null) {
     content = (
       <p>
-        <Link to="/login">Log in</Link> to propose a source.
+        <Link to="/login">{t('add.loginLink')}</Link>
+        {t('add.loginHint')}
       </p>
     )
   } else if (isAdmin || (access?.kind === 'loaded' && access.enabled)) {
     content = <PreviewForm />
   } else if (access?.kind === 'loaded') {
-    content = <p>{DISABLED}</p>
+    content = <p>{t('add.disabled')}</p>
   } else if (access?.kind === 'error') {
-    content = <p role="alert">The settings could not be loaded.</p>
+    content = <p role="alert">{t('add.settingsError')}</p>
   } else if (user !== undefined) {
-    content = <p>Loading…</p>
+    content = <p>{t('common.loading')}</p>
   }
 
   return (
     <section>
-      <h2>Add source</h2>
+      <h2>{t('add.title')}</h2>
       {content}
     </section>
   )

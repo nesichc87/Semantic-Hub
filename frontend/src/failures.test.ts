@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import { failureText, unreachableText } from './failures'
 import { type TextKey, translate } from './texts'
 
+const english = (key: TextKey, values?: Record<string, string | number>) => translate('en', key, values)
 const german = (key: TextKey, values?: Record<string, string | number>) => translate('de', key, values)
 function answer(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -11,25 +12,25 @@ const FORBIDDEN = 'Only admins can change sources.'
 
 test('uses the given text for 403', async () => {
   const response = answer(403, { detail: 'Admin role required' })
-  expect(await failureText(response, 'The approval', [409], FORBIDDEN)).toBe(FORBIDDEN)
+  expect(await failureText(response, 'The approval', [409], FORBIDDEN, english)).toBe(FORBIDDEN)
 })
 
 test('shows the detail for the listed statuses', async () => {
   const response = answer(409, { detail: 'Status change not allowed' })
-  expect(await failureText(response, 'The approval', [409], FORBIDDEN)).toBe(
+  expect(await failureText(response, 'The approval', [409], FORBIDDEN, english)).toBe(
     'The approval failed: Status change not allowed',
   )
 })
 
 test('shows only the status for other statuses', async () => {
   const response = answer(500, { detail: 'Internal error' })
-  expect(await failureText(response, 'The approval', [409], FORBIDDEN)).toBe(
+  expect(await failureText(response, 'The approval', [409], FORBIDDEN, english)).toBe(
     'The approval failed (status 500).',
   )
 })
 
 test('says when the server could not be reached', () => {
-  expect(unreachableText('The approval')).toBe('The approval failed: the server could not be reached.')
+  expect(unreachableText('The approval', english)).toBe('The approval failed: the server could not be reached.')
 })
 
 test('lists the messages of structured validation errors with their fields', async () => {
@@ -39,21 +40,21 @@ test('lists the messages of structured validation errors with their fields', asy
       { loc: ['body', 'license'], msg: 'String should have at most 200 characters' },
     ],
   })
-  expect(await failureText(response, 'The proposal', [422], FORBIDDEN)).toBe(
+  expect(await failureText(response, 'The proposal', [422], FORBIDDEN, english)).toBe(
     'The proposal failed: approve: Extra inputs are not permitted; license: String should have at most 200 characters',
   )
 })
 
 test('shows only the message when the error names no field', async () => {
   const response = answer(422, { detail: [{ loc: ['body'], msg: "Give either 'location' or 'entry'" }] })
-  expect(await failureText(response, 'The preview', [422], FORBIDDEN)).toBe(
+  expect(await failureText(response, 'The preview', [422], FORBIDDEN, english)).toBe(
     "The preview failed: Give either 'location' or 'entry'",
   )
 })
 
 test('falls back to the status when no error has a message', async () => {
   const response = answer(422, { detail: [{ type: 'missing' }] })
-  expect(await failureText(response, 'The preview', [422], FORBIDDEN)).toBe(
+  expect(await failureText(response, 'The preview', [422], FORBIDDEN, english)).toBe(
     'The preview failed (status 422).',
   )
 })

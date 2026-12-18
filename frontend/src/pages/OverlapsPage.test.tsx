@@ -5,6 +5,7 @@ import { ALICE, BOB, callsTo, jsonResponse, renderAt } from '../test-utils'
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  localStorage.clear()
 })
 
 const REPORT = {
@@ -102,4 +103,67 @@ test('offers checking again after a failure', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
   expect(await screen.findByRole('table', { name: 'Confirmed overlaps' })).toBeDefined()
   expect(screen.queryByRole('alert')).toBeNull()
+})
+
+/** Texts of the column headers of the table with the given caption. */
+function headers(caption: string): (string | null)[] {
+  const table = screen.getByRole('table', { name: caption })
+  return within(table).getAllByRole('columnheader').map((header) => header.textContent)
+}
+
+test('shows the overlap report in German', async () => {
+  renderAt('/overlaps', { '/api/auth/me': ALICE, '/api/overlaps': () => jsonResponse(200, REPORT) })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(screen.getByRole('heading', { level: 2, name: 'Überschneidungen' })).toBeDefined()
+  await screen.findByRole('table', { name: 'Bestätigte Überschneidungen' })
+  expect(headers('Bestätigte Überschneidungen')).toEqual(['Quelle', 'Begriff', 'Andere Quelle', 'Anderer Begriff'])
+  expect(headers('Kandidaten')).toEqual(['Name', 'Quelle', 'Begriff', 'Andere Quelle', 'Anderer Begriff'])
+  expect(headers('Externe Namensräume')).toEqual(['Namensraum', 'Verweise'])
+  expect(within(screen.getByRole('list', { name: 'Nicht verglichen' })).getByText('kbl: unsupported')).toBeDefined()
+  expect(screen.getByRole('button', { name: 'Erneut prüfen' })).toBeDefined()
+})
+
+test('counts the candidates that are not listed in German', async () => {
+  const candidates = Array.from({ length: 21 }, (_, index) => ({
+    name: `unit ${index}`,
+    source_a: 'qudt2',
+    a: `qudt2:U${index}`,
+    source_b: 'ucum',
+    b: `ucum:u${index}`,
+  }))
+  renderAt('/overlaps', {
+    '/api/auth/me': ALICE,
+    '/api/overlaps': () => jsonResponse(200, { ...EMPTY, candidates }),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(await screen.findByText('und 1 weitere')).toBeDefined()
+})
+
+test('says in German when no overlaps were found', async () => {
+  renderAt('/overlaps', { '/api/auth/me': ALICE, '/api/overlaps': () => jsonResponse(200, EMPTY) })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(await screen.findByText('Keine Überschneidungen gefunden.')).toBeDefined()
+})
+
+test('shows in German that the overlaps are being checked', async () => {
+  renderAt('/overlaps', {
+    '/api/auth/me': ALICE,
+    '/api/overlaps': () => new Promise<Response>(() => undefined) as unknown as Response,
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(await screen.findByText('Überschneidungen werden geprüft …')).toBeDefined()
+})
+
+test('reports in German when the overlap report cannot be loaded', async () => {
+  renderAt('/overlaps', { '/api/auth/me': ALICE, '/api/overlaps': () => jsonResponse(500, {}) })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Der Überschneidungsbericht konnte nicht geladen werden.',
+  )
+})
+
+test('tells other users in German that only admins can see the report', async () => {
+  renderAt('/overlaps', { '/api/auth/me': BOB, '/api/overlaps': () => jsonResponse(200, REPORT) })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(await screen.findByText('Nur Admins können den Überschneidungsbericht sehen.')).toBeDefined()
 })

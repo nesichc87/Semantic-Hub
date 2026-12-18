@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { apiFetch } from '../api'
 import { useAuth, type AuthState } from '../auth-context'
 import { failureText, unreachableText } from '../failures'
+import { useText } from '../language-context'
 
 /** The settings (GET and PATCH /api/settings). */
 interface Settings {
@@ -24,11 +25,9 @@ interface Message {
   text: string
 }
 
-/** Text when changing the settings is not allowed (403). */
-const FORBIDDEN = 'Only admins can change the settings.'
-
 /** The form; "Save" sends only when something differs from the stored settings. */
 function SettingsForm({ settings }: { settings: Settings }) {
+  const { t } = useText()
   const [stored, setStored] = useState(settings)
   const [proposals, setProposals] = useState(settings.user_proposals_enabled)
   const [busy, setBusy] = useState(false)
@@ -48,12 +47,15 @@ function SettingsForm({ settings }: { settings: Settings }) {
         const saved = (await response.json()) as Settings
         setStored(saved)
         setProposals(saved.user_proposals_enabled)
-        setMessage({ alert: false, text: 'The settings were saved.' })
+        setMessage({ alert: false, text: t('settings.saved') })
       } else {
-        setMessage({ alert: true, text: await failureText(response, 'Saving the settings', [422], FORBIDDEN) })
+        setMessage({
+          alert: true,
+          text: await failureText(response, t('settings.action'), [422], t('settings.forbidden'), t),
+        })
       }
     } catch {
-      setMessage({ alert: true, text: unreachableText('Saving the settings') })
+      setMessage({ alert: true, text: unreachableText(t('settings.action'), t) })
     } finally {
       setBusy(false)
     }
@@ -73,10 +75,10 @@ function SettingsForm({ settings }: { settings: Settings }) {
           checked={proposals}
           onChange={(event) => setProposals(event.target.checked)}
         />
-        Users may propose sources
+        {t('settings.proposals')}
       </label>
       <button type="submit" disabled={busy || !changed}>
-        Save
+        {t('settings.save')}
       </button>
       {message && <p role={message.alert ? 'alert' : 'status'}>{message.text}</p>}
     </form>
@@ -86,6 +88,7 @@ function SettingsForm({ settings }: { settings: Settings }) {
 /** The settings of the hub (admins only). */
 function SettingsPage() {
   const { user } = useAuth()
+  const { t } = useText()
   const isAdmin = user?.role === 'admin'
   const [loaded, setLoaded] = useState<Loaded | null>(null)
 
@@ -122,18 +125,18 @@ function SettingsPage() {
 
   let content: ReactNode = null
   if (user !== undefined && !isAdmin) {
-    content = <p>{FORBIDDEN}</p>
+    content = <p>{t('settings.forbidden')}</p>
   } else if (isAdmin && state.kind === 'loading') {
-    content = <p>Loading…</p>
+    content = <p>{t('common.loading')}</p>
   } else if (isAdmin && state.kind === 'error') {
-    content = <p role="alert">The settings could not be loaded.</p>
+    content = <p role="alert">{t('settings.error')}</p>
   } else if (isAdmin && state.kind === 'loaded') {
     content = <SettingsForm settings={state.settings} />
   }
 
   return (
     <section>
-      <h2>Settings</h2>
+      <h2>{t('settings.title')}</h2>
       {content}
     </section>
   )
