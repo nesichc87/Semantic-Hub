@@ -4,6 +4,7 @@ import { apiFetch } from '../api'
 import { useAuth, type AuthState } from '../auth-context'
 import { failureText, unreachableText } from '../failures'
 import { useText } from '../language-context'
+import type { Translate } from '../texts'
 
 /** A catalog source as GET /api/sources/{id} returns it (SourceWithLoads in the API). */
 interface SourceDetails {
@@ -120,22 +121,20 @@ function LoadAttempts({ loads }: { loads: LoadInfo[] }) {
 /** Status values from which a source can be approved (STATUS_TRANSITIONS in the API). */
 const APPROVABLE = ['proposed', 'disabled']
 
-/** Text when an admin action is not allowed (403). */
-const FORBIDDEN = 'Only admins can change sources.'
-
 /** Status values in which a source can be loaded again or disabled (shown under "Maintenance"). */
 const RELOADABLE = ['active', 'error']
 const DISABLEABLE = ['approved', 'active', 'error']
 
 /**
  * Send an admin action for a source: POST /api/sources/{id}/{action}. Returns null on
- * success, otherwise the failure message for `subject`.
+ * success, otherwise the failure message for `subject` in the language of `t`.
  */
 async function sendAction(
   source: SourceDetails,
   action: string,
   subject: string,
   withDetail: number[],
+  t: Translate,
   body?: Record<string, string>,
 ): Promise<string | null> {
   try {
@@ -143,9 +142,9 @@ async function sendAction(
       method: 'POST',
       ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
     })
-    return response.ok ? null : await failureText(response, subject, withDetail, FORBIDDEN)
+    return response.ok ? null : await failureText(response, subject, withDetail, t('source.forbidden'), t)
   } catch {
-    return unreachableText(subject)
+    return unreachableText(subject, t)
   }
 }
 
@@ -172,6 +171,7 @@ interface ActionProps {
 function SourceAction(props: ActionProps) {
   const { source, action, title, field, label, initial, maxLength, subject, withDetail, success, onDone } =
     props
+  const { t } = useText()
   const headingId = useId()
   const [value, setValue] = useState(initial)
   const [busy, setBusy] = useState(false)
@@ -180,7 +180,7 @@ function SourceAction(props: ActionProps) {
   async function send() {
     setBusy(true)
     setError(null)
-    const failure = await sendAction(source, action, subject, withDetail, { [field]: value.trim() })
+    const failure = await sendAction(source, action, subject, withDetail, t, { [field]: value.trim() })
     setBusy(false)
     if (failure === null) {
       onDone(success)
@@ -228,13 +228,14 @@ interface ButtonProps {
 }
 
 function SourceButton({ source, action, title, subject, success, onDone }: ButtonProps) {
+  const { t } = useText()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   async function send() {
     setBusy(true)
     setError(null)
-    const failure = await sendAction(source, action, subject, [404, 409, 503])
+    const failure = await sendAction(source, action, subject, [404, 409, 503], t)
     setBusy(false)
     if (failure === null) {
       onDone(success)
@@ -255,6 +256,7 @@ function SourceButton({ source, action, title, subject, success, onDone }: Butto
 
 /** Reloading and disabling, offered only in the status values that allow them. */
 function Maintenance({ source, onDone }: { source: SourceDetails; onDone: (message: string) => void }) {
+  const { t } = useText()
   const reload = RELOADABLE.includes(source.status)
   const disable = DISABLEABLE.includes(source.status)
   if (!reload && !disable) {
@@ -262,14 +264,14 @@ function Maintenance({ source, onDone }: { source: SourceDetails; onDone: (messa
   }
   return (
     <>
-      <h3>Maintenance</h3>
+      <h3>{t('source.maintenance')}</h3>
       {reload && (
         <SourceButton
           source={source}
           action="reload"
-          title="Reload"
-          subject="The reload"
-          success="The source was queued for loading again."
+          title={t('source.reload')}
+          subject={t('source.reloading')}
+          success={t('source.reloaded')}
           onDone={onDone}
         />
       )}
@@ -277,9 +279,9 @@ function Maintenance({ source, onDone }: { source: SourceDetails; onDone: (messa
         <SourceButton
           source={source}
           action="disable"
-          title="Disable"
-          subject="The disabling"
-          success="The source was disabled."
+          title={t('source.disable')}
+          subject={t('source.disabling')}
+          success={t('source.disabled')}
           onDone={onDone}
         />
       )}
@@ -350,15 +352,15 @@ function SourceDetailPage() {
             <SourceAction
               source={state.source}
               action="approve"
-              title="Approve"
+              title={t('source.approve')}
               field="license"
-              label="License"
+              label={t('source.license')}
               initial={state.source.license ?? ''}
               // Same length as LICENSE_MAX_LENGTH in the API.
               maxLength={200}
-              subject="The approval"
+              subject={t('source.approval')}
               withDetail={[404, 409, 422, 503]}
-              success="The source was approved and queued for loading."
+              success={t('source.approved')}
               onDone={changed}
             />
           )}
@@ -366,13 +368,13 @@ function SourceDetailPage() {
             <SourceAction
               source={state.source}
               action="reject"
-              title="Reject"
+              title={t('source.reject')}
               field="reason"
-              label="Reason"
+              label={t('source.reason')}
               initial=""
-              subject="The rejection"
+              subject={t('source.rejection')}
               withDetail={[404, 409, 422]}
-              success="The source was rejected."
+              success={t('source.rejected')}
               onDone={changed}
             />
           )}

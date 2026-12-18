@@ -371,3 +371,135 @@ test('reports in German when the source cannot be loaded', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
   expect((await screen.findByRole('alert')).textContent).toBe('Die Quelle konnte nicht geladen werden.')
 })
+
+test('offers approving and rejecting in German', async () => {
+  renderSource(ALICE, PROPOSED)
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(await screen.findByRole('heading', { level: 3, name: 'Freigeben' })).toBeDefined()
+  expect((screen.getByRole('textbox', { name: 'Lizenz' }) as HTMLInputElement).value).toBe('MIT')
+  expect(screen.getByRole('button', { name: 'Freigeben' })).toBeDefined()
+  expect(screen.getByRole('heading', { level: 3, name: 'Ablehnen' })).toBeDefined()
+  expect(screen.getByRole('textbox', { name: 'Begründung' })).toBeDefined()
+  expect(screen.getByRole('button', { name: 'Ablehnen' })).toBeDefined()
+})
+
+test('approves in German', async () => {
+  renderSource(ALICE, PROPOSED, {
+    '/api/sources/ucum/approve': () => jsonResponse(202, { ...PROPOSED, status: 'approved' }),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Freigeben' }))
+  expect((await screen.findByRole('status')).textContent).toBe(
+    'Die Quelle wurde freigegeben und zum Laden eingereiht.',
+  )
+})
+
+test('reports a failed approval in German', async () => {
+  renderSource(ALICE, PROPOSED, {
+    '/api/sources/ucum/approve': () => jsonResponse(409, { detail: 'Status change not allowed' }),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Freigeben' }))
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Die Freigabe ist fehlgeschlagen: Status change not allowed',
+  )
+})
+
+test('says in German that only admins can change sources', async () => {
+  renderSource(ALICE, PROPOSED, {
+    '/api/sources/ucum/approve': () => jsonResponse(403, { detail: 'Admin role required' }),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Freigeben' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('Nur Admins können Quellen ändern.')
+})
+
+test('reports in German when the server cannot be reached during approval', async () => {
+  renderSource(ALICE, PROPOSED, {
+    '/api/sources/ucum/approve': () => {
+      throw new TypeError('Failed to fetch')
+    },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Freigeben' }))
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Die Freigabe ist fehlgeschlagen: Der Server ist nicht erreichbar.',
+  )
+})
+
+test('rejects in German', async () => {
+  renderSource(ALICE, PROPOSED, {
+    '/api/sources/ucum/reject': () => jsonResponse(200, { ...PROPOSED, status: 'rejected', status_reason: 'Duplicate' }),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  fireEvent.change(await screen.findByRole('textbox', { name: 'Begründung' }), {
+    target: { value: 'Duplicate' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Ablehnen' }))
+  expect((await screen.findByRole('status')).textContent).toBe('Die Quelle wurde abgelehnt.')
+})
+
+test('reports a failed rejection in German', async () => {
+  renderSource(ALICE, PROPOSED, {
+    '/api/sources/ucum/reject': () => jsonResponse(409, { detail: 'Status change not allowed' }),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  fireEvent.change(await screen.findByRole('textbox', { name: 'Begründung' }), {
+    target: { value: 'Duplicate' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Ablehnen' }))
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Die Ablehnung ist fehlgeschlagen: Status change not allowed',
+  )
+})
+
+test('offers the maintenance in German', async () => {
+  renderSource(ALICE, { ...ACTIVE, loads: [] })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(await screen.findByRole('heading', { level: 3, name: 'Wartung' })).toBeDefined()
+  expect(screen.getByRole('button', { name: 'Neu laden' })).toBeDefined()
+  expect(screen.getByRole('button', { name: 'Deaktivieren' })).toBeDefined()
+})
+
+test('reloads in German', async () => {
+  renderSource(ALICE, { ...ACTIVE, loads: [] }, {
+    '/api/sources/ucum/reload': () => jsonResponse(202, ACTIVE),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Neu laden' }))
+  expect((await screen.findByRole('status')).textContent).toBe(
+    'Die Quelle wurde erneut zum Laden eingereiht.',
+  )
+})
+
+test('reports a failed reload in German', async () => {
+  renderSource(ALICE, { ...ACTIVE, loads: [] }, {
+    '/api/sources/ucum/reload': () =>
+      jsonResponse(409, { detail: "Source 'ucum' cannot be loaded in status loading" }),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Neu laden' }))
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    "Das Neuladen ist fehlgeschlagen: Source 'ucum' cannot be loaded in status loading",
+  )
+})
+
+test('disables in German', async () => {
+  renderSource(ALICE, { ...ACTIVE, loads: [] }, {
+    '/api/sources/ucum/disable': () => jsonResponse(200, { ...ACTIVE, status: 'disabled' }),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Deaktivieren' }))
+  expect((await screen.findByRole('status')).textContent).toBe('Die Quelle wurde deaktiviert.')
+})
+
+test('reports a failed disabling in German', async () => {
+  renderSource(ALICE, { ...ACTIVE, loads: [] }, {
+    '/api/sources/ucum/disable': () => jsonResponse(500, { detail: 'Internal Server Error' }),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Deaktivieren' }))
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Das Deaktivieren ist fehlgeschlagen (Status 500).',
+  )
+})
