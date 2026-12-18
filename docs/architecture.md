@@ -4,6 +4,8 @@
 
 The project follows a layered architecture that separates the REST API from semantic resolution, the individual semantic sources and the output formatting.
 
+The reasons for the main design decisions are recorded as [architecture decision records](adr/README.md).
+
 ```
                  REST API (FastAPI)
                         │
@@ -357,7 +359,7 @@ Semantic-Hub/
 ├── scripts/
 │   └── start-demo.ps1              # demo start, waits for the seed sources
 │
-├── docs/                           # documentation (architecture, sources, API, development)
+├── docs/                           # documentation (architecture, sources, API, development, decisions in adr/)
 ├── tests/                          # pytest test suite
 ├── LICENSE                         # Apache License 2.0
 ├── requirements-dev.txt
