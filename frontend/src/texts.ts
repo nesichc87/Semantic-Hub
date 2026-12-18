@@ -4,11 +4,12 @@
  * {name} is replaced by a value.
  */
 export const en = {
+  'common.loading': 'Loading…',
   'failure.detail': '{action} failed: {detail}',
   'failure.status': '{action} failed (status {status}).',
   'failure.unreachable': '{action} failed: the server could not be reached.',
   'language.switch': 'Language',
-    'login.failed': 'Login failed (status {status}).',
+  'login.failed': 'Login failed (status {status}).',
   'login.invalid': 'Invalid username or password.',
   'login.password': 'Password',
   'login.submit': 'Log in',
@@ -38,6 +39,15 @@ export const en = {
   'search.source': 'Source:',
   'search.suggestions': 'Suggestions',
   'search.title': 'Search',
+  'sources.empty': 'No sources in the catalog yet.',
+  'sources.error': 'The source list could not be loaded.',
+  'sources.headerId': 'ID',
+  'sources.headerLicense': 'License',
+  'sources.headerPrefixes': 'Prefixes',
+  'sources.headerStatus': 'Status',
+  'sources.headerType': 'Type',
+  'sources.seedHint': 'Activate sources shipped with the hub on the page',
+  'sources.title': 'Sources',
   'user.login': 'Log in',
   'user.logout': 'Log out',
 }
@@ -45,11 +55,12 @@ export const en = {
 export type TextKey = keyof typeof en
 
 export const de: Record<TextKey, string> = {
+  'common.loading': 'Wird geladen …',
   'failure.detail': '{action} ist fehlgeschlagen: {detail}',
   'failure.status': '{action} ist fehlgeschlagen (Status {status}).',
   'failure.unreachable': '{action} ist fehlgeschlagen: Der Server ist nicht erreichbar.',
   'language.switch': 'Sprache',
-    'login.failed': 'Die Anmeldung ist fehlgeschlagen (Status {status}).',
+  'login.failed': 'Die Anmeldung ist fehlgeschlagen (Status {status}).',
   'login.invalid': 'Benutzername oder Passwort ist falsch.',
   'login.password': 'Passwort',
   'login.submit': 'Anmelden',
@@ -79,6 +90,15 @@ export const de: Record<TextKey, string> = {
   'search.source': 'Quelle:',
   'search.suggestions': 'Vorschläge',
   'search.title': 'Suche',
+  'sources.empty': 'Noch keine Quellen im Katalog.',
+  'sources.error': 'Die Quellenliste konnte nicht geladen werden.',
+  'sources.headerId': 'ID',
+  'sources.headerLicense': 'Lizenz',
+  'sources.headerPrefixes': 'Präfixe',
+  'sources.headerStatus': 'Status',
+  'sources.headerType': 'Typ',
+  'sources.seedHint': 'Mitgelieferte Quellen aktivieren Sie auf der Seite',
+  'sources.title': 'Quellen',
   'user.login': 'Anmelden',
   'user.logout': 'Abmelden',
 }

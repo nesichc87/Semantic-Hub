@@ -257,3 +257,30 @@ test('hides the settings link from other users', async () => {
   await screen.findByText('bob')
   expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull()
 })
+
+test('lists the catalog sources in German', async () => {
+  renderAt('/sources', { '/api/sources': SOURCES })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(screen.getByRole('heading', { level: 2, name: 'Quellen' })).toBeDefined()
+  expect(screen.getByText('Wird geladen …')).toBeDefined()
+  const table = await screen.findByRole('table')
+  const headers = within(table).getAllByRole('columnheader').map((header) => header.textContent)
+  expect(headers).toEqual(['ID', 'Typ', 'Präfixe', 'Status', 'Lizenz'])
+})
+
+test('says in German that the catalog is empty and points admins to the seed sources', async () => {
+  renderAt('/sources', { '/api/auth/me': ALICE, '/api/sources': () => jsonResponse(200, []) })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  const main = screen.getByRole('main')
+  expect(await within(main).findByText('Noch keine Quellen im Katalog.')).toBeDefined()
+  const link = await within(main).findByRole('link', { name: 'Seed-Quellen' })
+  expect(link.closest('p')?.textContent).toBe('Mitgelieferte Quellen aktivieren Sie auf der Seite Seed-Quellen.')
+})
+
+test('reports in German when the source list cannot be loaded', async () => {
+  renderAt('/sources', {
+    '/api/sources': () => jsonResponse(503, { detail: 'Source catalog is unavailable' }),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('Die Quellenliste konnte nicht geladen werden.')
+})
