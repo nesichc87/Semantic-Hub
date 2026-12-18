@@ -6,7 +6,7 @@ The Semantic Hub is intended to work with heterogeneous semantic resources.
 
 ## KBL (seed source, limited scope)
 
-KBL is the first real semantic source. It is shipped as a seed source (`kbl` in `app/catalog/seed.json`) of the [generic XSD source type](#generic-xsd-source-type-in-development) and is available once an admin activates it on the page "Seed sources" or it is listed in `SEMANTIC_HUB_SEED_SOURCES` at the first start. Its configuration reproduces the former built-in KBL source: before that source was removed, both were compared for every named type of a local copy (104 complex and 19 simple types), with the same identifiers, names, descriptions, data types and properties, and with the same suggestions for sample queries; there was no difference. The source evaluates the KBL XSD v2.5 SR-1 schema (`https://ecad-wiki.prostep.org/specifications/kbl/v25-sr1/kbl2.5-sr1.xsd`), i.e. the type definitions, not KBL instance documents.
+KBL is the first real semantic source. It is shipped as a seed source (`kbl` in `app/catalog/seed.json`) of the [generic XSD source type](#generic-xsd-source-type) and is available once an admin activates it on the page "Seed sources" or it is listed in `SEMANTIC_HUB_SEED_SOURCES` at the first start. Its configuration reproduces the former built-in KBL source: before that source was removed, both were compared for every named type of a local copy (104 complex and 19 simple types), with the same identifiers, names, descriptions, data types and properties, and with the same suggestions for sample queries; there was no difference. The source evaluates the KBL XSD v2.5 SR-1 schema (`https://ecad-wiki.prostep.org/specifications/kbl/v25-sr1/kbl2.5-sr1.xsd`), i.e. the type definitions, not KBL instance documents.
 
 Semantic identifiers use the form `kbl:<TypeName>` for concepts and `kbl:<TypeName>:<ElementName>` for properties, e.g. `kbl:Component` and `kbl:Component:Part_number`.
 
@@ -26,14 +26,14 @@ Semantic identifiers use the form `kbl:<TypeName>` for concepts and `kbl:<TypeNa
 - Numeric XSD types are not mapped to an IEC 61360 data type, because the semantic context is missing.
 - `definition` is `null` for KBL. The KBL XSD v2.5 SR-1 contains no descriptive documentation: its `xs:documentation` entries are exclusively reference hints on `IDREF`/`IDREFS` elements (e.g. "ref to External_reference"). These are not definitions; the seed entry therefore leaves `documentation` off.
 - `unit` is `null` for KBL. The KBL schema does not define concrete units: types derived from `Value_with_unit` (e.g. `Numerical_value`) reference a `Unit` object via `xs:IDREF`, so the unit is only determined in a KBL instance document. Since the Semantic Hub evaluates the schema, not instance documents, no unit can be derived.
-- The schema is loaded by the source worker when the source becomes active, through the file cache (see [Architecture](architecture.md#fetching-and-caching-in-development)), and then kept in memory.
+- The schema is loaded by the source worker when the source becomes active, through the file cache (see [Architecture](architecture.md#fetching-and-caching)), and then kept in memory.
 - This is not a complete KBL implementation.
 
 **License:** The header of the schema file states the MIT License, "Copyright © 2021 prostep ivip association". The seed entry states the license as "MIT (KBL, prostep ivip association)"; activating the source confirms it. No KBL data is included in this repository.
 
 ## VEC (seed source, limited scope)
 
-VEC is the second real semantic source. It is shipped as a seed source (`vec` in `app/catalog/seed.json`) of the [generic RDF source type](#generic-rdf-source-type-in-development) and is available once an admin activates it on the page "Seed sources" or it is listed in `SEMANTIC_HUB_SEED_SOURCES` at the first start. Its configuration reproduces the former built-in VEC source: before that source was removed, both were compared for every class of a local copy, with the same identifiers, names, data types and properties, and with the same suggestions for sample queries; the only difference were empty descriptions (see below). It is integrated via the VEC 2.2.0 OWL ontology in Turtle (`https://ecad-wiki.prostep.org/specifications/vec/v220/vec-2.2.0-ontology.ttl`), not the VEC XSD. This keeps KBL (XSD-based) and the ontology-based sources (VEC, QUDT, DPPO) on their natural representation.
+VEC is the second real semantic source. It is shipped as a seed source (`vec` in `app/catalog/seed.json`) of the [generic RDF source type](#generic-rdf-source-type) and is available once an admin activates it on the page "Seed sources" or it is listed in `SEMANTIC_HUB_SEED_SOURCES` at the first start. Its configuration reproduces the former built-in VEC source: before that source was removed, both were compared for every class of a local copy, with the same identifiers, names, data types and properties, and with the same suggestions for sample queries; the only difference were empty descriptions (see below). It is integrated via the VEC 2.2.0 OWL ontology in Turtle (`https://ecad-wiki.prostep.org/specifications/vec/v220/vec-2.2.0-ontology.ttl`), not the VEC XSD. This keeps KBL (XSD-based) and the ontology-based sources (VEC, QUDT, DPPO) on their natural representation.
 
 Semantic identifiers use the form `vec:<ClassName>` for concepts. Properties keep their ontology-native identifiers, e.g. `vec:PartVersion` and `vec:partVersionPartNumber`. Unlike KBL, property identifiers are therefore not composed from the concept name.
 
@@ -57,7 +57,7 @@ Semantic identifiers use the form `vec:<ClassName>` for concepts. Properties kee
 - `unit` is not evaluated and currently `null`.
 - Only English or untagged comments are used.
 - Empty `rdfs:comment` literals are not used as definitions. The former built-in source returned them as an empty text; the seed source returns `null` instead (18 properties and 1 class in version 2.2.0) or, where a property also has a non-empty comment, that comment (1 property).
-- The ontology is loaded by the source worker when the source becomes active, through the file cache (see [Architecture](architecture.md#fetching-and-caching-in-development)), and then kept in memory.
+- The ontology is loaded by the source worker when the source becomes active, through the file cache (see [Architecture](architecture.md#fetching-and-caching)), and then kept in memory.
 - This is not a complete VEC implementation.
 
 **License:** The repository `prostep-ivip-e-V/vec` states that the VEC and the content of the ECAD wiki are published under the MIT License, unless stated otherwise for specific content; the ECAD wiki pages show a CC BY 4.0 notice, and the ontology file itself names no license. The seed entry states the license as "MIT (VEC, prostep ivip e.V.)"; activating the source confirms it. No VEC data is included in this repository.
@@ -66,7 +66,7 @@ An earlier student prototype mapping the VEC ontology to IEC 61360 served as a r
 
 ## QUDT (seed source, limited scope)
 
-QUDT is the third real semantic source. It is shipped as a seed source (`qudt` in `app/catalog/seed.json`) of the [generic RDF source type](#generic-rdf-source-type-in-development) and is available once an admin activates it on the page "Seed sources" or it is listed in `SEMANTIC_HUB_SEED_SOURCES` at the first start. Its configuration reproduces the former built-in QUDT source: before that source was removed, both were compared for every unit of a local copy, with the same names, descriptions, data types, properties and suggestions. The source reads the QUDT unit vocabulary in Turtle (`https://qudt.org/vocab/unit/`). The integration was checked against QUDT release 3.5.2 (2,932 units). QUDT publishes new releases regularly, so the content behind this URL can change.
+QUDT is the third real semantic source. It is shipped as a seed source (`qudt` in `app/catalog/seed.json`) of the [generic RDF source type](#generic-rdf-source-type) and is available once an admin activates it on the page "Seed sources" or it is listed in `SEMANTIC_HUB_SEED_SOURCES` at the first start. Its configuration reproduces the former built-in QUDT source: before that source was removed, both were compared for every unit of a local copy, with the same names, descriptions, data types, properties and suggestions. The source reads the QUDT unit vocabulary in Turtle (`https://qudt.org/vocab/unit/`). The integration was checked against QUDT release 3.5.2 (2,932 units). QUDT publishes new releases regularly, so the content behind this URL can change.
 
 Semantic identifiers use the form `qudt:unit:<LocalName>`, e.g. `qudt:unit:M` for `http://qudt.org/vocab/unit/M`.
 
@@ -89,7 +89,7 @@ GET /api/resolve/qudt%3Aunit%3AM?format=original
 - Unit values such as symbol, UCUM code, IEC 61360 code, quantity kinds or conversion multiplier are not mapped yet. Units are returned as concepts without properties and with `data_type: null`.
 - Only English or untagged literals are used for names and descriptions.
 - Suggestions can return many results (e.g. 766 units for `metre`); the number of results is not limited yet. Results are ranked, so `qudt:unit:M` comes first for `metre` (exact match of its English label).
-- The vocabulary (about 4 MB) is loaded by the source worker when the source becomes active, through the file cache (see [Architecture](architecture.md#fetching-and-caching-in-development)), and then kept in memory. Parsing took about 2.3 s in a local test.
+- The vocabulary (about 4 MB) is loaded by the source worker when the source becomes active, through the file cache (see [Architecture](architecture.md#fetching-and-caching)), and then kept in memory. Parsing took about 2.3 s in a local test.
 - This is not a complete QUDT implementation.
 
 **License:** According to the `dcterms:rights` statement in the vocabulary metadata, the QUDT ontologies are issued under CC BY 4.0. The metadata additionally states that UCUM tables, codes and definitions are subject to a separate license. The seed entry states the license as "CC BY 4.0 (QUDT); includes UCUM codes, © Regenstrief Institute, Inc. and The UCUM Organization"; activating the source confirms it. No QUDT data is included in this repository.
@@ -98,7 +98,7 @@ An earlier prototype accessed QUDT via a SPARQL endpoint. A file-based approach 
 
 ## DPPO (seed source, limited scope)
 
-DPPO (Digital Product Passport Ontology) is the fourth real semantic source. It is shipped as a seed source (`dppo` in `app/catalog/seed.json`) of the [generic RDF source type](#generic-rdf-source-type-in-development) and is available once an admin activates it on the page "Seed sources" or it is listed in `SEMANTIC_HUB_SEED_SOURCES` at the first start. Its configuration reproduces the former built-in DPPO source: before that source was removed, both were compared for every class of a local copy, with the same identifiers, names, descriptions, data types and properties, and with the same suggestions for sample queries. The ontology is published as five Turtle modules (`dpp-odp`, `dpp-core`, `dpp-info`, `dpp-comp`, `dpp-prov`) at `https://liusemweb.github.io/DPPO/ontology/<module>/0.1/<module>.ttl`; all modules are loaded into one RDF graph. The integration was checked against version 0.1 (26 classes). According to its authors, the ontology is under development and may still change considerably.
+DPPO (Digital Product Passport Ontology) is the fourth real semantic source. It is shipped as a seed source (`dppo` in `app/catalog/seed.json`) of the [generic RDF source type](#generic-rdf-source-type) and is available once an admin activates it on the page "Seed sources" or it is listed in `SEMANTIC_HUB_SEED_SOURCES` at the first start. Its configuration reproduces the former built-in DPPO source: before that source was removed, both were compared for every class of a local copy, with the same identifiers, names, descriptions, data types and properties, and with the same suggestions for sample queries. The ontology is published as five Turtle modules (`dpp-odp`, `dpp-core`, `dpp-info`, `dpp-comp`, `dpp-prov`) at `https://liusemweb.github.io/DPPO/ontology/<module>/0.1/<module>.ttl`; all modules are loaded into one RDF graph. The integration was checked against version 0.1 (26 classes). According to its authors, the ontology is under development and may still change considerably.
 
 Semantic identifiers use the form `dppo:<module>:<LocalName>`, e.g. `dppo:dpp-core:ComponentDPP` for `http://w3id.org/dppo/ontology/dpp-core/ComponentDPP`. Properties use the same form, e.g. `dppo:dpp-odp:describes`.
 
@@ -120,12 +120,12 @@ Semantic identifiers use the form `dppo:<module>:<LocalName>`, e.g. `dppo:dpp-co
 - IRIs with more path segments (version 0.1 contains an IRI with a version segment, `.../dpp-info/0.1/CompositionInformation`) are neither resolvable nor suggested; as a property range they are returned as the full IRI.
 - Only English or untagged comments are used.
 - In version 0.1, most properties have no `rdfs:range`, so they are returned with `data_type: null`.
-- The modules are loaded by the source worker when the source becomes active, through the file cache (see [Architecture](architecture.md#fetching-and-caching-in-development)), and then kept in memory.
+- The modules are loaded by the source worker when the source becomes active, through the file cache (see [Architecture](architecture.md#fetching-and-caching)), and then kept in memory.
 - This is not a complete DPPO implementation.
 
 **License:** CC BY 4.0 since 30 June 2026 (repository `LiUSemWeb/DPPO`, branch `dev`, commit `9d32c91` "update license to CC by 4.0", which also updates `dcterms:license` in all five module files). The published copies under `liusemweb.github.io` still name the older license link (checked 15 December 2026). The seed entry states the license as "CC BY 4.0 (Digital Product Passport Ontology, LiUSemWeb/DPPO)"; activating the source confirms it. No DPPO data is included in this repository.
 
-## Generic RDF source type (in development)
+## Generic RDF source type
 
 A source can also be defined by configuration only, without source-specific code. The generic RDF source type (`app/sources/generic/`) reads Turtle, JSON-LD or RDF/XML. `create_source` builds it from a catalog entry of the form `{"type": "rdf", "config": {...}}`. The seed sources QUDT, DPPO and VEC use it.
 
@@ -154,7 +154,7 @@ A source can also be defined by configuration only, without source-specific code
 - Property paths and query-based descriptions are not supported.
 - Full IRIs are not accepted as identifiers.
 
-## Generic XSD source type (in development)
+## Generic XSD source type
 
 An XML Schema can also be added by configuration only. The generic XSD source type (`app/sources/generic/xsd.py`) is built by `create_source` from a catalog entry of the form `{"type": "xsd", "config": {...}}`. The seed source KBL uses it.
 
@@ -179,9 +179,9 @@ An XML Schema can also be added by configuration only. The generic XSD source ty
 - Imported namespaces without an entry in `import_prefixes` are loaded but not resolvable.
 - Restriction chains of simple types are not followed to the built-in base type.
 
-## Generic table source type (in development)
+## Generic table source type
 
-A table with one row per concept (Excel `.xlsx` or CSV) can also be added by configuration only. The generic table source type (`app/sources/generic/table.py`) is built by `create_source` from a catalog entry of the form `{"type": "table", "config": {...}}`. It is not yet used by the API.
+A table with one row per concept (Excel `.xlsx` or CSV) can also be added by configuration only. The generic table source type (`app/sources/generic/table.py`) is built by `create_source` from a catalog entry of the form `{"type": "table", "config": {...}}`. No seed source uses it; table sources are added through the source catalog (see [REST API](api.md#source-catalog)).
 
 **Configuration:**
 
@@ -202,7 +202,6 @@ A table with one row per concept (Excel `.xlsx` or CSV) can also be added by con
 
 **Current limitations:**
 
-- Not yet used by the API; there is no source catalog yet.
 - Merged cells and multi-row headers are not supported.
 - The unpacked size check relies on the sizes declared in the ZIP directory.
 

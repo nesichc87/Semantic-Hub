@@ -30,7 +30,7 @@ Note: Seed sources such as the QUDT units, the DPPO modules, the VEC ontology or
 
 After one start with network access, active sources are read from the file cache, so later starts also work offline (see [Running the demo offline](#running-the-demo-offline)).
 
-## Source catalog database (in development)
+## Source catalog database
 
 The source catalog (configuration, status and load results of the generic sources) is stored in a database. At start, the application brings the database to the latest migration and activates preselected seed sources; `/health` reports whether the database is reachable. If the database is not reachable, the application still starts. If `SEMANTIC_HUB_DATABASE_START_TIMEOUT` is set, the application first retries opening the database every 2 seconds for up to that many seconds; meanwhile the API does not answer yet. A value that is not a number of at least 0 stops the start. Without `SEMANTIC_HUB_DATABASE_URL`, a local start (e.g. `uvicorn app.main:app --reload`) creates `semantic-hub.db` in the working directory.
 
@@ -49,7 +49,7 @@ Migrations are part of the application (`app/catalog/migrations`) and are run fr
 |---|---|
 | `SEMANTIC_HUB_SEED_SOURCES` | Comma-separated IDs of shipped seed sources to activate at the first start (only if the catalog is empty). Setting it confirms the licenses of these sources. The shipped seed list offers `qudt`, `dppo`, `vec` and `kbl`. |
 
-## User accounts (in development)
+## User accounts
 
 Logging in needs a user account in the catalog database. Accounts are managed on the command line; passwords are asked interactively and never passed as arguments:
 
@@ -68,9 +68,9 @@ The command line uses the same `SEMANTIC_HUB_DATABASE_URL` as the application an
 
 Switch `SEMANTIC_HUB_COOKIE_SECURE` on when the hub is served over HTTPS; browsers then send the login cookies only over HTTPS. Without the catalog database, the login endpoints answer 503.
 
-Admins can always add sources. Users may propose sources only after an admin switched this on with `PATCH /api/settings` and `{"user_proposals_enabled": true}` (see [REST API](api.md#settings-in-development)).
+Admins can always add sources. Users may propose sources only after an admin switched this on with `PATCH /api/settings` and `{"user_proposals_enabled": true}` (see [REST API](api.md#settings)).
 
-## Frontend (in development)
+## Frontend
 
 The web application for managing sources is built with React, TypeScript and Vite and lives in the folder `frontend/`. It is optional: the API, Swagger UI and the demo page work without it. Developing it requires Node.js 20.19+ or 22.12+ (developed with Node.js 24).
 
@@ -82,16 +82,16 @@ In the folder `frontend/`:
 - `npm run lint` checks the code (Oxlint).
 - `npm run build` checks the types and builds the application into `frontend/dist/`.
 
-So far the application has a navigation bar and these pages:
+The application has a navigation bar and these pages:
 
 - The start page (`/`), also reached with "Search" in the navigation and with the title: a semantic ID is resolved exactly ("Resolve" or Enter) and shown in the formats `original` and `iec61360` side by side, with a table of the properties comparing their data types in the source and in IEC 61360. For an unknown ID, the page says that no term has it and offers an ID that differs only in letter case, if there is one (searched with `/api/suggest`); other failures show the message of the API. While typing, from two characters on and 250 ms after the last keystroke, the page lists matching IDs from `/api/suggest` in one list, ranked across sources as the API returns them; the first ten are shown, the others only counted, and the page says when no ID matches. The arrow keys mark a suggestion and Enter resolves it; a click resolves it as well. Escape or a click outside closes the list and keeps the typed text. The field follows the ARIA combobox pattern and keeps the focus.
-- A login page (`/login`) for the accounts created with the CLI (see [User accounts](#user-accounts-in-development)).
-- A list of the catalog sources (`/sources`), whose content depends on who is logged in (see [API](api.md#source-catalog-in-development)). When the catalog is empty, it points admins to the seed sources.
+- A login page (`/login`) for the accounts created with the CLI (see [User accounts](#user-accounts)).
+- A list of the catalog sources (`/sources`), whose content depends on who is logged in (see [API](api.md#source-catalog)). When the catalog is empty, it points admins to the seed sources.
 - A details page for each source (`/sources/:id`), linked from the source ID in the list. It shows type, prefixes, status, license, creation and update time and the configuration, the status reason and the proposer only when the API sends them, and for admins the latest load attempts; unknown and hidden sources both show "Source not found.". Admins can approve a `proposed` or `disabled` source there (the license is required and prefilled with the stored one), reject a `proposed` source with a reason, reload an `active` or `error` source and disable an `approved`, `active` or `error` source; after each change the page loads the source again.
 - A page to propose a source (`/sources/new`), open to admins and, while user proposals are switched on, to all logged-in users (it reads `GET /api/settings`). It shows the preview of a location (see [Preview](api.md#preview)) with an overview, the first examples, warnings and the suggested catalog entry. For a table, the sheet, the header row, the delimiter (csv) and the column mapping can be changed and checked again; the columns of the file are listed with example values, and after a change of sheet, header row or delimiter the mapping is suggested again. For a complete entry, the overlaps with the registered sources can be checked (`POST /api/overlaps`; the first 20 candidates are listed, the others only counted), a license can be entered (licenses named in the file are shown as a hint, never taken over) and the entry is proposed with `POST /api/sources`; it is stored as `proposed` and loaded only after an admin approved it. Admins see the option "Approve and load now", checked by default: then a license is required, and the source is stored as `approved` and queued for loading at once. While a table is checked again, nothing can be checked or proposed.
-- For admins, a page with the seed sources (`/seed-sources`), where each one is activated after accepting its license (see [API](api.md#seed-sources-in-development)).
-- For admins, the overlap report of all registered sources (`/overlaps`, see [API](api.md#overlap-report-in-development)), loaded when the page opens and checked again on request; the last report stays visible while it is checked again. Pairs are shown as the API returns them; the first 20 candidates are listed, the others only counted.
-- For admins, the settings (`/settings`, see [API](api.md#settings-in-development)): whether users may propose sources. "Save" is enabled only when something has changed; the page then shows the settings stored by the API.
+- For admins, a page with the seed sources (`/seed-sources`), where each one is activated after accepting its license (see [API](api.md#seed-sources)).
+- For admins, the overlap report of all registered sources (`/overlaps`, see [API](api.md#overlap-report)), loaded when the page opens and checked again on request; the last report stays visible while it is checked again. Pairs are shown as the API returns them; the first 20 candidates are listed, the others only counted.
+- For admins, the settings (`/settings`, see [API](api.md#settings)): whether users may propose sources. "Save" is enabled only when something has changed; the page then shows the settings stored by the API.
 
 The application calls the API only through `src/api.ts`, which sends the CSRF token with changing requests; failure messages are built in `src/failures.ts` and show the message of the API, for validation errors as "field: message". Styles in `src/index.css` mostly use element selectors; classes are used only where needed (`code` for identifiers, `wide`, `overview`, and on the search page `views`, `null` for missing values, `link` for buttons that look like links and `suggestions` for the list of suggestions). The tests replace `fetch` with `vi.stubGlobal`; shared helpers are in `src/test-utils.ts`. The tests run in English, because jsdom reports the browser language `en-US`.
 
@@ -99,7 +99,7 @@ The interface is available in German and English. The switch in the header ("DE"
 
 ## Running the demo offline
 
-`scripts/start-demo.ps1` (Windows PowerShell) starts the application for a demo and opens the demo page. The sources come from the catalog: the seed sources must be active there, and after one start with network access they are read from the file cache, so later starts also work without network. The script uses the same catalog database and file cache as a local start (by default `semantic-hub.db` and `cache` in the repository folder, see [Source catalog database](#source-catalog-database-in-development)). It
+`scripts/start-demo.ps1` (Windows PowerShell) starts the application for a demo and opens the demo page. The sources come from the catalog: the seed sources must be active there, and after one start with network access they are read from the file cache, so later starts also work without network. The script uses the same catalog database and file cache as a local start (by default `semantic-hub.db` and `cache` in the repository folder, see [Source catalog database](#source-catalog-database)). It
 
 1. refuses to start if a server is already running on the port,
 2. starts uvicorn in a separate window, using the Python interpreter from `.venv`,
@@ -169,7 +169,7 @@ Create the first admin account in the running container:
 docker compose exec semantic-hub python -m app.cli create-user <name> --role admin
 ```
 
-The other commands work the same way (see [User accounts](#user-accounts-in-development)).
+The other commands work the same way (see [User accounts](#user-accounts)).
 
 ### Offline use
 
@@ -207,5 +207,6 @@ The Compose network has a fixed subnet since the frontend container was added. W
 | Tag | State |
 |---|---|
 | `v0.1.0` | State presented at the AAS-Anwendertreffen 2026 |
+| `v0.1.1` | Docker packaging of `v0.1.0` |
 
 To run a tagged state, check out the tag, e.g. `git checkout v0.1.0`.
