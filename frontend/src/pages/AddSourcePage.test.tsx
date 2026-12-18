@@ -14,6 +14,7 @@ import {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  localStorage.clear()
 })
 
 const PROPOSALS_ON = () => jsonResponse(200, { user_proposals_enabled: true })
@@ -845,4 +846,80 @@ test('sends approve with the license when approving right away', async () => {
   expect(await proposalBody()).toEqual({ ...PREVIEW.entry, license: 'CC BY 4.0', approve: true })
   const status = await within(propose).findByRole('status')
   expect(status.textContent).toBe('The source dpp-core was saved with status approved.')
+})
+
+test('asks visitors to log in in German', async () => {
+  renderAt('/sources/new')
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(screen.getByRole('heading', { level: 2, name: 'Quelle hinzufügen' })).toBeDefined()
+  const link = await within(screen.getByRole('main')).findByRole('link', { name: 'Anmelden' })
+  expect(link.getAttribute('href')).toBe('/login')
+  expect(link.parentElement?.textContent).toBe('Anmelden, um eine Quelle vorzuschlagen.')
+})
+
+test('tells users in German when proposing sources is disabled', async () => {
+  renderAt('/sources/new', { '/api/auth/me': BOB, '/api/settings': PROPOSALS_OFF })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(await screen.findByText('Das Vorschlagen von Quellen ist derzeit abgeschaltet.')).toBeTruthy()
+})
+
+test('shows in German that the settings are being loaded', async () => {
+  renderAt('/sources/new', {
+    '/api/auth/me': BOB,
+    '/api/settings': () => new Promise<Response>(() => undefined) as unknown as Response,
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(await screen.findByText('Wird geladen …')).toBeTruthy()
+})
+
+test('reports in German when the settings cannot be loaded', async () => {
+  renderAt('/sources/new', {
+    '/api/auth/me': BOB,
+    '/api/settings': () => jsonResponse(503, { detail: 'Unavailable' }),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('Die Einstellungen konnten nicht geladen werden.')
+})
+
+test('shows the preview form in German', async () => {
+  renderAt('/sources/new', { '/api/auth/me': ALICE })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  expect(await screen.findByRole('textbox', { name: 'Ort' })).toBeTruthy()
+  const format = screen.getByLabelText('Format')
+  expect(within(format).getAllByRole('option')[0].textContent).toBe('Automatisch erkennen')
+  expect(screen.getByRole('textbox', { name: 'Quell-ID' })).toBeTruthy()
+  expect(screen.getByRole('textbox', { name: 'Präfix' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Vorschau' })).toBeTruthy()
+})
+
+/** Open the form as admin in German and submit a location; the preview answers with `response`. */
+async function submitPreviewInGerman(response: () => Response) {
+  renderAt('/sources/new', { '/api/auth/me': ALICE, '/api/sources/preview': response })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  fireEvent.change(await screen.findByRole('textbox', { name: 'Ort' }), {
+    target: { value: DPPO_LOCATION },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Vorschau' }))
+}
+
+test('reports the message of a rejected preview in German', async () => {
+  const detail = 'The location is not allowed (only public http and https addresses)'
+  await submitPreviewInGerman(() => jsonResponse(422, { detail }))
+  expect((await screen.findByRole('alert')).textContent).toBe(`Die Vorschau ist fehlgeschlagen: ${detail}`)
+})
+
+test('tells users in German when proposing sources was disabled meanwhile', async () => {
+  await submitPreviewInGerman(() => jsonResponse(403, { detail: 'User proposals are disabled' }))
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Das Vorschlagen von Quellen ist derzeit abgeschaltet.',
+  )
+})
+
+test('reports in German when the server cannot be reached for the preview', async () => {
+  await submitPreviewInGerman(() => {
+    throw new TypeError('Failed to fetch')
+  })
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Die Vorschau ist fehlgeschlagen: Der Server ist nicht erreichbar.',
+  )
 })

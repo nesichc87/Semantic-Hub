@@ -4,6 +4,18 @@
  * {name} is replaced by a value.
  */
 export const en = {
+  'add.detect': 'Detect automatically',
+  'add.disabled': 'Proposing sources is currently disabled.',
+  'add.format': 'Format',
+  'add.location': 'Location',
+  'add.loginHint': ' to propose a source.',
+  'add.loginLink': 'Log in',
+  'add.prefix': 'Prefix',
+  'add.preview': 'Preview',
+  'add.previewAction': 'The preview',
+  'add.settingsError': 'The settings could not be loaded.',
+  'add.sourceId': 'Source ID',
+  'add.title': 'Add source',
   'common.loading': 'Loading…',
   'failure.detail': '{action} failed: {detail}',
   'failure.status': '{action} failed (status {status}).',
@@ -130,6 +142,18 @@ export const en = {
 export type TextKey = keyof typeof en
 
 export const de: Record<TextKey, string> = {
+  'add.detect': 'Automatisch erkennen',
+  'add.disabled': 'Das Vorschlagen von Quellen ist derzeit abgeschaltet.',
+  'add.format': 'Format',
+  'add.location': 'Ort',
+  'add.loginHint': ', um eine Quelle vorzuschlagen.',
+  'add.loginLink': 'Anmelden',
+  'add.prefix': 'Präfix',
+  'add.preview': 'Vorschau',
+  'add.previewAction': 'Die Vorschau',
+  'add.settingsError': 'Die Einstellungen konnten nicht geladen werden.',
+  'add.sourceId': 'Quell-ID',
+  'add.title': 'Quelle hinzufügen',
   'common.loading': 'Wird geladen …',
   'failure.detail': '{action} ist fehlgeschlagen: {detail}',
   'failure.status': '{action} ist fehlgeschlagen (Status {status}).',

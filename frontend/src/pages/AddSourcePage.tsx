@@ -4,6 +4,7 @@ import { apiFetch } from '../api'
 import { useAuth, type AuthState } from '../auth-context'
 import { OverlapResult, type OverlapReport } from '../components/OverlapResult'
 import { failureText, unreachableText } from '../failures'
+import { useText } from '../language-context'
 
 /** Whether a user who is not an admin may propose sources (GET /api/settings). */
 type Access = { kind: 'error' } | { kind: 'loaded'; enabled: boolean }
@@ -32,9 +33,8 @@ interface Preview {
   warnings: string[]
 }
 
-/** Formats the preview accepts (PreviewRequest.format in the API); empty means detect. */
+/** Formats the preview accepts (PreviewRequest.format in the API); "detect" comes first in the form. */
 const FORMATS: [string, string][] = [
-  ['', 'Detect automatically'],
   ['turtle', 'Turtle'],
   ['json-ld', 'JSON-LD'],
   ['xml', 'RDF/XML'],
@@ -63,7 +63,7 @@ function text(value: unknown): string {
   return typeof value === 'string' ? value : '–'
 }
 
-/** Text when proposing is not allowed (403 of the preview, the overlap check and the proposal). */
+/** Text when proposing is not allowed (403 of the overlap check and the proposal; English until translated). */
 const DISABLED = 'Proposing sources is currently disabled.'
 
 /** The preview; `children` (e.g. the table settings) are shown between the examples and the facts. */
@@ -477,6 +477,7 @@ function ProposeSource({ preview, busy }: { preview: Preview; busy: boolean }) {
 }
 
 function PreviewForm() {
+  const { t } = useText()
   const [location, setLocation] = useState('')
   const [format, setFormat] = useState('')
   const [sourceId, setSourceId] = useState('')
@@ -506,10 +507,10 @@ function PreviewForm() {
         setResult((await response.json()) as Preview)
         setVersion((count) => count + 1)
       } else {
-        setError(await failureText(response, 'The preview', [422], DISABLED))
+        setError(await failureText(response, t('add.previewAction'), [422], t('add.disabled'), t))
       }
     } catch {
-      setError(unreachableText('The preview'))
+      setError(unreachableText(t('add.previewAction'), t))
     } finally {
       setBusy(false)
     }
@@ -527,7 +528,7 @@ function PreviewForm() {
         }}
       >
         <label>
-          Location
+          {t('add.location')}
           <input
             type="url"
             name="location"
@@ -537,8 +538,9 @@ function PreviewForm() {
           />
         </label>
         <label>
-          Format
+          {t('add.format')}
           <select name="format" value={format} onChange={(event) => setFormat(event.target.value)}>
+            <option value="">{t('add.detect')}</option>
             {FORMATS.map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
@@ -547,7 +549,7 @@ function PreviewForm() {
           </select>
         </label>
         <label>
-          Source ID
+          {t('add.sourceId')}
           <input
             name="source_id"
             value={sourceId}
@@ -555,11 +557,11 @@ function PreviewForm() {
           />
         </label>
         <label>
-          Prefix
+          {t('add.prefix')}
           <input name="prefix" value={prefix} onChange={(event) => setPrefix(event.target.value)} />
         </label>
         <button type="submit" disabled={busy}>
-          Preview
+          {t('add.preview')}
         </button>
       </form>
       {error && <p role="alert">{error}</p>}
@@ -582,6 +584,7 @@ function PreviewForm() {
 
 function AddSourcePage() {
   const { user } = useAuth()
+  const { t } = useText()
   const isAdmin = user?.role === 'admin'
   const [loaded, setLoaded] = useState<Loaded | null>(null)
 
@@ -619,22 +622,23 @@ function AddSourcePage() {
   if (user === null) {
     content = (
       <p>
-        <Link to="/login">Log in</Link> to propose a source.
+        <Link to="/login">{t('add.loginLink')}</Link>
+        {t('add.loginHint')}
       </p>
     )
   } else if (isAdmin || (access?.kind === 'loaded' && access.enabled)) {
     content = <PreviewForm />
   } else if (access?.kind === 'loaded') {
-    content = <p>{DISABLED}</p>
+    content = <p>{t('add.disabled')}</p>
   } else if (access?.kind === 'error') {
-    content = <p role="alert">The settings could not be loaded.</p>
+    content = <p role="alert">{t('add.settingsError')}</p>
   } else if (user !== undefined) {
-    content = <p>Loading…</p>
+    content = <p>{t('common.loading')}</p>
   }
 
   return (
     <section>
-      <h2>Add source</h2>
+      <h2>{t('add.title')}</h2>
       {content}
     </section>
   )
