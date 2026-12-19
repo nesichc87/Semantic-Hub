@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { apiFetch } from '../api'
 import { useAuth, type AuthState } from '../auth-context'
-import { unreachableText } from '../failures'
+import { duplicatesIn, unreachableText } from '../failures'
 import { useText } from '../language-context'
 
 /** The fields of a seed source (SeedInfo in the API) the page shows. */
@@ -33,15 +33,18 @@ function SeedRow({
   onActivate,
 }: {
   seed: SeedSource
-  onActivate: (id: string) => Promise<void>
+  /** Returns the other sources with the same location if the activation needs a confirmation. */
+  onActivate: (id: string, confirmDuplicate: boolean) => Promise<string[] | null>
 }) {
   const { t } = useText()
   const [accepted, setAccepted] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [duplicates, setDuplicates] = useState<string[] | null>(null)
+  const [confirmed, setConfirmed] = useState(false)
 
   async function activate() {
     setBusy(true)
-    await onActivate(seed.id)
+    setDuplicates(await onActivate(seed.id, confirmed))
     setBusy(false)
   }
 
@@ -55,6 +58,16 @@ function SeedRow({
           t('seeds.inCatalog')
         ) : (
           <>
+            {duplicates && (
+              <div role="alert">
+                <p>{t('duplicates.found')}</p>
+                <ul>
+                  {duplicates.map((text) => (
+                    <li key={text}>{text}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <label>
               <input
                 type="checkbox"
@@ -63,7 +76,21 @@ function SeedRow({
               />
               {t('seeds.accept')}
             </label>
-            <button type="button" disabled={!accepted || busy} onClick={activate}>
+            {duplicates && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={confirmed}
+                  onChange={(event) => setConfirmed(event.target.checked)}
+                />
+                {t('duplicates.confirm')}
+              </label>
+            )}
+            <button
+              type="button"
+              disabled={!accepted || busy || (duplicates !== null && !confirmed)}
+              onClick={activate}
+            >
               {t('seeds.activate')}
             </button>
           </>
@@ -127,15 +154,23 @@ function SeedSourcesPage() {
     )
   }
 
-  async function activate(id: string) {
+  async function activate(id: string, confirmDuplicate: boolean): Promise<string[] | null> {
     setMessage(null)
     const action = t('seeds.action', { id })
+    const body = confirmDuplicate
+      ? { license_confirmed: true, confirm_duplicate: true }
+      : { license_confirmed: true }
     try {
       const response = await apiFetch(`/api/seed-sources/${encodeURIComponent(id)}/activate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ license_confirmed: true }),
+        body: JSON.stringify(body),
       })
+      const duplicates = await duplicatesIn(response)
+      if (duplicates !== null) {
+        // The row shows the other sources and asks for a confirmation.
+        return duplicates
+      }
       if (response.ok) {
         markInCatalog(id)
         setMessage({ alert: false, text: t('seeds.activated', { id }) })
@@ -148,6 +183,7 @@ function SeedSourcesPage() {
     } catch {
       setMessage({ alert: true, text: unreachableText(action, t) })
     }
+    return null
   }
 
   let content: ReactNode = null
