@@ -139,7 +139,7 @@ POST /api/sources/{id}/reload
 POST /api/sources/{id}/disable
 ```
 
-Sources added at runtime are kept in the catalog (see [Architecture](architecture.md#source-catalog)). QUDT, DPPO, VEC and KBL are shipped as seed sources and appear here once they are activated (see [Seed sources](#seed-sources)).
+Sources added at runtime are kept in the catalog (see [Architecture](architecture.md#source-catalog)). QUDT, DPPO, VEC, KBL and SI are shipped as seed sources and appear here once they are activated (see [Seed sources](#seed-sources)).
 
 `POST /api/sources` expects a catalog entry `{"type": "rdf" | "xsd" | "table", "config": {...}, "license": "..."}` (license optional, at most 200 characters) and stores it as `proposed` (`201`). Admins may always add sources, users only while the setting `user_proposals_enabled` is on. The account name is stored as `proposed_by`. Admins can add `"approve": true` to store the source as `approved` and queue it for loading in the same step; this needs a license (otherwise `422`), is refused for users (`403`) and answers `503` without storing anything while the source worker is unavailable.
 
@@ -233,7 +233,7 @@ GET  /api/seed-sources
 POST /api/seed-sources/{id}/activate
 ```
 
-Admins only. Seed sources are shipped with the hub as an offer (`app/catalog/seed.json`: QUDT, DPPO, VEC and KBL); nothing is activated automatically. The list shows each seed source with description, license, catalog entry and `in_catalog`. `activate` expects `{"license_confirmed": true}`, copies the entry into the catalog as `approved` with the license from the seed file and queues it for loading (`202`). If another source uses the same location, it also needs `"confirm_duplicate": true`, as when approving (see [Source catalog](#source-catalog)).
+Admins only. Seed sources are shipped with the hub as an offer (`app/catalog/seed.json`: QUDT, DPPO, VEC, KBL and SI); nothing is activated automatically. The list shows each seed source with description, license, catalog entry and `in_catalog`. `activate` expects `{"license_confirmed": true}`, copies the entry into the catalog as `approved` with the license from the seed file and queues it for loading (`202`). If another source uses the same location, it also needs `"confirm_duplicate": true`, as when approving (see [Source catalog](#source-catalog)).
 
 Error responses: `404` unknown seed source, `409` already in the catalog or location used by another source, `422` license not confirmed, `503` seed list, catalog database or source worker not available.
 

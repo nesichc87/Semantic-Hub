@@ -111,5 +111,26 @@
         "documentation": false
       }
     }
+  },
+  {
+    "id": "si",
+    "description": "SI Reference Point 1.0.0: SI units and units accepted for use with the SI (https://si-digital-framework.org/SI/units/)",
+    "license": "CC BY 3.0 IGO (BIPM, SI Reference Point)",
+    "entry": {
+      "type": "rdf",
+      "config": {
+        "id": "si",
+        "prefix": "si:",
+        "namespace": "https://si-digital-framework.org/SI/units/",
+        "locations": ["https://si-digital-framework.org/SI/units"],
+        "format": "turtle",
+        "prefixes": {
+          "si": "https://si-digital-framework.org/SI#",
+          "skos": "http://www.w3.org/2004/02/skos/core#"
+        },
+        "types": ["si:SIBaseUnit", "si:SISpecialNamedUnit", "si:nonSIUnit", "si:MeasurementUnit"],
+        "label": ["skos:prefLabel"]
+      }
+    }
   }
 ]

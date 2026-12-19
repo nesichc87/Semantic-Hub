@@ -120,6 +120,15 @@ def test_shipped_seed_file_offers_the_kbl_schema():
     assert kbl.license.startswith("MIT")
 
 
+def test_shipped_seed_file_offers_the_si_units():
+    seeds = {seed.id: seed for seed in load_seed(DEFAULT_SEED_PATH)}
+    si = seeds["si"]
+    source = create_source(si.entry, lambda location, fmt: b"")
+    assert source.can_resolve("si:metre")
+    assert si.entry["config"]["locations"] == ["https://si-digital-framework.org/SI/units"]
+    assert si.license.startswith("CC BY 3.0 IGO")
+
+
 def test_activate_requires_license_confirmation(tmp_path, catalog):
     seeds = load_seed(write_seed(tmp_path, SEED))
 

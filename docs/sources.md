@@ -125,9 +125,35 @@ Semantic identifiers use the form `dppo:<module>:<LocalName>`, e.g. `dppo:dpp-co
 
 **License:** CC BY 4.0 since 30 June 2026 (repository `LiUSemWeb/DPPO`, branch `dev`, commit `9d32c91` "update license to CC by 4.0", which also updates `dcterms:license` in all five module files). The published copies under `liusemweb.github.io` still name the older license link (checked 15 December 2026). The seed entry states the license as "CC BY 4.0 (Digital Product Passport Ontology, LiUSemWeb/DPPO)"; activating the source confirms it. No DPPO data is included in this repository.
 
+## SI Reference Point (seed source, limited scope)
+
+The SI Reference Point of the BIPM is the fifth real semantic source. It is shipped as a seed source (`si` in `app/catalog/seed.json`) of the [generic RDF source type](#generic-rdf-source-type) and is available once an admin activates it on the page "Seed sources" or it is listed in `SEMANTIC_HUB_SEED_SOURCES` at the first start. The source reads the named units of the SI Reference Point in Turtle (`https://si-digital-framework.org/SI/units`). The integration was checked against version 1.0.0 of the knowledge model (last update 10 June 2026): 45 units, the 31 SI units and the 14 non-SI units accepted for use with the SI, as listed on the page of the SI Reference Point.
+
+Semantic identifiers use the form `si:<LocalName>`, e.g. `si:metre` for `https://si-digital-framework.org/SI/units/metre` or `si:degreeCelsius`.
+
+```
+GET /api/resolve/si%3Ametre?format=original
+```
+
+**Supported:**
+
+- units of the types `si:SIBaseUnit`, `si:SISpecialNamedUnit`, `si:nonSIUnit` and `si:MeasurementUnit` (e.g. `gram`) in the namespace `https://si-digital-framework.org/SI/units/`
+- name from `skos:prefLabel` with the language tag `en` or without a tag (the vocabulary also has French labels)
+- exact, case-sensitive unit resolution
+- case-insensitive search of local names and English labels for suggestions
+
+**Current limitations:**
+
+- Descriptions are `null`. The units carry no description themselves; the defining texts belong to separate definition resources (`si:hasDefinition`), often several per unit for historical definitions. The generic RDF source type only reads predicates of the concept itself.
+- Symbols, quantity kinds, prefixes and unit expressions are not mapped. Units are returned as concepts without properties and with `data_type: null`.
+- There are no equivalences to other sources in this vocabulary.
+- This is not a complete implementation of the SI Reference Point.
+
+**License:** The vocabulary states `https://creativecommons.org/licenses/by/3.0/igo/` as its license ("licensed under CC-BY-3.0-IGO") and asks users to credit the ontology IRI and to link to the license; the repository `TheBIPM/SI_Digital_Framework` names the same license. The seed entry states the license as "CC BY 3.0 IGO (BIPM, SI Reference Point)"; activating the source confirms it. No SI data is included in this repository.
+
 ## Generic RDF source type
 
-A source can also be defined by configuration only, without source-specific code. The generic RDF source type (`app/sources/generic/`) reads Turtle, JSON-LD or RDF/XML. `create_source` builds it from a catalog entry of the form `{"type": "rdf", "config": {...}}`. The seed sources QUDT, DPPO and VEC use it.
+A source can also be defined by configuration only, without source-specific code. The generic RDF source type (`app/sources/generic/`) reads Turtle, JSON-LD or RDF/XML. `create_source` builds it from a catalog entry of the form `{"type": "rdf", "config": {...}}`. The seed sources QUDT, DPPO, VEC and SI use it.
 
 **Configuration (main options):**
 

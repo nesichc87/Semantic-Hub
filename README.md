@@ -35,6 +35,7 @@ The goal is an open and extensible service that resolves semantic identifiers fr
 | VEC | VEC 2.2.0 OWL ontology | seed source (generic RDF type), limited scope |
 | QUDT | QUDT unit vocabulary (units only) | seed source (generic RDF type), limited scope |
 | DPPO | Digital Product Passport Ontology 0.1 | seed source (generic RDF type), limited scope |
+| SI | SI Reference Point 1.0.0 (units only) | seed source (generic RDF type), limited scope |
 | ECLASS | ECLASS 16.0 Asset | under evaluation |
 
 Supported constructs, identifier schemes, limitations and licenses of the source data: [docs/sources.md](docs/sources.md). No source data is included in this repository.
@@ -61,12 +62,12 @@ Run the tests (they also run on every push via GitHub Actions):
 python -m pytest
 ```
 
-No source is active after the first start: an admin activates the shipped seed sources (QUDT, DPPO, VEC, KBL) on the page "Seed sources" of the web application, or they are listed in `SEMANTIC_HUB_SEED_SOURCES` before the first start (see [docs/development.md](docs/development.md#source-catalog-database)). Active sources load their data from the internet once and then from a file cache, so later starts also work offline (see [docs/development.md](docs/development.md#running-the-demo-offline)).
+No source is active after the first start: an admin activates the shipped seed sources (QUDT, DPPO, VEC, KBL, SI) on the page "Seed sources" of the web application, or they are listed in `SEMANTIC_HUB_SEED_SOURCES` before the first start (see [docs/development.md](docs/development.md#source-catalog-database)). Active sources load their data from the internet once and then from a file cache, so later starts also work offline (see [docs/development.md](docs/development.md#running-the-demo-offline)).
 
 ## Documentation
 
 - [Architecture](docs/architecture.md) – layers, request flow, source interface, registry, resolver, formatters, user accounts and login, project structure
-- [Semantic sources](docs/sources.md) – KBL, VEC, QUDT, DPPO, ECLASS: scope and limitations
+- [Semantic sources](docs/sources.md) – KBL, VEC, QUDT, DPPO, SI, ECLASS: scope and limitations
 - [REST API](docs/api.md) – endpoints, responses and error codes
 - [Development](docs/development.md) – setup, tests, user accounts, frontend, demo script, deployment with Docker
 - [Architecture decisions](docs/adr/README.md) – reasons for the main design decisions and the alternatives considered
