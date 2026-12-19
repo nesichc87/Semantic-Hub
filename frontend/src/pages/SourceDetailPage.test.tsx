@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import { ALICE, BOB, callsTo, jsonResponse, renderAt, requestTo } from '../test-utils'
+import { ALICE, BOB, callsTo, jsonResponse, renderAt, requestsTo, requestTo } from '../test-utils'
 
 afterEach(() => {
   cleanup()
@@ -502,4 +502,57 @@ test('reports a failed disabling in German', async () => {
   expect((await screen.findByRole('alert')).textContent).toBe(
     'Das Deaktivieren ist fehlgeschlagen (Status 500).',
   )
+})
+
+const DUPLICATE = "Location 'https://data.example/ucum.csv' is already used by source 'units'"
+
+/** Renders a proposed source whose first approval is refused because of the same location. */
+function renderDuplicateApproval() {
+  let calls = 0
+  let approved = false
+  renderAt('/sources/ucum', {
+    '/api/auth/me': ALICE,
+    '/api/sources/ucum': () => jsonResponse(200, approved ? { ...PROPOSED, status: 'approved' } : PROPOSED),
+    '/api/sources/ucum/approve': () => {
+      calls += 1
+      if (calls === 1) {
+        return jsonResponse(409, { detail: { message: 'Same location', duplicates: [DUPLICATE] } })
+      }
+      approved = true
+      return jsonResponse(202, { ...PROPOSED, status: 'approved' })
+    },
+  })
+}
+
+test('asks to confirm an approval when another source uses the same location', async () => {
+  renderDuplicateApproval()
+  fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
+
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    `Another source uses the same location:${DUPLICATE}`,
+  )
+  const button = screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement
+  expect(button.disabled).toBe(true)
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Use the same location anyway' }))
+  expect(button.disabled).toBe(false)
+  fireEvent.click(button)
+
+  expect((await screen.findByRole('status')).textContent).toBe(
+    'The source was approved and queued for loading.',
+  )
+  expect(requestsTo('/api/sources/ucum/approve').map((init) => JSON.parse(String(init?.body)))).toEqual([
+    { license: 'MIT' },
+    { license: 'MIT', confirm_duplicate: true },
+  ])
+})
+
+test('asks in German to confirm an approval with a used location', async () => {
+  renderDuplicateApproval()
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Freigeben' }))
+
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    `Eine andere Quelle nutzt denselben Ort:${DUPLICATE}`,
+  )
+  expect(screen.getByRole('checkbox', { name: 'Gleichen Ort trotzdem verwenden' })).toBeDefined()
 })

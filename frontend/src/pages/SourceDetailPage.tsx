@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import { useParams } from 'react-router'
 import { apiFetch } from '../api'
 import { useAuth, type AuthState } from '../auth-context'
-import { failureText, unreachableText } from '../failures'
+import { duplicatesIn, failureText, unreachableText } from '../failures'
 import { useText } from '../language-context'
 import type { Translate } from '../texts'
 
@@ -125,6 +125,12 @@ const APPROVABLE = ['proposed', 'disabled']
 const RELOADABLE = ['active', 'error']
 const DISABLEABLE = ['approved', 'active', 'error']
 
+/** Why an action failed: the message, and the other sources with the same location if any. */
+interface ActionFailure {
+  text: string
+  duplicates: string[] | null
+}
+
 /**
  * Send an admin action for a source: POST /api/sources/{id}/{action}. Returns null on
  * success, otherwise the failure message for `subject` in the language of `t`.
@@ -135,16 +141,24 @@ async function sendAction(
   subject: string,
   withDetail: number[],
   t: Translate,
-  body?: Record<string, string>,
-): Promise<string | null> {
+  body?: Record<string, string | boolean>,
+): Promise<ActionFailure | null> {
   try {
     const response = await apiFetch(`/api/sources/${encodeURIComponent(source.id)}/${action}`, {
       method: 'POST',
       ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
     })
-    return response.ok ? null : await failureText(response, subject, withDetail, t('source.forbidden'), t)
+    if (response.ok) {
+      return null
+    }
+    // Before failureText, which reads the answer itself.
+    const duplicates = await duplicatesIn(response)
+    return {
+      text: await failureText(response, subject, withDetail, t('source.forbidden'), t),
+      duplicates,
+    }
   } catch {
-    return unreachableText(subject, t)
+    return { text: unreachableText(subject, t), duplicates: null }
   }
 }
 
@@ -166,26 +180,45 @@ interface ActionProps {
   withDetail: number[]
   success: string
   onDone: (message: string) => void
+  /** Ask for a confirmation when another source uses the same location (approving). */
+  confirmsDuplicates?: boolean
 }
 
 function SourceAction(props: ActionProps) {
-  const { source, action, title, field, label, initial, maxLength, subject, withDetail, success, onDone } =
-    props
+  const {
+    source,
+    action,
+    title,
+    field,
+    label,
+    initial,
+    maxLength,
+    subject,
+    withDetail,
+    success,
+    onDone,
+    confirmsDuplicates = false,
+  } = props
   const { t } = useText()
   const headingId = useId()
   const [value, setValue] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [duplicates, setDuplicates] = useState<string[] | null>(null)
+  const [confirmed, setConfirmed] = useState(false)
 
   async function send() {
     setBusy(true)
     setError(null)
-    const failure = await sendAction(source, action, subject, withDetail, t, { [field]: value.trim() })
+    const body = confirmed ? { [field]: value.trim(), confirm_duplicate: true } : { [field]: value.trim() }
+    const failure = await sendAction(source, action, subject, withDetail, t, body)
     setBusy(false)
     if (failure === null) {
       onDone(success)
+    } else if (confirmsDuplicates && failure.duplicates !== null) {
+      setDuplicates(failure.duplicates)
     } else {
-      setError(failure)
+      setError(failure.text)
     }
   }
 
@@ -209,7 +242,27 @@ function SourceAction(props: ActionProps) {
           onChange={(event) => setValue(event.target.value)}
         />
       </label>
-      <button type="submit" disabled={busy || !value.trim()}>
+      {duplicates && (
+        <div role="alert">
+          <p>{t('duplicates.found')}</p>
+          <ul>
+            {duplicates.map((text) => (
+              <li key={text}>{text}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {duplicates && (
+        <label>
+          <input
+            type="checkbox"
+            checked={confirmed}
+            onChange={(event) => setConfirmed(event.target.checked)}
+          />
+          {t('duplicates.confirm')}
+        </label>
+      )}
+      <button type="submit" disabled={busy || !value.trim() || (duplicates !== null && !confirmed)}>
         {title}
       </button>
       {error && <p role="alert">{error}</p>}
@@ -240,7 +293,7 @@ function SourceButton({ source, action, title, subject, success, onDone }: Butto
     if (failure === null) {
       onDone(success)
     } else {
-      setError(failure)
+      setError(failure.text)
     }
   }
 
@@ -362,6 +415,7 @@ function SourceDetailPage() {
               withDetail={[404, 409, 422, 503]}
               success={t('source.approved')}
               onDone={changed}
+              confirmsDuplicates
             />
           )}
           {isAdmin && state.source.status === 'proposed' && (
