@@ -25,5 +25,6 @@ This folder records the main design decisions of the Semantic Hub: the context, 
 | [0017](0017-demo-page-stays-simple.md) | The demo page stays simple | Accepted | 2026-12-15 |
 | [0018](0018-offline-use-through-file-cache.md) | Offline use through the file cache | Accepted | 2026-12-15 |
 | [0019](0019-own-module-for-two-languages.md) | Own module for German and English in the frontend | Accepted | 2026-12-17 |
+| [0020](0020-confirm-sources-with-the-same-location.md) | Confirmation for sources with the same location | Accepted | 2026-12-19 |
 
 A changed decision gets a new record or an amendment with its date; the earlier text stays readable.

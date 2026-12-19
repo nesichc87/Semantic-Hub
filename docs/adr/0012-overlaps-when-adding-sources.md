@@ -23,3 +23,4 @@ Sources often describe the same concepts, e.g. units in QUDT and UCUM. Whoever a
 
 - The report informs; it does not block adding a source.
 - Sources must offer `names()` and `find()` to be compared; sources without them are listed as not compared.
+- Possible duplicates by location are checked separately when approving and activating (see [ADR 0020](0020-confirm-sources-with-the-same-location.md)).
