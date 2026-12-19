@@ -1,4 +1,4 @@
-"""Endpoints of the admin settings (in development)."""
+"""Endpoints of the admin settings."""
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, StrictBool

@@ -1,4 +1,4 @@
-"""Endpoints of the source catalog (in development)."""
+"""Endpoints of the source catalog."""
 
 from dataclasses import asdict, replace
 from datetime import datetime
