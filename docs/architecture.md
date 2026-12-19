@@ -303,7 +303,7 @@ Semantic-Hub/
 │   │   ├── models.py               # tables sources and source_loads, status transitions
 │   │   ├── repository.py           # source catalog with prefix conflict check and load records
 │   │   ├── runtime.py              # catalog and worker at application start
-│   │   ├── seed.json               # shipped seed sources (QUDT, DPPO, VEC, KBL)
+│   │   ├── seed.json               # shipped seed sources (QUDT, DPPO, VEC, KBL, SI)
 │   │   ├── seed.py                 # seed list: load, activate, preselect
 │   │   └── worker.py               # background loading of catalog sources into the registry
 │   │
