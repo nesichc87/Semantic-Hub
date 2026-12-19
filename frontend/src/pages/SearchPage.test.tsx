@@ -1,4 +1,4 @@
-import { cleanup, createEvent, fireEvent, screen, within } from '@testing-library/react'
+import { cleanup, createEvent, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { callsTo, jsonResponse, renderAt } from '../test-utils'
 
@@ -387,6 +387,26 @@ test('closes the suggestions on a click outside the field and the list', async (
   await screen.findByRole('listbox', { name: 'Suggestions' })
   fireEvent.mouseDown(document.body)
   expect(screen.queryByRole('listbox')).toBeNull()
+})
+
+test('closes the suggestions on a click outside right after they appear', async () => {
+  renderAt('/', COMPONENT_SUGGESTIONS)
+  // Press outside as soon as the list is in the page, before React runs its effects.
+  let pressed = false
+  const observer = new MutationObserver(() => {
+    if (!pressed && screen.queryByRole('listbox')) {
+      pressed = true
+      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    }
+  })
+  observer.observe(document.body, { childList: true, subtree: true })
+  try {
+    enter('component')
+    await waitFor(() => expect(pressed).toBe(true))
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull())
+  } finally {
+    observer.disconnect()
+  }
 })
 
 test('keeps the focus in the field when a suggestion is pressed', async () => {
