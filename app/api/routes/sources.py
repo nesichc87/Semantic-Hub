@@ -64,6 +64,7 @@ class SourceCreate(BaseModel):
     config: dict
     license: License | None = None
     approve: StrictBool = False
+    confirm_duplicate: StrictBool = False
 
 
 class SourceDetails(BaseModel):
@@ -111,6 +112,8 @@ def add_source(
     # Before storing, so that an approved source is always queued for loading.
     worker = get_worker(request) if body.approve else None
     entry = {"type": body.type, "config": body.config}
+    if body.approve:
+        _refuse_duplicates(catalog, entry, body.confirm_duplicate)
     try:
         record = catalog.add(
             entry,
@@ -125,6 +128,21 @@ def add_source(
     if worker is not None:
         worker.enqueue(record.id)
     return record
+
+
+def _refuse_duplicates(catalog: SourceCatalog, entry: dict, confirmed: bool) -> None:
+    """Answer 409 if another source uses the same location, unless the caller confirmed it."""
+    if confirmed:
+        return
+    try:
+        duplicates = catalog.duplicates(entry)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if duplicates:
+        raise HTTPException(
+            status_code=409, detail={"message": DUPLICATE_SOURCE, "duplicates": duplicates}
+        )
+
 
 class TableHints(BaseModel):
     """Optional settings for analysing a table; missing ones are suggested."""
@@ -179,6 +197,10 @@ class PreviewResponse(BaseModel):
 RDF_FORMATS = ("turtle", "json-ld", "xml")
 MISSING_IDENTIFIER = "Assign the identifier column."
 CONFLICTS_UNCHECKED = "Conflicts with existing sources could not be checked"
+DUPLICATE_SOURCE = (
+    "The source uses the same location as another source. "
+    "Send confirm_duplicate=true to continue."
+)
 # Without host or address, so that the preview cannot be used to probe internal names.
 BLOCKED_LOCATION = "The location is not allowed (only public http and https addresses)"
 
@@ -472,6 +494,7 @@ class ApproveRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     license: License
+    confirm_duplicate: StrictBool = False
 
 
 def get_worker(request: Request) -> SourceWorker:
@@ -490,9 +513,17 @@ def approve_source(
     catalog: SourceCatalog = Depends(get_catalog),
     worker: SourceWorker = Depends(get_worker),
 ):
-    """Approve a source with the confirmed license and queue it for loading."""
-    if catalog.get(source_id) is None:
+    """Approve a source with the confirmed license and queue it for loading.
+
+    If another source uses the same location, the admin has to confirm it
+    with confirm_duplicate=true.
+    """
+    existing = catalog.get(source_id)
+    if existing is None:
         raise HTTPException(status_code=404, detail=f"Unknown source ID: {source_id}")
+    _refuse_duplicates(
+        catalog, {"type": existing.type, "config": existing.config}, body.confirm_duplicate
+    )
     try:
         record = catalog.approve(source_id, body.license)
     except ValueError as exc:
@@ -585,6 +616,7 @@ class ActivateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     license_confirmed: Literal[True]
+    confirm_duplicate: StrictBool = False
 
 
 def get_seeds(request: Request) -> list[SeedSource]:
@@ -615,9 +647,15 @@ def activate_seed_source(
     worker: SourceWorker = Depends(get_worker),
     seeds: list[SeedSource] = Depends(get_seeds),
 ):
-    """Copy a seed source into the catalog as approved and queue it for loading."""
-    if not any(seed.id == seed_id for seed in seeds):
+    """Copy a seed source into the catalog as approved and queue it for loading.
+
+    If another source uses the same location, the admin has to confirm it
+    with confirm_duplicate=true.
+    """
+    seed = next((seed for seed in seeds if seed.id == seed_id), None)
+    if seed is None:
         raise HTTPException(status_code=404, detail=f"Unknown seed source: {seed_id}")
+    _refuse_duplicates(catalog, seed.entry, body.confirm_duplicate)
     try:
         record = activate_seed(catalog, seeds, seed_id, license_confirmed=body.license_confirmed)
     except CatalogConflictError as exc:
