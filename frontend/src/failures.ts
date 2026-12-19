@@ -49,6 +49,27 @@ export async function failureText(
     : t('failure.status', { action, status: response.status })
 }
 
+/**
+ * The other sources with the same location from a 409 answer (`detail.duplicates`), or null.
+ * Reads a copy, so that the answer can still be passed to `failureText`.
+ */
+export async function duplicatesIn(response: Response): Promise<string[] | null> {
+  if (response.status !== 409) {
+    return null
+  }
+  const body = (await response.clone().json().catch(() => null)) as { detail?: unknown } | null
+  const detail = body?.detail
+  if (typeof detail !== 'object' || detail === null) {
+    return null
+  }
+  const { duplicates } = detail as { duplicates?: unknown }
+  return Array.isArray(duplicates) &&
+    duplicates.length > 0 &&
+    duplicates.every((item) => typeof item === 'string')
+    ? duplicates
+    : null
+}
+
 /** Message when the server could not be reached. */
 export function unreachableText(action: string, t: Translate): string {
   return t('failure.unreachable', { action })

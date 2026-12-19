@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import { ALICE, BOB, callsTo, jsonResponse, renderAt, requestTo } from '../test-utils'
+import { ALICE, BOB, callsTo, jsonResponse, renderAt, requestsTo, requestTo } from '../test-utils'
 
 afterEach(() => {
   cleanup()
@@ -202,4 +202,58 @@ test('reports in German when the server cannot be reached during activation', as
   expect((await screen.findByRole('alert')).textContent).toBe(
     'Das Aktivieren von alpha ist fehlgeschlagen: Der Server ist nicht erreichbar.',
   )
+})
+
+const DUPLICATE = "Location 'https://data.example/alpha.ttl' is already used by source 'first'"
+
+/** First answer: the location is used by another source; second answer: activated. */
+function duplicateThenActivated(): () => Response {
+  let calls = 0
+  return () => {
+    calls += 1
+    return calls === 1
+      ? jsonResponse(409, { detail: { message: 'Same location', duplicates: [DUPLICATE] } })
+      : jsonResponse(202, { id: 'alpha', status: 'approved' })
+  }
+}
+
+test('asks to confirm a seed source whose location is used by another source', async () => {
+  renderAt('/seed-sources', {
+    '/api/auth/me': ALICE,
+    '/api/seed-sources': SEEDS,
+    '/api/seed-sources/alpha/activate': duplicateThenActivated(),
+  })
+  const row = await findRow('alpha')
+  fireEvent.click(within(row).getByRole('checkbox', { name: 'I accept the license' }))
+  fireEvent.click(within(row).getByRole('button', { name: 'Activate' }))
+
+  expect((await within(row).findByRole('alert')).textContent).toBe(
+    `Another source uses the same location:${DUPLICATE}`,
+  )
+  expect(within(row).queryByText('In catalog')).toBeNull()
+  const button = within(row).getByRole('button', { name: 'Activate' }) as HTMLButtonElement
+  expect(button.disabled).toBe(true)
+  fireEvent.click(within(row).getByRole('checkbox', { name: 'Use the same location anyway' }))
+  expect(button.disabled).toBe(false)
+  fireEvent.click(button)
+
+  expect(await screen.findByText('alpha was activated and is being loaded.')).toBeDefined()
+  expect(
+    requestsTo('/api/seed-sources/alpha/activate').map((init) => JSON.parse(String(init?.body))),
+  ).toEqual([{ license_confirmed: true }, { license_confirmed: true, confirm_duplicate: true }])
+})
+
+test('asks in German to confirm a used location', async () => {
+  renderAt('/seed-sources', {
+    '/api/auth/me': ALICE,
+    '/api/seed-sources': SEEDS,
+    '/api/seed-sources/alpha/activate': duplicateThenActivated(),
+  })
+  await activateInGerman('alpha')
+  const row = await findRow('alpha')
+
+  expect((await within(row).findByRole('alert')).textContent).toBe(
+    `Eine andere Quelle nutzt denselben Ort:${DUPLICATE}`,
+  )
+  expect(within(row).getByRole('checkbox', { name: 'Gleichen Ort trotzdem verwenden' })).toBeDefined()
 })

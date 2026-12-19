@@ -1065,3 +1065,121 @@ def test_approve_on_add_must_be_a_boolean(auth, catalog_state):
 
     assert response.status_code == 422
     assert catalog_state.catalog.get("demo") is None
+
+
+DUPLICATE_OF_FIRST = "Location 'https://data.example/demo.ttl' is already used by source 'first'"
+
+
+def duplicate_detail():
+    return {"message": source_routes.DUPLICATE_SOURCE, "duplicates": [DUPLICATE_OF_FIRST]}
+
+
+def test_approve_of_source_with_used_location_is_409_with_duplicates(auth, catalog_state):
+    worker = FakeWorker()
+    catalog_state.catalog.add(rdf_entry("first", "first:"))
+    catalog_state.catalog.add(rdf_entry())
+    client = logged_in_client(auth, catalog_state, "admin", worker)
+
+    response = client.post("/api/sources/demo/approve", json={"license": "MIT"})
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == duplicate_detail()
+    assert catalog_state.catalog.get("demo").status == "proposed"
+    assert worker.queued == []
+
+
+def test_approve_of_source_with_used_location_after_confirmation(auth, catalog_state):
+    worker = FakeWorker()
+    catalog_state.catalog.add(rdf_entry("first", "first:"))
+    catalog_state.catalog.add(rdf_entry())
+    client = logged_in_client(auth, catalog_state, "admin", worker)
+
+    response = client.post(
+        "/api/sources/demo/approve", json={"license": "MIT", "confirm_duplicate": True}
+    )
+
+    assert response.status_code == 202
+    assert response.json()["status"] == "approved"
+    assert worker.queued == [("demo", False)]
+
+
+def test_add_and_approve_with_used_location_is_409_and_stores_nothing(auth, catalog_state):
+    worker = FakeWorker()
+    catalog_state.catalog.add(rdf_entry("first", "first:"))
+    client = logged_in_client(auth, catalog_state, "admin", worker)
+
+    response = client.post(
+        "/api/sources", json={**rdf_entry(), "license": "MIT", "approve": True}
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == duplicate_detail()
+    assert catalog_state.catalog.get("demo") is None
+    assert worker.queued == []
+
+
+def test_add_and_approve_with_used_location_after_confirmation(auth, catalog_state):
+    worker = FakeWorker()
+    catalog_state.catalog.add(rdf_entry("first", "first:"))
+    client = logged_in_client(auth, catalog_state, "admin", worker)
+
+    response = client.post(
+        "/api/sources",
+        json={**rdf_entry(), "license": "MIT", "approve": True, "confirm_duplicate": True},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["status"] == "approved"
+    assert worker.queued == [("demo", False)]
+
+
+def test_proposing_source_with_used_location_is_not_blocked(auth, catalog_state):
+    catalog_state.catalog.add(rdf_entry("first", "first:"))
+    client = logged_in_client(auth, catalog_state, "admin")
+
+    response = client.post("/api/sources", json={**rdf_entry(), "license": "MIT"})
+
+    assert response.status_code == 201
+    assert response.json()["status"] == "proposed"
+
+
+def test_activate_seed_with_used_location_needs_confirmation(auth, catalog_state):
+    worker = FakeWorker()
+    catalog_state.catalog.add(rdf_entry("first", "first:"))
+    client = logged_in_client(auth, catalog_state, "admin", worker)
+    client.app.state.seeds = demo_seeds()
+
+    refused = client.post("/api/seed-sources/demo/activate", json={"license_confirmed": True})
+    stored_after_refusal = catalog_state.catalog.get("demo")
+    confirmed = client.post(
+        "/api/seed-sources/demo/activate",
+        json={"license_confirmed": True, "confirm_duplicate": True},
+    )
+
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == duplicate_detail()
+    assert stored_after_refusal is None
+    assert confirmed.status_code == 202
+    assert worker.queued == [("demo", False)]
+
+
+def test_confirm_duplicate_must_be_a_boolean(auth, catalog_state):
+    catalog_state.catalog.add(rdf_entry())
+    client = logged_in_client(auth, catalog_state, "admin", FakeWorker())
+
+    response = client.post(
+        "/api/sources/demo/approve", json={"license": "MIT", "confirm_duplicate": "yes"}
+    )
+
+    assert response.status_code == 422
+    assert catalog_state.catalog.get("demo").status == "proposed"
+
+
+def test_preview_warns_about_source_with_the_same_location(auth, catalog_state):
+    catalog_state.catalog.add(rdf_entry("first", "first:"))
+    client = preview_client(auth, catalog_state, {DEMO_URL: (DEMO_TTL, "text/turtle")})
+
+    response = client.post("/api/sources/preview", json={"entry": demo_entry_with_labels()})
+
+    assert response.status_code == 200
+    assert response.json()["warnings"] == [DUPLICATE_OF_FIRST]

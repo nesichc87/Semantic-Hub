@@ -160,12 +160,23 @@ Admin actions:
 - `reload` fetches the data again from the network instead of the cache (`202`).
 - `disable` removes the source from resolution and suggestions; `approve` enables it again.
 
+Approving a source (also with `"approve": true` when adding it) answers `409` if another catalog source that is not `rejected` uses the same location, unless the request contains `"confirm_duplicate": true`. For tables, the location and the sheet must both be the same. Locations are compared as written. Proposing a source without `approve` is not checked. The answer lists the matches:
+
+```json
+{
+  "detail": {
+    "message": "The source uses the same location as another source. Send confirm_duplicate=true to continue.",
+    "duplicates": ["Location 'https://example.org/units.ttl' is already used by source 'qudt'"]
+  }
+}
+```
+
 Error responses:
 
 - `401` – not logged in (all endpoints except the two `GET` endpoints)
 - `403` – missing or wrong `X-CSRF-Token`, the admin role is needed, or user proposals are disabled
 - `404` – unknown or hidden source
-- `409` – source ID or prefix already taken, or the action is not allowed in the current status
+- `409` – source ID or prefix already taken, the location is used by another source and not confirmed, or the action is not allowed in the current status
 - `422` – invalid entry, configuration or request body; for the preview and the context analysis also a location or data that cannot be fetched or used
 - `503` – the catalog database, the source worker or (for the preview and the context analysis) the fetcher is not available
 
@@ -190,7 +201,7 @@ Response (`200`):
 - `facts` – what the analysis found, depending on the type (RDF: triples, most frequent types, other namespaces; XSD: target namespace, includes and imports; table: sheets, header row, columns with example values, row count). License hints from the file are only shown, never taken over. `null` for a given entry.
 - `concepts`, `examples` – number of concepts and the first 8 of them (sorted, descriptions shortened to 160 characters).
 - `complete` – `false` if no identifier column of a table was found; then `concepts` and `examples` are `null` and a warning asks to assign the column.
-- `warnings` – conflicts with existing or reserved source IDs and prefixes (the same rules as `POST /api/sources`), or a note that they could not be checked.
+- `warnings` – conflicts with existing or reserved source IDs and prefixes (the same rules as `POST /api/sources`), other sources that use the same location (as when approving), or a note that they could not be checked.
 
 The suggestion is a starting point: types, label and description predicates and the column mapping are derived from the data and should be checked. Data is fetched with the same limits as the source worker (see [Architecture](architecture.md#fetching-and-caching)). Problems with the location or the data answer `422` with a message; a location with a non-public address answers `422` without naming the address.
 
@@ -222,9 +233,9 @@ GET  /api/seed-sources
 POST /api/seed-sources/{id}/activate
 ```
 
-Admins only. Seed sources are shipped with the hub as an offer (`app/catalog/seed.json`: QUDT, DPPO, VEC and KBL); nothing is activated automatically. The list shows each seed source with description, license, catalog entry and `in_catalog`. `activate` expects `{"license_confirmed": true}`, copies the entry into the catalog as `approved` with the license from the seed file and queues it for loading (`202`).
+Admins only. Seed sources are shipped with the hub as an offer (`app/catalog/seed.json`: QUDT, DPPO, VEC and KBL); nothing is activated automatically. The list shows each seed source with description, license, catalog entry and `in_catalog`. `activate` expects `{"license_confirmed": true}`, copies the entry into the catalog as `approved` with the license from the seed file and queues it for loading (`202`). If another source uses the same location, it also needs `"confirm_duplicate": true`, as when approving (see [Source catalog](#source-catalog)).
 
-Error responses: `404` unknown seed source, `409` already in the catalog, `422` license not confirmed, `503` seed list, catalog database or source worker not available.
+Error responses: `404` unknown seed source, `409` already in the catalog or location used by another source, `422` license not confirmed, `503` seed list, catalog database or source worker not available.
 
 ### Settings
 

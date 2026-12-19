@@ -1,4 +1,4 @@
-"""Overlap report between sources (in development)."""
+"""Overlap report between sources."""
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, model_validator
@@ -72,7 +72,7 @@ def get_overlaps(
 ):
     """Overlap report over all registered sources (admin only).
 
-    Built-in sources are listed as skipped until they become catalog sources.
+    Sources that cannot be compared are listed as skipped.
     """
     return overlap_report(registry.sources())
 

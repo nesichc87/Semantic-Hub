@@ -355,3 +355,63 @@ def test_add_approved_without_license_is_rejected_and_not_stored(engine):
         catalog.add(rdf_entry(), approved=True)
 
     assert catalog.get("example") is None
+
+
+def table_entry(source_id, prefix, sheet=None):
+    config = {
+        "id": source_id,
+        "prefix": prefix,
+        "location": "https://example.org/units.xlsx",
+        "format": "xlsx",
+        "columns": {"id": "Code"},
+    }
+    if sheet is not None:
+        config["sheet"] = sheet
+    return {"type": "table", "config": config}
+
+
+def test_duplicates_is_empty_for_a_new_location(engine):
+    catalog = make_catalog(engine)
+    catalog.add(rdf_entry("first", "a:"))
+    other = rdf_entry("second", "b:")
+    other["config"]["locations"] = ["https://example.org/other.ttl"]
+
+    assert catalog.duplicates(other) == []
+
+
+def test_duplicates_lists_sources_with_the_same_location_without_storing(engine):
+    catalog = make_catalog(engine)
+    catalog.add(rdf_entry("first", "a:"))
+
+    assert catalog.duplicates(rdf_entry("second", "b:")) == [
+        "Location 'https://example.org/vocab.ttl' is already used by source 'first'",
+    ]
+    assert [record.id for record in catalog.list_sources()] == ["first"]
+
+
+def test_duplicates_ignore_the_source_itself_and_rejected_sources(engine):
+    catalog = make_catalog(engine)
+    catalog.add(rdf_entry("first", "a:"))
+    catalog.add(rdf_entry("second", "b:"))
+    catalog.set_status("first", "rejected")
+
+    assert catalog.duplicates(rdf_entry("second", "b:")) == []
+
+
+def test_duplicates_of_tables_compare_location_and_sheet(engine):
+    catalog = make_catalog(engine)
+    catalog.add(table_entry("units", "u:", sheet="Units"))
+    catalog.add(table_entry("first_sheet", "f:"))
+
+    assert catalog.duplicates(table_entry("kinds", "k:", sheet="Kinds")) == []
+    assert catalog.duplicates(table_entry("copy", "c:", sheet="Units")) == [
+        "Location 'https://example.org/units.xlsx', sheet 'Units', is already used by source 'units'",
+    ]
+    assert catalog.duplicates(table_entry("other", "o:")) == [
+        "Location 'https://example.org/units.xlsx' is already used by source 'first_sheet'",
+    ]
+
+
+def test_duplicates_rejects_invalid_entry(engine):
+    with pytest.raises(ValueError):
+        make_catalog(engine).duplicates({"type": "rdf", "config": {}})

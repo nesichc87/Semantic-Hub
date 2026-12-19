@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { failureText, unreachableText } from './failures'
+import { duplicatesIn, failureText, unreachableText } from './failures'
 import { type TextKey, translate } from './texts'
 
 const english = (key: TextKey, values?: Record<string, string | number>) => translate('en', key, values)
@@ -70,5 +70,28 @@ test('builds German messages with the given translation', async () => {
   )
   expect(unreachableText('Die Freigabe', german)).toBe(
     'Die Freigabe ist fehlgeschlagen: Der Server ist nicht erreichbar.',
+  )
+})
+
+const DUPLICATES = ["Location 'https://data.example/demo.ttl' is already used by source 'first'"]
+
+test('finds the duplicates in a 409 answer', async () => {
+  const response = answer(409, { detail: { message: 'Same location', duplicates: DUPLICATES } })
+  expect(await duplicatesIn(response)).toEqual(DUPLICATES)
+})
+
+test('finds no duplicates in other answers', async () => {
+  expect(await duplicatesIn(answer(409, { detail: 'Source ID already exists: demo' }))).toBeNull()
+  expect(await duplicatesIn(answer(409, { detail: { duplicates: [] } }))).toBeNull()
+  expect(await duplicatesIn(answer(409, { detail: { duplicates: [1, 2] } }))).toBeNull()
+  expect(await duplicatesIn(answer(422, { detail: { duplicates: DUPLICATES } }))).toBeNull()
+  expect(await duplicatesIn(new Response('not json', { status: 409 }))).toBeNull()
+})
+
+test('leaves the answer readable for the failure text', async () => {
+  const response = answer(409, { detail: 'Status change not allowed' })
+  await duplicatesIn(response)
+  expect(await failureText(response, 'The approval', [409], FORBIDDEN, english)).toBe(
+    'The approval failed: Status change not allowed',
   )
 })
