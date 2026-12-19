@@ -64,6 +64,16 @@ def _prefixes(source) -> list[str]:
     """Main prefix and, for XSD sources, the prefixes of imported namespaces."""
     return [source.config.prefix, *getattr(source.config, "import_prefixes", {}).values()]
 
+def _locations(config: Mapping) -> list[tuple[str, str | None]]:
+    """Locations of a source; for tables with the sheet, since the sheets of one file can be separate sources."""
+    if "locations" in config:
+        return [(location, None) for location in config["locations"]]
+    return [(config["location"], config.get("sheet"))]
+
+def _duplicate_message(location: str, sheet: str | None, owner: str) -> str:
+    where = f"Location '{location}', sheet '{sheet}'," if sheet is not None else f"Location '{location}'"
+    return f"{where} is already used by source '{owner}'"
+
 def _check_transition(row: Source, status: str) -> None:
     if status not in STATUS_TRANSITIONS[row.status]:
         raise ValueError(
@@ -137,6 +147,24 @@ class SourceCatalog:
         source = create_source(entry, _no_fetch)
         with self._sessions() as session:
             return self._find_conflicts(session, source)
+
+    def duplicates(self, entry: Mapping) -> list[str]:
+        """Other sources that use the same location as the entry; nothing is stored.
+
+        For tables, the sheet is compared as well. The source with the same ID
+        and rejected sources are ignored. Raises ValueError if the entry is invalid.
+        """
+        source = create_source(entry, _no_fetch)
+        wanted = _locations(entry["config"])
+        found = []
+        with self._sessions() as session:
+            for row in session.scalars(select(Source).order_by(Source.id)):
+                if row.id == source.config.id or row.status == "rejected":
+                    continue
+                for location, sheet in _locations(row.config):
+                    if (location, sheet) in wanted:
+                        found.append(_duplicate_message(location, sheet, row.id))
+        return found
 
     def _find_conflicts(self, session, source) -> list[str]:
         """Reserved or existing source ID, then overlapping prefixes, in this order."""
