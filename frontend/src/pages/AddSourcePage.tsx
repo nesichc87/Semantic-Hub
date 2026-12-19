@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { apiFetch } from '../api'
 import { useAuth, type AuthState } from '../auth-context'
 import { OverlapResult, type OverlapReport } from '../components/OverlapResult'
-import { failureText, unreachableText } from '../failures'
+import { duplicatesIn, failureText, unreachableText } from '../failures'
 import { useText } from '../language-context'
 import type { TextKey } from '../texts'
 
@@ -370,6 +370,10 @@ function ProposeSource({ preview, busy }: { preview: Preview; busy: boolean }) {
   const isAdmin = user?.role === 'admin'
   const [approve, setApprove] = useState(true)
   const approveNow = isAdmin && approve
+  // Other sources with the same location, reported when approving; approving then needs a confirmation.
+  const [duplicates, setDuplicates] = useState<string[] | null>(null)
+  const [confirmed, setConfirmed] = useState(false)
+  const unconfirmed = approveNow && duplicates !== null && !confirmed
 
   async function checkOverlaps() {
     setChecking(true)
@@ -403,6 +407,9 @@ function ProposeSource({ preview, busy }: { preview: Preview; busy: boolean }) {
     }
     if (approveNow) {
       body.approve = true
+      if (confirmed) {
+        body.confirm_duplicate = true
+      }
     }
     try {
       const response = await apiFetch('/api/sources', {
@@ -410,8 +417,11 @@ function ProposeSource({ preview, busy }: { preview: Preview; busy: boolean }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       })
+      const found = await duplicatesIn(response)
       if (response.ok) {
         setSaved((await response.json()) as SavedSource)
+      } else if (found !== null) {
+        setDuplicates(found)
       } else {
         setSaveError(await failureText(response, t('add.proposalAction'), [409, 422], t('add.disabled'), t))
       }
@@ -461,7 +471,30 @@ function ProposeSource({ preview, busy }: { preview: Preview; busy: boolean }) {
           {t('add.approveNow')}
         </label>
       )}
-      <button type="submit" disabled={busy || saving || saved !== null || (approveNow && !license.trim())}>
+      {approveNow && duplicates && (
+        <>
+          <div role="alert">
+            <p>{t('duplicates.found')}</p>
+            <ul>
+              {duplicates.map((text) => (
+                <li key={text}>{text}</li>
+              ))}
+            </ul>
+          </div>
+          <label>
+            <input
+              type="checkbox"
+              checked={confirmed}
+              onChange={(event) => setConfirmed(event.target.checked)}
+            />
+            {t('duplicates.confirm')}
+          </label>
+        </>
+      )}
+      <button
+        type="submit"
+        disabled={busy || saving || saved !== null || (approveNow && !license.trim()) || unconfirmed}
+      >
         {t('add.propose')}
       </button>
       {saveError && <p role="alert">{saveError}</p>}

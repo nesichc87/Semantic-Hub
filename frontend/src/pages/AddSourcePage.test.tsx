@@ -1092,3 +1092,66 @@ test('reports in German when the server cannot be reached for the proposal', asy
     'Der Vorschlag ist fehlgeschlagen: Der Server ist nicht erreichbar.',
   )
 })
+
+const DUPLICATE_OF_DPPO = `Location '${DPPO_LOCATION}' is already used by source 'dppo'`
+
+/** First answer: the location is used by another source; second answer: saved as approved. */
+function duplicateThenSaved(): () => Response {
+  let calls = 0
+  return () => {
+    calls += 1
+    return calls === 1
+      ? jsonResponse(409, { detail: { message: 'Same location', duplicates: [DUPLICATE_OF_DPPO] } })
+      : jsonResponse(201, { ...SAVED, status: 'approved', license: 'CC BY 4.0' })
+  }
+}
+
+function proposalBodies(): unknown[] {
+  return requestsTo('/api/sources').map((init) => JSON.parse(String(init?.body)))
+}
+
+test('asks to confirm approving right away when another source uses the same location', async () => {
+  const propose = await proposeSource(duplicateThenSaved(), 'CC BY 4.0', true)
+
+  expect((await within(propose).findByRole('alert')).textContent).toBe(
+    `Another source uses the same location:${DUPLICATE_OF_DPPO}`,
+  )
+  const button = within(propose).getByRole('button', { name: 'Propose source' }) as HTMLButtonElement
+  expect(button.disabled).toBe(true)
+  fireEvent.click(within(propose).getByRole('checkbox', { name: 'Use the same location anyway' }))
+  expect(button.disabled).toBe(false)
+  fireEvent.click(button)
+
+  expect((await within(propose).findByRole('status')).textContent).toBe(
+    'The source dpp-core was saved with status approved.',
+  )
+  expect(proposalBodies()).toEqual([
+    { ...PREVIEW.entry, license: 'CC BY 4.0', approve: true },
+    { ...PREVIEW.entry, license: 'CC BY 4.0', approve: true, confirm_duplicate: true },
+  ])
+})
+
+test('lets admins propose without approving when the location is used', async () => {
+  const propose = await proposeSource(duplicateThenSaved(), 'CC BY 4.0', true)
+  await within(propose).findByRole('alert')
+  const button = within(propose).getByRole('button', { name: 'Propose source' }) as HTMLButtonElement
+  expect(button.disabled).toBe(true)
+
+  fireEvent.click(within(propose).getByRole('checkbox', { name: 'Approve and load now' }))
+  expect(button.disabled).toBe(false)
+  fireEvent.click(button)
+
+  await within(propose).findByRole('status')
+  expect(proposalBodies()[1]).toEqual({ ...PREVIEW.entry, license: 'CC BY 4.0' })
+})
+
+test('asks in German to confirm approving right away with a used location', async () => {
+  const propose = await proposeSource(duplicateThenSaved(), 'CC BY 4.0', true)
+  await within(propose).findByRole('alert')
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+
+  expect(within(propose).getByRole('alert').textContent).toBe(
+    `Eine andere Quelle nutzt denselben Ort:${DUPLICATE_OF_DPPO}`,
+  )
+  expect(within(propose).getByRole('checkbox', { name: 'Gleichen Ort trotzdem verwenden' })).toBeDefined()
+})
