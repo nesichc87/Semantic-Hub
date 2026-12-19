@@ -201,7 +201,7 @@ Response (`200`):
 - `facts` – what the analysis found, depending on the type (RDF: triples, most frequent types, other namespaces; XSD: target namespace, includes and imports; table: sheets, header row, columns with example values, row count). License hints from the file are only shown, never taken over. `null` for a given entry.
 - `concepts`, `examples` – number of concepts and the first 8 of them (sorted, descriptions shortened to 160 characters).
 - `complete` – `false` if no identifier column of a table was found; then `concepts` and `examples` are `null` and a warning asks to assign the column.
-- `warnings` – conflicts with existing or reserved source IDs and prefixes (the same rules as `POST /api/sources`), or a note that they could not be checked.
+- `warnings` – conflicts with existing or reserved source IDs and prefixes (the same rules as `POST /api/sources`), other sources that use the same location (as when approving), or a note that they could not be checked.
 
 The suggestion is a starting point: types, label and description predicates and the column mapping are derived from the data and should be checked. Data is fetched with the same limits as the source worker (see [Architecture](architecture.md#fetching-and-caching)). Problems with the location or the data answer `422` with a message; a location with a non-public address answers `422` without naming the address.
 

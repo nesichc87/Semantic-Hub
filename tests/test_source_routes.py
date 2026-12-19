@@ -1173,3 +1173,13 @@ def test_confirm_duplicate_must_be_a_boolean(auth, catalog_state):
 
     assert response.status_code == 422
     assert catalog_state.catalog.get("demo").status == "proposed"
+
+
+def test_preview_warns_about_source_with_the_same_location(auth, catalog_state):
+    catalog_state.catalog.add(rdf_entry("first", "first:"))
+    client = preview_client(auth, catalog_state, {DEMO_URL: (DEMO_TTL, "text/turtle")})
+
+    response = client.post("/api/sources/preview", json={"entry": demo_entry_with_labels()})
+
+    assert response.status_code == 200
+    assert response.json()["warnings"] == [DUPLICATE_OF_FIRST]

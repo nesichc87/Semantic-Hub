@@ -221,7 +221,7 @@ def optional_catalog(request: Request) -> SourceCatalog | None:
 def _conflict_warnings(catalog: SourceCatalog | None, entry: dict) -> list[str]:
     if catalog is None:
         return [CONFLICTS_UNCHECKED]
-    return catalog.conflicts(entry)
+    return catalog.conflicts(entry) + catalog.duplicates(entry)
 
 
 @router.post("/preview", response_model=PreviewResponse)
