@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { apiFetch } from '../api'
 import { failureText, unreachableText } from '../failures'
 import { useText } from '../language-context'
@@ -264,8 +264,8 @@ function SearchPage() {
     }
   }
 
-  // A press outside the search form and the list closes the list.
-  useEffect(() => {
+  // A press outside the search form and the list closes the list; a layout effect, so the listener is there as soon as the list is shown.
+  useLayoutEffect(() => {
     if (!suggestions) {
       return
     }
