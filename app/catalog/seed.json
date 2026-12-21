@@ -22,7 +22,13 @@
         "equivalence": ["qudt:exactMatch", "qudt:siExactMatch"],
         "languages": ["en", null],
         "language_order": "merged",
-        "name_from": "label_or_local"
+                "name_from": "label_or_local",
+        "unit": {
+          "symbol": ["qudt:symbol"],
+          "quantity_kind": ["qudt:hasQuantityKind"],
+          "specific_unit_id": ["qudt:iec61360Code"],
+          "classification_system": "IEC CDD"
+        }
       }
     }
   },
@@ -129,7 +135,11 @@
           "skos": "http://www.w3.org/2004/02/skos/core#"
         },
         "types": ["si:SIBaseUnit", "si:SISpecialNamedUnit", "si:nonSIUnit", "si:MeasurementUnit"],
-        "label": ["skos:prefLabel"]
+                "label": ["skos:prefLabel"],
+        "unit": {
+          "symbol": ["si:hasSymbol"],
+          "quantity_kind": ["si:isUnitOfQtyKind"]
+        }
       }
     }
   }

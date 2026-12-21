@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from app.catalog.seed import DEFAULT_SEED_PATH, load_seed
+from app.models.semantic import SemanticUnit
 from app.sources.generic.factory import create_source
 
 SOURCES_DIR = os.environ.get("SEMANTIC_HUB_TEST_SOURCES_DIR")
@@ -48,3 +49,10 @@ def test_resolves_a_unit_accepted_for_use_with_the_si(source):
 
 def test_suggests_the_metre(source):
     assert "si:metre" in source.suggest("metre")
+
+
+def test_resolves_the_unit_values_of_the_ampere(source):
+    assert source.resolve("si:ampere").unit == SemanticUnit(
+        symbol="A",
+        quantity_kind="https://si-digital-framework.org/quantities/ELCU",
+    )
