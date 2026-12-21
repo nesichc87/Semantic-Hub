@@ -218,6 +218,20 @@ function propertyCount(properties) {
   return count === 1 ? t("props.count.one") : t("props.count.many", { count });
 }
 
+// One row per value; an empty list is shown as [].
+function listRows(key, values) {
+  const list = Array.isArray(values) ? values : [];
+  return list.length === 0 ? [[key, "[]"]] : list.map((value) => [key, value]);
+}
+
+// The unit values as unit.<key>; a term without unit values shows unit as null.
+function unitRows(unit) {
+  if (unit === null || unit === undefined) {
+    return [["unit", null]];
+  }
+  return Object.entries(unit).map(([key, value]) => ["unit." + key, value]);
+}
+
 function showRequest(semanticId) {
   $("request-line").textContent =
     "GET /api/resolve/" + semanticId + "?format=original | iec61360";
@@ -285,6 +299,8 @@ function renderFound(original, iec) {
     ["data_type", original.data_type],
     ["provenance", provenance.source_reference],
     ["properties", propertyCount(original.properties)],
+    ...listRows("equivalents", original.equivalents),
+    ...unitRows(original.unit),
   ]);
 
   fillList($("view-iec"), [
@@ -294,6 +310,8 @@ function renderFound(original, iec) {
     ["source_of_definition", iec.source_of_definition],
     ["data_type", iec.data_type, t("null.datatype")],
     ["properties", propertyCount(iec.properties)],
+    ...listRows("is_case_of", iec.is_case_of),
+    ...unitRows(iec.unit),
   ]);
 
   showOnly("found");
