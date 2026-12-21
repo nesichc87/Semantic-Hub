@@ -1,5 +1,4 @@
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import renderMathInElement from 'katex/contrib/auto-render'
 import 'katex/dist/katex.min.css'
 import { apiFetch } from '../api'
 import { failureText, unreachableText } from '../failures'
@@ -126,17 +125,37 @@ const MATH_DELIMITERS = [
   { left: '$', right: '$', display: false },
 ]
 
+let mathLoader: Promise<(element: HTMLElement) => void> | undefined
+
+/** Loads KaTeX once, on first use, so that it stays out of the main bundle. */
+function loadMath(): Promise<(element: HTMLElement) => void> {
+  mathLoader ??= import('katex/contrib/auto-render').then(
+    (module) => (element: HTMLElement) =>
+      module.default(element, { delimiters: MATH_DELIMITERS, throwOnError: false }),
+  )
+  return mathLoader
+}
+
 /** A description; formulas are shown with KaTeX, an invalid formula as marked source text. */
 function TextField({ name, value }: { name: string; value: Value }) {
   const ref = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
     const element = ref.current
-    if (element === null || value === null || value === undefined) {
-      return
+    let current = true
+    if (element !== null && value !== null && value !== undefined) {
+      // The content is set here, not by React, because KaTeX replaces the text with its own elements.
+      element.textContent = value
+      if (value.includes('$')) {
+        void loadMath().then((render) => {
+          if (current) {
+            render(element)
+          }
+        })
+      }
     }
-    // The content is set here, not by React, because KaTeX replaces the text with its own elements.
-    element.textContent = value
-    renderMathInElement(element, { delimiters: MATH_DELIMITERS, throwOnError: false })
+    return () => {
+      current = false
+    }
   }, [value])
   if (value === null || value === undefined) {
     return <Field name={name} value={value} />

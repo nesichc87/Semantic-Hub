@@ -643,11 +643,11 @@ test('shows formulas in descriptions as math', async () => {
   enter('qudt:unit:A')
   clickResolve()
   const description = await valueElement('format=original', 'description')
-  expect(description.querySelectorAll('.katex')).toHaveLength(3)
+    await waitFor(() => expect(description.querySelectorAll('.katex')).toHaveLength(3))
   expect(description.querySelectorAll('.katex-display')).toHaveLength(1)
   expect(description.textContent).toContain('Note that SI supports only the use of symbols')
   const definition = await valueElement('format=iec61360', 'definition')
-  expect(definition.querySelectorAll('.katex')).toHaveLength(3)
+    await waitFor(() => expect(definition.querySelectorAll('.katex')).toHaveLength(3))
 })
 
 test('keeps an invalid formula as marked text', async () => {
@@ -655,7 +655,7 @@ test('keeps an invalid formula as marked text', async () => {
   enter('qudt:unit:A')
   clickResolve()
   const description = await valueElement('format=original', 'description')
-  expect(description.querySelector('.katex-error')).not.toBeNull()
+    await waitFor(() => expect(description.querySelector('.katex-error')).not.toBeNull())
     expect(description.textContent).toContain(String.raw`\frac{1}`)
   expect(description.textContent).toContain('Defined as')
 })
