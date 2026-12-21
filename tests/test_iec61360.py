@@ -1,7 +1,9 @@
 from app.formatter.iec61360 import IEC61360Formatter
 from app.models.semantic import (
+    IEC61360Unit,
     SemanticConcept,
     SemanticProperty,
+    SemanticUnit,
 )
 
 
@@ -171,3 +173,56 @@ def test_format_concept_without_data_type_returns_none():
     result = IEC61360Formatter().format(concept)
 
     assert result.data_type is None
+
+
+def test_format_equivalents_as_is_case_of_and_unit():
+    concept = SemanticConcept(
+        semantic_id="qudt:unit:A",
+        source="qudt",
+        name="Ampere",
+        equivalents=["https://si-digital-framework.org/SI/units/ampere"],
+        unit=SemanticUnit(
+            symbol="A",
+            specific_unit_id="0112/2///62720#UAA101",
+            classification_system="IEC CDD",
+        ),
+    )
+
+    result = IEC61360Formatter().format(concept)
+
+    assert result.is_case_of == ["https://si-digital-framework.org/SI/units/ampere"]
+    assert result.unit == IEC61360Unit(
+        symbol="A",
+        quantity_id=None,
+        specific_unit_id="0112/2///62720#UAA101",
+        classification_system="IEC CDD",
+    )
+
+
+def test_format_quantity_kind_as_quantity_id():
+    concept = SemanticConcept(
+        semantic_id="si:ampere",
+        source="si",
+        name="ampere",
+        unit=SemanticUnit(
+            symbol="A",
+            quantity_kind="https://si-digital-framework.org/quantities/ELCU",
+        ),
+    )
+
+    result = IEC61360Formatter().format(concept)
+
+    assert result.unit.quantity_id == "https://si-digital-framework.org/quantities/ELCU"
+
+
+def test_format_concept_without_equivalents_and_unit():
+    concept = SemanticConcept(
+        semantic_id="kbl:Component",
+        source="kbl",
+        name="Component",
+    )
+
+    result = IEC61360Formatter().format(concept)
+
+    assert result.is_case_of == []
+    assert result.unit is None

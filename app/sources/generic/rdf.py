@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 from rdflib import RDF, Graph, Literal, URIRef
 
-from app.models.semantic import SemanticConcept, SemanticProperty
+from app.models.semantic import SemanticConcept, SemanticProperty, SemanticUnit
 from app.sources.base import SemanticSource
 from app.sources.generic.config_schema import RDFSourceConfig
 from app.sources.ranking import rank_scored
@@ -25,6 +25,7 @@ class _Entry:
     labels: list[tuple[str, str | None]] = field(default_factory=list)
     descriptions: list[tuple[str, str | None]] = field(default_factory=list)
     equivalents: set[str] = field(default_factory=set)
+    unit_values: dict[str, set[str]] = field(default_factory=dict)
 
 
 class GenericRDFSource(SemanticSource):
@@ -59,6 +60,8 @@ class GenericRDFSource(SemanticSource):
                 "source": self.config.id,
                 "source_reference": semantic_id,
             },
+            equivalents=sorted(entry.equivalents),
+            unit=self._unit(entry),
         )
 
     def suggest(self, query: str) -> list[str]:
@@ -205,6 +208,17 @@ class GenericRDFSource(SemanticSource):
                 if entry is not None and isinstance(value, Literal) and code:
                     entry.equivalents.add(target_prefix + code)
 
+        # Unit values are collected per field; resolve uses a field only if it has exactly one value.
+        if self.config.unit is not None:
+            for name, predicates in self._unit_predicates().items():
+                for predicate in predicates:
+                    predicate_iri = URIRef(self.config.expand(predicate))
+                    for subject, value in graph.subject_objects(predicate_iri):
+                        entry = entries.get(str(subject))
+                        text = str(value).strip()
+                        if entry is not None and isinstance(value, (Literal, URIRef)) and text:
+                            entry.unit_values.setdefault(name, set()).add(text)
+
         return entries
 
     # ---------- Identifiers ----------
@@ -327,6 +341,31 @@ class GenericRDFSource(SemanticSource):
         if self.config.name_from == "local_name":
             return self._short_name(iri)
         return self._pick(entry.labels) or self._short_name(iri)
+
+    def _unit_predicates(self) -> dict[str, list[str]]:
+        unit = self.config.unit
+        return {
+            "symbol": unit.symbol,
+            "quantity_kind": unit.quantity_kind,
+            "specific_unit_id": unit.specific_unit_id,
+        }
+
+    def _unit(self, entry: _Entry) -> SemanticUnit | None:
+        """Unit values if ``unit`` is configured; a value counts only if it is the only one."""
+        if self.config.unit is None:
+            return None
+
+        def single(name: str) -> str | None:
+            values = entry.unit_values.get(name, set())
+            return next(iter(values)) if len(values) == 1 else None
+
+        specific_unit_id = single("specific_unit_id")
+        return SemanticUnit(
+            symbol=single("symbol"),
+            quantity_kind=single("quantity_kind"),
+            specific_unit_id=specific_unit_id,
+            classification_system=self.config.unit.classification_system if specific_unit_id else None,
+        )
 
 def _last_segment(iri: str) -> str:
     return iri.rsplit("#", 1)[-1].rsplit("/", 1)[-1]

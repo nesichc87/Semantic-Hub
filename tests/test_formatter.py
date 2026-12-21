@@ -1,5 +1,5 @@
 from app.formatter.original import OriginalFormatter
-from app.models.semantic import SemanticConcept, SemanticProperty
+from app.models.semantic import SemanticConcept, SemanticProperty, SemanticUnit
 
 
 def test_original_formatter():
@@ -60,3 +60,40 @@ def test_original_formatter_concept_data_type_defaults_to_none():
     result = OriginalFormatter().format(concept)
 
     assert result["data_type"] is None
+
+
+def test_original_formatter_includes_equivalents_and_unit():
+    concept = SemanticConcept(
+        semantic_id="qudt:unit:A",
+        source="qudt",
+        name="Ampere",
+        equivalents=["https://si-digital-framework.org/SI/units/ampere"],
+        unit=SemanticUnit(
+            symbol="A",
+            specific_unit_id="0112/2///62720#UAA101",
+            classification_system="IEC CDD",
+        ),
+    )
+
+    result = OriginalFormatter().format(concept)
+
+    assert result["equivalents"] == ["https://si-digital-framework.org/SI/units/ampere"]
+    assert result["unit"] == {
+        "symbol": "A",
+        "quantity_kind": None,
+        "specific_unit_id": "0112/2///62720#UAA101",
+        "classification_system": "IEC CDD",
+    }
+
+
+def test_original_formatter_without_equivalents_and_unit():
+    concept = SemanticConcept(
+        semantic_id="kbl:Component",
+        source="kbl",
+        name="Component",
+    )
+
+    result = OriginalFormatter().format(concept)
+
+    assert result["equivalents"] == []
+    assert result["unit"] is None

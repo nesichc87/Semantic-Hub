@@ -11,6 +11,14 @@ interface OriginalProperty {
   unit: string | null
 }
 
+/** Unit values in the format "original". */
+type OriginalUnit = {
+  symbol: string | null
+  quantity_kind: string | null
+  specific_unit_id: string | null
+  classification_system: string | null
+}
+
 /** A resolved term in the format "original" (GET /api/resolve/{id}?format=original). */
 interface OriginalConcept {
   semantic_id: string
@@ -21,12 +29,23 @@ interface OriginalConcept {
   properties: OriginalProperty[]
    // Optional, so that an answer without provenance still shows.
   provenance?: { source_reference?: string | null } | null
+  // Optional, so that an answer without these fields still shows.
+  equivalents?: string[]
+  unit?: OriginalUnit | null
 }
 
 /** A property in the format "iec61360". */
 interface IecProperty {
   semantic_id: string
   data_type: string | null
+}
+
+/** Unit values in the format "iec61360". */
+type IecUnit = {
+  symbol: string | null
+  quantity_id: string | null
+  specific_unit_id: string | null
+  classification_system: string | null
 }
 
 /** A resolved term in the format "iec61360". */
@@ -37,6 +56,9 @@ interface IecConcept {
   source_of_definition: string | null
   data_type: string | null
   properties: IecProperty[]
+  // Optional, so that an answer without these fields still shows.
+  is_case_of?: string[]
+  unit?: IecUnit | null
 }
 
 interface Resolved {
@@ -69,6 +91,31 @@ function Field({ name, value }: { name: string; value: Value }) {
 function Cell({ value }: { value: Value }) {
   const missing = value === null || value === undefined
   return <td className={missing ? 'null' : 'code'}>{missing ? 'null' : value}</td>
+}
+
+/** One key with one line per value; an empty list is shown as []. */
+function ListField({ name, values }: { name: string; values: string[] | undefined }) {
+  const lines = values ?? []
+  return (
+    <>
+      <dt>{name}</dt>
+      {lines.length === 0 ? <dd>[]</dd> : lines.map((value) => <dd key={value}>{value}</dd>)}
+    </>
+  )
+}
+
+/** The unit values as unit.<key>; a term without unit values shows unit as null. */
+function UnitFields({ unit }: { unit: OriginalUnit | IecUnit | null | undefined }) {
+  if (unit === null || unit === undefined) {
+    return <Field name="unit" value={null} />
+  }
+  return (
+    <>
+      {Object.entries(unit).map(([key, value]) => (
+        <Field key={key} name={`unit.${key}`} value={value} />
+      ))}
+    </>
+  )
 }
 
 /** The properties with their data type in the source and in IEC 61360. */
@@ -123,6 +170,8 @@ function ResolvedView({ original, iec }: Resolved) {
             <Field name="data_type" value={original.data_type} />
             <Field name="provenance" value={original.provenance?.source_reference} />
             <Field name="properties" value={propertyCount(original.properties, t)} />
+            <ListField name="equivalents" values={original.equivalents} />
+            <UnitFields unit={original.unit} />
           </dl>
         </article>
         <article aria-labelledby="view-iec">
@@ -134,6 +183,8 @@ function ResolvedView({ original, iec }: Resolved) {
             <Field name="source_of_definition" value={iec.source_of_definition} />
             <Field name="data_type" value={iec.data_type} />
             <Field name="properties" value={propertyCount(iec.properties, t)} />
+            <ListField name="is_case_of" values={iec.is_case_of} />
+            <UnitFields unit={iec.unit} />
           </dl>
         </article>
       </div>

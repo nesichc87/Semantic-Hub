@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from app.catalog.seed import DEFAULT_SEED_PATH, load_seed
+from app.models.semantic import SemanticUnit
 from app.registry.overlaps import overlap_report
 from app.sources.generic.factory import create_source
 
@@ -65,3 +66,18 @@ def test_confirms_the_ampere_of_the_si_reference_point(source):
         "source_b": "si",
         "b": "si:ampere",
     } in report["confirmed"]
+
+
+
+def test_resolves_the_si_link_of_the_ampere(source):
+    concept = source.resolve("qudt:unit:A")
+    assert "https://si-digital-framework.org/SI/units/ampere" in concept.equivalents
+
+
+def test_resolves_the_unit_values_of_the_ampere(source):
+    assert source.resolve("qudt:unit:A").unit == SemanticUnit(
+        symbol="A",
+        quantity_kind=None,
+        specific_unit_id="0112/2///62720#UAA101",
+        classification_system="IEC CDD",
+    )

@@ -83,11 +83,12 @@ GET /api/resolve/qudt%3Aunit%3AM?format=original
 - exact, case-sensitive unit resolution
 - case-insensitive search of local names and English or untagged labels for suggestions
 - equivalences from `qudt:exactMatch` and `qudt:siExactMatch`, read in both directions. `qudt:siExactMatch` links units to the [SI Reference Point](#si-reference-point-seed-source-limited-scope): with both sources active, the overlap report shows 44 confirmed pairs for 43 SI units (`si:dalton` is matched by `qudt:unit:DA` and `qudt:unit:Da`). `qudt:unit:GM`/`si:gram` and `qudt:unit:ONE`/`si:one` remain candidates, because QUDT states no `qudt:siExactMatch` for them (checked in December 2026).
+- unit values (option `unit`): symbol from `qudt:symbol`, quantity kind from `qudt:hasQuantityKind`, and the IEC 61360 code from `qudt:iec61360Code` as `specific_unit_id` with the classification system "IEC CDD". A value is used only if it is the only one. In the copy checked in December 2026 (2,932 units), 2,777 units have exactly one symbol, 1,889 exactly one IEC 61360 code and 2,030 exactly one quantity kind; `qudt:unit:A`, for example, has four quantity kinds, so its quantity kind is `null`.
 
 **Current limitations:**
 
 - Only units can be resolved. Quantity kinds are not supported yet.
-- Unit values such as symbol, UCUM code, IEC 61360 code, quantity kinds or conversion multiplier are not mapped yet. Units are returned as concepts without properties and with `data_type: null`.
+- Further unit values such as the UCUM code or the conversion multiplier are not mapped. Units are returned as concepts without properties and with `data_type: null`.
 - Only English or untagged literals are used for names and descriptions.
 - Suggestions can return many results (e.g. 766 units for `metre`); the number of results is not limited yet. Results are ranked, so `qudt:unit:M` comes first for `metre` (exact match of its English label).
 - The vocabulary (about 4 MB) is loaded by the source worker when the source becomes active, through the file cache (see [Architecture](architecture.md#fetching-and-caching)), and then kept in memory. Parsing took about 2.3 s in a local test.
@@ -142,11 +143,12 @@ GET /api/resolve/si%3Ametre?format=original
 - name from `skos:prefLabel` with the language tag `en` or without a tag (the vocabulary also has French labels)
 - exact, case-sensitive unit resolution
 - case-insensitive search of local names and English labels for suggestions
+- unit values (option `unit`): symbol from `si:hasSymbol` and quantity kind from `si:isUnitOfQtyKind`, e.g. `A` and `https://si-digital-framework.org/quantities/ELCU` for `si:ampere`
 
 **Current limitations:**
 
 - Descriptions are `null`. The units carry no description themselves; the defining texts belong to separate definition resources (`si:hasDefinition`), often several per unit for historical definitions. The generic RDF source type only reads predicates of the concept itself.
-- Symbols, quantity kinds, prefixes and unit expressions are not mapped. Units are returned as concepts without properties and with `data_type: null`.
+- Prefixes and unit expressions are not mapped. Units are returned as concepts without properties and with `data_type: null`.
 - The vocabulary itself states no equivalences to other sources. The link to QUDT comes from QUDT (`qudt:siExactMatch`, see [QUDT](#qudt-seed-source-limited-scope)); the overlap report shows it as confirmed pairs when both sources are active.
 - This is not a complete implementation of the SI Reference Point.
 
@@ -169,6 +171,7 @@ A source can also be defined by configuration only, without source-specific code
 - `properties`: predicates for domain, superclass, range and description, used to collect inherited properties
 - `compact`: short forms for IRIs of other namespaces, e.g. XSD to `xs:`
 - `equivalence`, `code_links`: equivalences to other sources, e.g. `owl:sameAs`, or literal codes such as `qudt:ucumCode "m"` to `ucum:m`
+- `unit`: predicates for the values of units of measurement (`symbol`, `quantity_kind`, `specific_unit_id`) and a fixed `classification_system` that names the system of `specific_unit_id`. A value is used only if the predicates give exactly one value for a concept, the classification system only together with an ID. With `unit`, every concept of the source is a unit; without it, `unit` is `null`.
 
 **Design notes:**
 

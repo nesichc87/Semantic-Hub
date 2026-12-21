@@ -22,6 +22,22 @@ class PropertyConfig(BaseModel):
     description: str
 
 
+class UnitConfig(BaseModel):
+    """Predicates for the values of concepts that are units of measurement.
+
+    A value is used only if the predicates give exactly one value for a
+    concept. ``classification_system`` names the system of
+    ``specific_unit_id``; it is a fixed text because sources do not state it.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    symbol: list[str] = Field(default_factory=list)
+    quantity_kind: list[str] = Field(default_factory=list)
+    specific_unit_id: list[str] = Field(default_factory=list)
+    classification_system: str | None = None
+
+
 class RDFSourceConfig(BaseModel):
     """Configuration of one generic RDF source."""
 
@@ -47,6 +63,7 @@ class RDFSourceConfig(BaseModel):
     compact: dict[str, str] = Field(default_factory=dict)
     properties: PropertyConfig | None = None
     max_path_segments: int | None = Field(default=None, ge=1)
+    unit: UnitConfig | None = None
 
     def expand(self, name: str) -> str:
         """Return the full IRI for a full IRI or a prefixed name.
@@ -78,6 +95,8 @@ class RDFSourceConfig(BaseModel):
                 self.properties.range,
                 self.properties.description,
             ]
+        if self.unit is not None:
+            names += [*self.unit.symbol, *self.unit.quantity_kind, *self.unit.specific_unit_id]
         for name in names:
             self.expand(name)
         return self

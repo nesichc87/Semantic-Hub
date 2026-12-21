@@ -1,5 +1,6 @@
 import pytest
 
+from app.models.semantic import SemanticUnit
 from app.sources.generic.config_schema import RDFSourceConfig
 from app.sources.generic.rdf import GenericRDFSource
 from app.sources.ranking import EXACT, SUBSTRING
@@ -300,6 +301,15 @@ def test_equivalents_from_predicates_in_both_directions_and_codes():
 def test_equivalents_empty_without_configuration():
     assert make_source(FakeFetch(EQUIVALENCE_TTL)).equivalents() == {}
 
+
+def test_resolve_returns_equivalents_sorted():
+    concept = equivalence_source().resolve("ex:Metre")
+    assert concept.equivalents == ["https://other.example/m", "ucum:m"]
+
+
+def test_resolve_returns_no_equivalents_without_configuration():
+    assert make_source(FakeFetch(EQUIVALENCE_TTL)).resolve("ex:Metre").equivalents == []
+
 PROPERTIES_TTL = b"""
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
@@ -428,3 +438,59 @@ def test_names_with_name_from_local_name_ignore_labels():
     source = make_source(FakeFetch(NAMES_TTL), name_from="local_name")
 
     assert source.names() == {"ex:Metre": ["Metre"], "ex:Gram": ["Gram"], "ex:Second": ["Second"]}
+
+
+
+UNIT_TTL = b"""
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix ex: <https://example.org/vocab/> .
+@prefix t: <https://example.org/types/> .
+@prefix q: <https://example.org/schema/> .
+@prefix k: <https://example.org/kinds/> .
+
+ex:Metre a t:Unit ; rdfs:label "metre"@en ;
+    q:symbol "m" ; q:quantityKind k:Length ; q:code " EX-0001 " .
+ex:Ampere a t:Unit ; rdfs:label "ampere"@en ;
+    q:symbol "A" ; q:quantityKind k:ElectricCurrent, k:MagneticTension .
+"""
+
+
+def unit_source(**unit_overrides):
+    unit = {
+        "symbol": ["q:symbol"],
+        "quantity_kind": ["q:quantityKind"],
+        "specific_unit_id": ["q:code"],
+        "classification_system": "Example system",
+    }
+    unit.update(unit_overrides)
+    return make_source(
+        FakeFetch(UNIT_TTL),
+        prefixes={
+            "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+            "t": "https://example.org/types/",
+            "q": "https://example.org/schema/",
+        },
+        unit=unit,
+    )
+
+
+def test_resolve_returns_unit_values():
+    assert unit_source().resolve("ex:Metre").unit == SemanticUnit(
+        symbol="m",
+        quantity_kind="https://example.org/kinds/Length",
+        specific_unit_id="EX-0001",
+        classification_system="Example system",
+    )
+
+
+def test_unit_values_are_none_unless_exactly_one_value_is_found():
+    assert unit_source().resolve("ex:Ampere").unit == SemanticUnit(symbol="A")
+
+
+def test_resolve_returns_no_unit_without_configuration():
+    assert make_source(FakeFetch(UNIT_TTL)).resolve("ex:Metre").unit is None
+
+
+def test_unit_predicates_must_be_resolvable():
+    with pytest.raises(ValueError, match="Cannot resolve"):
+        unit_source(symbol=["nope:symbol"])

@@ -22,7 +22,7 @@ The goal is an open and extensible service that resolves semantic identifiers fr
 
 - **Resolve** a semantic identifier exactly (case-sensitive, nothing is guessed), e.g. `GET /api/resolve/kbl:Component`
 - **Suggest** matching identifiers for a search term across all sources, ranked across sources (exact, prefix, substring), ignoring case, spaces, underscores and hyphens
-- **Two output formats**: `original` (source-oriented) and `iec61360` (IEC 61360-oriented; not a complete or conformant implementation)
+- **Two output formats**: `original` (source-oriented) and `iec61360` (IEC 61360-oriented; not a complete or conformant implementation), both with the equivalents of a term and, for units, their symbol, quantity kind and classification code where the source states them clearly
 - **Common internal model** between the sources and the output formats, so a new source reuses the existing formatters and API
 - **Sources as configuration**: generic source types for RDF (Turtle, JSON-LD, RDF/XML), XML Schema and tables (xlsx, csv); a new source needs no source-specific code
 - **Source catalog**: users propose sources (if an admin allows it), admins approve, reject, reload or disable them; a preview checks a location before it is added; shipped seed sources are activated by an admin
@@ -79,7 +79,7 @@ No source is active after the first start: an admin activates the shipped seed s
 
 ## Planned
 
-- QUDT quantity kinds and unit values (e.g. symbol, IEC 61360 code)
+- QUDT quantity kinds as terms of their own and further unit values (e.g. conversion multiplier)
 - DPPO properties whose domain is a union of classes (`owl:unionOf`)
 - ECLASS, once integration approach and licensing are clarified
 - Review and extension of the IEC 61360-oriented output, using further sources

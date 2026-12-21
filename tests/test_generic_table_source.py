@@ -91,6 +91,11 @@ def test_equivalents_from_equivalence_column():
     }
 
 
+def test_resolve_returns_equivalents_sorted():
+    concept = make_source(FakeFetch(CSV)).resolve("t:kg")
+    assert concept.equivalents == ["http://qudt.org/vocab/unit/KiloGM", "https://example.org/kg"]
+
+
 def test_suggest_searches_name_and_identifier():
     fetch = FakeFetch(CSV)
     source = make_source(fetch)

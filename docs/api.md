@@ -78,6 +78,18 @@ Error responses:
 
 For terms of catalog sources, `provenance` also contains `license` (as confirmed by the admin), `locations` (where the data was loaded from) and `loaded_at` (start of the load, ISO 8601 in UTC).
 
+Both formats also contain the equivalents and the unit values of a term. In `original`, `equivalents` lists the targets as the source states them (full IRIs, or semantic identifiers from `code_links`), and `unit` has `symbol`, `quantity_kind`, `specific_unit_id` and `classification_system`. In `iec61360`, the equivalents are returned as `is_case_of` and the quantity kind as `unit.quantity_id`. `unit` is `null` for terms that are not units; a value that the source does not state clearly is `null` (see [Architecture](architecture.md#iec61360)). Example for `qudt:unit:A` in the format `iec61360`:
+
+```
+"is_case_of": ["https://si-digital-framework.org/SI/units/ampere"],
+"unit": {
+  "symbol": "A",
+  "quantity_id": null,
+  "specific_unit_id": "0112/2///62720#UAA101",
+  "classification_system": "IEC CDD"
+}
+```
+
 ### Semantic suggestions
 
 ```

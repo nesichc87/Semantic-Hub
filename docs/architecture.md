@@ -25,7 +25,7 @@ The reasons for the main design decisions are recorded as [architecture decision
                          │
                          ▼
               Internal Semantic Model
-         (concepts, properties, provenance)
+  (concepts, properties, provenance, equivalents, unit values)
                          │
                          ▼
                      Formatter
@@ -177,6 +177,8 @@ Source-oriented, normalized representation of the internal semantic model, inclu
 
 This is not an unchanged serialization of the source (e.g. not the original KBL XSD).
 
+It also contains `equivalents` (targets as the source states them: full IRIs from `equivalence`, or semantic identifiers from `code_links`) and `unit` (`symbol`, `quantity_kind`, `specific_unit_id`, `classification_system`, or `null` for concepts that are not units).
+
 ### `iec61360`
 
 Minimal IEC 61360-oriented representation. This is **not** a complete or conformant IEC 61360 implementation.
@@ -193,6 +195,13 @@ Output fields per concept and property:
 | `source_of_definition` | source from the provenance, if available |
 
 Concepts additionally contain their `properties` and a `data_type`. The concept's `data_type` is set for value types (e.g. KBL simple types, using their base type) and is `null` for concepts that are described by properties (e.g. KBL complex types, VEC and DPPO classes). It is mapped with the same rules as property data types.
+
+Concepts also contain `is_case_of` and `unit` (see [ADR 0021](adr/0021-equivalents-and-unit-values.md)):
+
+- `is_case_of` lists the equivalents of the concept. The name follows the attribute `isCaseOf` of a concept description in the AAS metamodel (IDTA-01001), a reference to an external definition the concept is compatible with.
+- `unit` holds the values of a unit of measurement, named after the data specification for units of measurement of the AAS (`DataSpecificationUoM`, IDTA-01003-b): `symbol`, `quantity_id` (the quantity kind), `specific_unit_id` (the ID of the unit in a classification system) and `classification_system`. It is `null` for concepts that are not units.
+
+A value that the source does not state clearly (e.g. several quantity kinds for one unit) is `null`. The output follows the names of these specifications, but it is not a concept description of the AAS and does not claim conformance.
 
 Data type mapping (`app/formatter/iec61360_types.py`):
 
