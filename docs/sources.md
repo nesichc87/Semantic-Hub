@@ -82,6 +82,7 @@ GET /api/resolve/qudt%3Aunit%3AM?format=original
 - whitespace in names and descriptions is normalized, because line breaks and repeated spaces stem from the Turtle formatting
 - exact, case-sensitive unit resolution
 - case-insensitive search of local names and English or untagged labels for suggestions
+- equivalences from `qudt:exactMatch` and `qudt:siExactMatch`, read in both directions. `qudt:siExactMatch` links units to the [SI Reference Point](#si-reference-point-seed-source-limited-scope): with both sources active, the overlap report shows 44 confirmed pairs for 43 SI units (`si:dalton` is matched by `qudt:unit:DA` and `qudt:unit:Da`). `qudt:unit:GM`/`si:gram` and `qudt:unit:ONE`/`si:one` remain candidates, because QUDT states no `qudt:siExactMatch` for them (checked in December 2026).
 
 **Current limitations:**
 
@@ -146,7 +147,7 @@ GET /api/resolve/si%3Ametre?format=original
 
 - Descriptions are `null`. The units carry no description themselves; the defining texts belong to separate definition resources (`si:hasDefinition`), often several per unit for historical definitions. The generic RDF source type only reads predicates of the concept itself.
 - Symbols, quantity kinds, prefixes and unit expressions are not mapped. Units are returned as concepts without properties and with `data_type: null`.
-- There are no equivalences to other sources in this vocabulary.
+- The vocabulary itself states no equivalences to other sources. The link to QUDT comes from QUDT (`qudt:siExactMatch`, see [QUDT](#qudt-seed-source-limited-scope)); the overlap report shows it as confirmed pairs when both sources are active.
 - This is not a complete implementation of the SI Reference Point.
 
 **License:** The vocabulary states `https://creativecommons.org/licenses/by/3.0/igo/` as its license ("licensed under CC-BY-3.0-IGO") and asks users to credit the ontology IRI and to link to the license; the repository `TheBIPM/SI_Digital_Framework` names the same license. The seed entry states the license as "CC BY 3.0 IGO (BIPM, SI Reference Point)"; activating the source confirms it. No SI data is included in this repository.
