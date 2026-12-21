@@ -1,3 +1,5 @@
+from dataclasses import asdict
+
 from app.formatter.base import SemanticFormatter
 from app.models.semantic import SemanticConcept
 
@@ -30,4 +32,6 @@ class OriginalFormatter(SemanticFormatter):
                 for prop in concept.properties
             ],
             "provenance": concept.provenance,
+            "equivalents": list(concept.equivalents),
+            "unit": asdict(concept.unit) if concept.unit is not None else None,
         }

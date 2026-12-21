@@ -17,6 +17,21 @@ class SemanticProperty:
 
 
 @dataclass
+class SemanticUnit:
+    """
+    Values of a concept that is a unit of measurement, as the source states them.
+
+    A value the source does not state clearly (e.g. several quantity kinds)
+    is None.
+    """
+
+    symbol: str | None = None
+    quantity_kind: str | None = None
+    specific_unit_id: str | None = None
+    classification_system: str | None = None
+
+
+@dataclass
 class SemanticConcept:
     """
     A normalized semantic concept independent of the source system.
@@ -32,6 +47,9 @@ class SemanticConcept:
     provenance: dict[str, str | list[str]] = field(default_factory=dict)
 
     data_type: str | None = None
+
+    equivalents: list[str] = field(default_factory=list)
+    unit: SemanticUnit | None = None
 
 
 @dataclass
@@ -52,6 +70,21 @@ class IEC61360Property:
 
 
 @dataclass
+class IEC61360Unit:
+    """
+    Unit values of a concept, oriented towards the data specification for
+    units of measurement of the Asset Administration Shell (IDTA-01003-b).
+
+    This is an output model; it does not claim conformance.
+    """
+
+    symbol: str | None = None
+    quantity_id: str | None = None
+    specific_unit_id: str | None = None
+    classification_system: str | None = None
+
+
+@dataclass
 class IEC61360Concept:
     """
     IEC 61360-oriented representation of a semantic concept.
@@ -67,3 +100,6 @@ class IEC61360Concept:
 
     properties: list[IEC61360Property] = field(default_factory=list)
     data_type: str | None = None
+
+    is_case_of: list[str] = field(default_factory=list)
+    unit: IEC61360Unit | None = None
