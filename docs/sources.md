@@ -78,7 +78,7 @@ GET /api/resolve/qudt%3Aunit%3AM?format=original
 
 - units (`qudt:Unit`) in the QUDT unit namespace; units are individuals, not classes
 - name from `rdfs:label` with the language tag `en` or without a tag; regional variants such as `en-US` are ignored. If no such label exists (2 of 2,932 units in release 3.5.2), the local name is used (e.g. `M`).
-- description from `qudt:plainTextDescription`, falling back to `dcterms:description`. In release 3.5.2, 823 units have a plain-text description and 2,438 a Dublin Core description; the fallback may contain LaTeX markup.
+- description from `qudt:plainTextDescription`, falling back to `dcterms:description`. In release 3.5.2, 823 units have a plain-text description and 2,438 a Dublin Core description; the fallback may contain LaTeX markup, which the web application shows as formulas (see [Development](development.md#frontend)).
 - whitespace in names and descriptions is normalized, because line breaks and repeated spaces stem from the Turtle formatting
 - exact, case-sensitive unit resolution
 - case-insensitive search of local names and English or untagged labels for suggestions
