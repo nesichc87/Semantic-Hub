@@ -616,3 +616,55 @@ test('shows the suggestions in German', async () => {
   enter('xyzqq')
   expect(await screen.findByText('Keine Vorschläge für „xyzqq“.')).toBeDefined()
 })
+
+
+// Real description of qudt:unit:A in QUDT (dcterms:description, 21.12.2026).
+const AMPERE_DESCRIPTION = String.raw`$\textit{Ampere}$, often shortened to $\text{amp}$, is the SI unit of electric current and is one of the seven SI base units defined as: $$\text{A} \equiv \frac{\textit{C}}{\textit{s}} \equiv \frac{\textit{coulomb}}{\textit{second}} \equiv \frac{\text{joule}}{\text{weber}}$$ Note that SI supports only the use of symbols and deprecates the use of any abbreviations for units.`
+
+/** Answers for qudt:unit:A with the given text as description and definition. */
+function ampereWithDescription(text: string) {
+  return {
+    '/api/resolve/qudt%3Aunit%3AA?format=original': () =>
+      jsonResponse(200, { ...AMPERE_ORIGINAL, result: { ...AMPERE_ORIGINAL.result, description: text } }),
+    '/api/resolve/qudt%3Aunit%3AA?format=iec61360': () =>
+      jsonResponse(200, { ...AMPERE_IEC, result: { ...AMPERE_IEC.result, definition: text } }),
+  }
+}
+
+/** The element that shows the value of a key in one of the two views. */
+async function valueElement(view: string, key: string): Promise<Element> {
+  const article = await screen.findByRole('article', { name: view })
+  const term = within(article).getByText(key, { selector: 'dt' })
+  return term.nextElementSibling as Element
+}
+
+test('shows formulas in descriptions as math', async () => {
+  renderAt('/', ampereWithDescription(AMPERE_DESCRIPTION))
+  enter('qudt:unit:A')
+  clickResolve()
+  const description = await valueElement('format=original', 'description')
+    await waitFor(() => expect(description.querySelectorAll('.katex')).toHaveLength(3))
+  expect(description.querySelectorAll('.katex-display')).toHaveLength(1)
+  expect(description.textContent).toContain('Note that SI supports only the use of symbols')
+  const definition = await valueElement('format=iec61360', 'definition')
+    await waitFor(() => expect(definition.querySelectorAll('.katex')).toHaveLength(3))
+})
+
+test('keeps an invalid formula as marked text', async () => {
+    renderAt('/', ampereWithDescription(String.raw`Defined as $\frac{1}$.`))
+  enter('qudt:unit:A')
+  clickResolve()
+  const description = await valueElement('format=original', 'description')
+    await waitFor(() => expect(description.querySelector('.katex-error')).not.toBeNull())
+    expect(description.textContent).toContain(String.raw`\frac{1}`)
+  expect(description.textContent).toContain('Defined as')
+})
+
+test('shows a description without formulas unchanged', async () => {
+  renderAt('/', ampereWithDescription('A plain description.'))
+  enter('qudt:unit:A')
+  clickResolve()
+  const description = await valueElement('format=original', 'description')
+  expect(description.querySelector('.katex')).toBeNull()
+  expect(description.textContent).toBe('A plain description.')
+})

@@ -94,4 +94,4 @@ The paper proposes an open infrastructure for integrating heterogeneous semantic
 
 ## License
 
-Licensed under the [Apache License 2.0](LICENSE). The local copy of Swagger UI in `app/static/swagger/` is also licensed under the Apache License 2.0 (see the `LICENSE` file there).
+Licensed under the [Apache License 2.0](LICENSE). The local copy of Swagger UI in `app/static/swagger/` is also licensed under the Apache License 2.0 (see the `LICENSE` file there). The web application bundles KaTeX (MIT License) to show formulas.
