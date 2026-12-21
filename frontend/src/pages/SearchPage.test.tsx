@@ -84,6 +84,17 @@ async function valueIn(view: string, key: string): Promise<string | null | undef
   return term.nextElementSibling?.textContent
 }
 
+/** All values shown for a key in one of the two views, one per line. */
+async function valuesIn(view: string, key: string): Promise<(string | null)[]> {
+  const article = await screen.findByRole('article', { name: view })
+  const term = within(article).getByText(key, { selector: 'dt' })
+  const values: (string | null)[] = []
+  for (let next = term.nextElementSibling; next?.tagName === 'DD'; next = next.nextElementSibling) {
+    values.push(next.textContent)
+  }
+  return values
+}
+
 /** Number of requests that resolve an ID. */
 function resolveCalls(): number {
   return vi.mocked(fetch).mock.calls.filter(([url]) => String(url).startsWith('/api/resolve/')).length
@@ -158,6 +169,139 @@ test('shows no property table when the term has none', async () => {
   clickResolve()
   await screen.findByRole('heading', { level: 3, name: 'vec:GrommetType' })
   expect(screen.queryByRole('table')).toBeNull()
+})
+
+// Answers of the hub for qudt:unit:A and si:ampere with the real data of QUDT and the
+// SI Reference Point (21.12.2026); description set to null, provenance without the
+// fields that the catalog adds.
+const AMPERE_ORIGINAL = {
+  semantic_id: 'qudt:unit:A',
+  format: 'original',
+  result: {
+    semantic_id: 'qudt:unit:A',
+    source: 'qudt',
+    name: 'Ampere',
+    description: null,
+    data_type: null,
+    properties: [],
+    provenance: { source: 'qudt', source_reference: 'qudt:unit:A' },
+    equivalents: ['https://si-digital-framework.org/SI/units/ampere'],
+    unit: {
+      symbol: 'A',
+      quantity_kind: null,
+      specific_unit_id: '0112/2///62720#UAA101',
+      classification_system: 'IEC CDD',
+    },
+  },
+}
+
+const AMPERE_IEC = {
+  semantic_id: 'qudt:unit:A',
+  format: 'iec61360',
+  result: {
+    semantic_id: 'qudt:unit:A',
+    preferred_name: 'Ampere',
+    definition: null,
+    source_of_definition: 'qudt',
+    properties: [],
+    data_type: null,
+    is_case_of: ['https://si-digital-framework.org/SI/units/ampere'],
+    unit: {
+      symbol: 'A',
+      quantity_id: null,
+      specific_unit_id: '0112/2///62720#UAA101',
+      classification_system: 'IEC CDD',
+    },
+  },
+}
+
+const SI_AMPERE_ORIGINAL = {
+  semantic_id: 'si:ampere',
+  format: 'original',
+  result: {
+    semantic_id: 'si:ampere',
+    source: 'si',
+    name: 'ampere',
+    description: null,
+    data_type: null,
+    properties: [],
+    provenance: { source: 'si', source_reference: 'si:ampere' },
+    equivalents: [],
+    unit: {
+      symbol: 'A',
+      quantity_kind: 'https://si-digital-framework.org/quantities/ELCU',
+      specific_unit_id: null,
+      classification_system: null,
+    },
+  },
+}
+
+const SI_AMPERE_IEC = {
+  semantic_id: 'si:ampere',
+  format: 'iec61360',
+  result: {
+    semantic_id: 'si:ampere',
+    preferred_name: 'ampere',
+    definition: null,
+    source_of_definition: 'si',
+    properties: [],
+    data_type: null,
+    is_case_of: [],
+    unit: {
+      symbol: 'A',
+      quantity_id: 'https://si-digital-framework.org/quantities/ELCU',
+      specific_unit_id: null,
+      classification_system: null,
+    },
+  },
+}
+
+const SI_LINK = 'https://si-digital-framework.org/SI/units/ampere'
+
+test('shows the equivalents and the unit values in both formats', async () => {
+  renderAt('/', {
+    '/api/resolve/qudt%3Aunit%3AA?format=original': () => jsonResponse(200, AMPERE_ORIGINAL),
+    '/api/resolve/qudt%3Aunit%3AA?format=iec61360': () => jsonResponse(200, AMPERE_IEC),
+  })
+  enter('qudt:unit:A')
+  clickResolve()
+  expect(await valuesIn('format=original', 'equivalents')).toEqual([SI_LINK])
+  expect(await valueIn('format=original', 'unit.symbol')).toBe('A')
+  expect(await valueIn('format=original', 'unit.quantity_kind')).toBe('null')
+  expect(await valueIn('format=original', 'unit.specific_unit_id')).toBe('0112/2///62720#UAA101')
+  expect(await valueIn('format=original', 'unit.classification_system')).toBe('IEC CDD')
+  expect(await valuesIn('format=iec61360', 'is_case_of')).toEqual([SI_LINK])
+  expect(await valueIn('format=iec61360', 'unit.symbol')).toBe('A')
+  expect(await valueIn('format=iec61360', 'unit.quantity_id')).toBe('null')
+  expect(await valueIn('format=iec61360', 'unit.specific_unit_id')).toBe('0112/2///62720#UAA101')
+  expect(await valueIn('format=iec61360', 'unit.classification_system')).toBe('IEC CDD')
+})
+
+test('shows empty equivalents as [] and the quantity of a unit', async () => {
+  renderAt('/', {
+    '/api/resolve/si%3Aampere?format=original': () => jsonResponse(200, SI_AMPERE_ORIGINAL),
+    '/api/resolve/si%3Aampere?format=iec61360': () => jsonResponse(200, SI_AMPERE_IEC),
+  })
+  enter('si:ampere')
+  clickResolve()
+  expect(await valuesIn('format=original', 'equivalents')).toEqual(['[]'])
+  expect(await valueIn('format=original', 'unit.quantity_kind')).toBe(
+    'https://si-digital-framework.org/quantities/ELCU',
+  )
+  expect(await valuesIn('format=iec61360', 'is_case_of')).toEqual(['[]'])
+  expect(await valueIn('format=iec61360', 'unit.quantity_id')).toBe(
+    'https://si-digital-framework.org/quantities/ELCU',
+  )
+})
+
+test('shows null for the unit of a term that is not a unit', async () => {
+  renderAt('/', FOUND)
+  enter('vec:GrommetType')
+  clickResolve()
+  expect(await valuesIn('format=original', 'equivalents')).toEqual(['[]'])
+  expect(await valueIn('format=original', 'unit')).toBe('null')
+  expect(await valuesIn('format=iec61360', 'is_case_of')).toEqual(['[]'])
+  expect(await valueIn('format=iec61360', 'unit')).toBe('null')
 })
 
 const NOT_FOUND = () => jsonResponse(404, { detail: 'Unknown semantic ID: vec:grommettype' })
