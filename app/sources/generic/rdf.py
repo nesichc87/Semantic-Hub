@@ -59,6 +59,7 @@ class GenericRDFSource(SemanticSource):
                 "source": self.config.id,
                 "source_reference": semantic_id,
             },
+            equivalents=sorted(entry.equivalents),
         )
 
     def suggest(self, query: str) -> list[str]:

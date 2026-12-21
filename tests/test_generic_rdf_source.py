@@ -300,6 +300,15 @@ def test_equivalents_from_predicates_in_both_directions_and_codes():
 def test_equivalents_empty_without_configuration():
     assert make_source(FakeFetch(EQUIVALENCE_TTL)).equivalents() == {}
 
+
+def test_resolve_returns_equivalents_sorted():
+    concept = equivalence_source().resolve("ex:Metre")
+    assert concept.equivalents == ["https://other.example/m", "ucum:m"]
+
+
+def test_resolve_returns_no_equivalents_without_configuration():
+    assert make_source(FakeFetch(EQUIVALENCE_TTL)).resolve("ex:Metre").equivalents == []
+
 PROPERTIES_TTL = b"""
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
