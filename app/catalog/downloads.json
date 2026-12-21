@@ -1,1 +1,9 @@
-[]
+[
+  {
+    "namespace": "https://schema.org/",
+    "name": "schema.org",
+    "location": "https://schema.org/version/latest/schemaorg-current-https.ttl",
+    "format": "turtle",
+    "license_note": "CC BY-SA 3.0 (schema.org terms and conditions)"
+  }
+]

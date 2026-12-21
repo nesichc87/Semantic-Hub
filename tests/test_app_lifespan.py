@@ -181,7 +181,7 @@ def test_download_table_is_available_while_app_is_running(tmp_path, monkeypatch)
     monkeypatch.delenv("SEMANTIC_HUB_SEED_SOURCES", raising=False)
 
     with TestClient(app):
-        assert app.state.downloads == []
+        assert [entry.namespace for entry in app.state.downloads] == ["https://schema.org/"]
 
     assert app.state.downloads is None
 
