@@ -43,7 +43,15 @@ def test_load_downloads_reads_entries(tmp_path):
 
 
 def test_shipped_downloads_file_is_valid():
-    assert load_downloads(DEFAULT_DOWNLOADS_PATH) == []
+    assert load_downloads(DEFAULT_DOWNLOADS_PATH) == [
+        DownloadEntry(
+            namespace="https://schema.org/",
+            name="schema.org",
+            location="https://schema.org/version/latest/schemaorg-current-https.ttl",
+            format="turtle",
+            license_note="CC BY-SA 3.0 (schema.org terms and conditions)",
+        ),
+    ]
 
 
 @pytest.mark.parametrize(
