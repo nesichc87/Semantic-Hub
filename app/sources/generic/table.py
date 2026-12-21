@@ -69,6 +69,7 @@ class GenericTableSource(SemanticSource):
             description=row.description,
             properties=[],
             provenance={"source": self.config.id, "source_reference": semantic_id},
+            equivalents=sorted(set(row.equivalents)),
         )
 
     def suggest(self, query: str) -> list[str]:
