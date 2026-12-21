@@ -1,4 +1,6 @@
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import renderMathInElement from 'katex/contrib/auto-render'
+import 'katex/dist/katex.min.css'
 import { apiFetch } from '../api'
 import { failureText, unreachableText } from '../failures'
 import { useText } from '../language-context'
@@ -118,6 +120,35 @@ function UnitFields({ unit }: { unit: OriginalUnit | IecUnit | null | undefined 
   )
 }
 
+/** Formulas in descriptions: $$…$$ as a display formula, $…$ inline (as in QUDT). */
+const MATH_DELIMITERS = [
+  { left: '$$', right: '$$', display: true },
+  { left: '$', right: '$', display: false },
+]
+
+/** A description; formulas are shown with KaTeX, an invalid formula as marked source text. */
+function TextField({ name, value }: { name: string; value: Value }) {
+  const ref = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const element = ref.current
+    if (element === null || value === null || value === undefined) {
+      return
+    }
+    // The content is set here, not by React, because KaTeX replaces the text with its own elements.
+    element.textContent = value
+    renderMathInElement(element, { delimiters: MATH_DELIMITERS, throwOnError: false })
+  }, [value])
+  if (value === null || value === undefined) {
+    return <Field name={name} value={value} />
+  }
+  return (
+    <>
+      <dt>{name}</dt>
+      <dd ref={ref} />
+    </>
+  )
+}
+
 /** The properties with their data type in the source and in IEC 61360. */
 function PropertyTable({ original, iec }: Resolved) {
   const { t } = useText()
@@ -166,7 +197,7 @@ function ResolvedView({ original, iec }: Resolved) {
             <Field name="semantic_id" value={original.semantic_id} />
             <Field name="source" value={original.source} />
             <Field name="name" value={original.name} />
-            <Field name="description" value={original.description} />
+            <TextField name="description" value={original.description} />
             <Field name="data_type" value={original.data_type} />
             <Field name="provenance" value={original.provenance?.source_reference} />
             <Field name="properties" value={propertyCount(original.properties, t)} />
@@ -179,7 +210,7 @@ function ResolvedView({ original, iec }: Resolved) {
           <dl>
             <Field name="semantic_id" value={iec.semantic_id} />
             <Field name="preferred_name" value={iec.preferred_name} />
-            <Field name="definition" value={iec.definition} />
+            <TextField name="definition" value={iec.definition} />
             <Field name="source_of_definition" value={iec.source_of_definition} />
             <Field name="data_type" value={iec.data_type} />
             <Field name="properties" value={propertyCount(iec.properties, t)} />
