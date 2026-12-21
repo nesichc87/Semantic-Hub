@@ -10,7 +10,7 @@ Prototype implementation of the **Semantic Hub** concept described in:
 
 <img width="1491" height="669" alt="image" src="https://github.com/user-attachments/assets/cc3e382a-f274-4ac4-bd37-4bc9de84b12d" />
 
-This repository implements the **Retrieval Service** of the Semantic Hub concept (resolver, REST API and demo page). The Semantic Wikibase and the IDTA Semantic Repository described in the paper are not part of it. The project was started as a private, open project and is not part of a funded project.
+This repository implements the **Retrieval Service** of the Semantic Hub concept (resolver, REST API, source catalog, web frontend and demo page). The Semantic Wikibase and the IDTA Semantic Repository described in the paper are not part of it. The project was started as a private, open project and is not part of a funded project.
 
 The goal is an open and extensible service that resolves semantic identifiers from different semantic dictionaries through one API, keeps their provenance, and also returns them in an IEC 61360-oriented form as used by Concept Descriptions in the **Asset Administration Shell (AAS)**.
 
@@ -24,6 +24,11 @@ The goal is an open and extensible service that resolves semantic identifiers fr
 - **Suggest** matching identifiers for a search term across all sources, ranked across sources (exact, prefix, substring), ignoring case, spaces, underscores and hyphens
 - **Two output formats**: `original` (source-oriented) and `iec61360` (IEC 61360-oriented; not a complete or conformant implementation)
 - **Common internal model** between the sources and the output formats, so a new source reuses the existing formatters and API
+- **Sources as configuration**: generic source types for RDF (Turtle, JSON-LD, RDF/XML), XML Schema and tables (xlsx, csv); a new source needs no source-specific code
+- **Source catalog**: users propose sources (if an admin allows it), admins approve, reject, reload or disable them; a preview checks a location before it is added; shipped seed sources are activated by an admin
+- **Overlap report**: confirmed pairs from equivalences between sources (e.g. QUDT units linked to the SI Reference Point), external references per namespace and candidates with the same name; adding a source with the same location twice needs an explicit confirmation
+- **Web frontend** (React, German and English): search and resolution, sources, adding sources, seed sources, overlaps and settings
+- **User accounts and login**: local accounts; administration pages are only available to admins
 - **Demo page** under `/ui/` (no external dependencies, German and English) and **Swagger UI** under `/docs`, both usable offline
 - **Robust**: a source that cannot be loaded does not break the others (suggestions skip it, resolution returns 503)
 
@@ -75,11 +80,9 @@ No source is active after the first start: an admin activates the shipped seed s
 ## Planned
 
 - QUDT quantity kinds and unit values (e.g. symbol, IEC 61360 code)
-- Units with SI reference (under evaluation, e.g. the BIPM SI Digital Framework)
 - DPPO properties whose domain is a union of classes (`owl:unionOf`)
 - ECLASS, once integration approach and licensing are clarified
-- Review and extension of the IEC 61360-oriented output
-- Persistent caching of source data
+- Review and extension of the IEC 61360-oriented output, using further sources
 - AAS-compatible semantic information
 
 ## Reference

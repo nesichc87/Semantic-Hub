@@ -19,7 +19,7 @@
         "types": ["qudt:Unit"],
         "label": ["rdfs:label"],
         "description": ["qudt:plainTextDescription", "dcterms:description"],
-        "equivalence": ["qudt:exactMatch"],
+        "equivalence": ["qudt:exactMatch", "qudt:siExactMatch"],
         "languages": ["en", null],
         "language_order": "merged",
         "name_from": "label_or_local"
