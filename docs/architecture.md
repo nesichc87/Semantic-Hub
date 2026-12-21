@@ -239,7 +239,7 @@ The catalog in `app/catalog/` holds the generic sources with their configuration
 - Status values: `proposed`, `approved`, `loading`, `active`, `error`, `rejected`, `disabled`.
 - `SourceCatalog.add` validates an entry `{"type": ..., "config": {...}}` with the source factory without loading it and stores it as `proposed`, or with `approved=True` (which needs a license) as `approved` in the same transaction. A source ID that already exists, or a prefix that equals, starts with or is the start of an existing or reserved prefix (e.g. `qudt:` and `qudt:unit:`), raises `CatalogConflictError`.
 - Seed list (`seed.json`): sources shipped as an offer. `activate_seed` copies one into the catalog as `approved` once its license is confirmed; `preselect_seed` activates the sources listed in `SEMANTIC_HUB_SEED_SOURCES` at the first start. Nothing is activated automatically otherwise.
-- Download table (`downloads.json`, `downloads.py`): namespace → file location, with an optional format and license note, for namespaces whose file is not at the namespace URL. It is maintained in the repository (empty for now) and read at start (`app.state.downloads`); a broken file only removes its hits. `find_locations` looks up a namespace exactly in catalog sources, seed sources and the table; only RDF configurations carry a namespace.
+- Download table (`downloads.json`, `downloads.py`): namespace → file location, with an optional format and license note, for namespaces whose file is not at the namespace URL. It is maintained in the repository (currently one entry: schema.org, whose namespace URL returns an HTML page) and read at start (`app.state.downloads`); a broken file only removes its hits. `find_locations` looks up a namespace exactly in catalog sources, seed sources and the table; only RDF configurations carry a namespace.
 - Status changes follow a fixed table: `proposed` → `approved` or `rejected`; `approved` → `loading` or `disabled`; `loading` → `active` or `error`; `active` and `error` → `loading` or `disabled`; `disabled` → `approved`. `rejected` is final. Other changes raise `ValueError`.
 - The source ID and prefix of the built-in mock source (`mock`, `mock:`) are reserved.
 
@@ -307,7 +307,7 @@ Semantic-Hub/
 │   ├── catalog/
 │   │   ├── migrations/             # Alembic migrations, run from code
 │   │   ├── db.py                   # database setup, upgrade and downgrade
-│   │   ├── downloads.json          # shipped download table: namespace → file location (empty for now)
+│   │   ├── downloads.json          # shipped download table: namespace → file location (currently schema.org)
 │   │   ├── downloads.py            # download table: load, look up file locations for a namespace
 │   │   ├── models.py               # tables sources and source_loads, status transitions
 │   │   ├── repository.py           # source catalog with prefix conflict check and load records
