@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { apiFetch } from '../api'
 import { useAuth } from '../auth-context'
 import { failureText, unreachableText } from '../failures'
@@ -76,7 +76,9 @@ function NamespaceRow({ entry }: { entry: ContextNamespace }) {
 function ContextPage() {
   const { user } = useAuth()
   const { t } = useText()
-  const [location, setLocation] = useState('')
+  // The analysed context stays in the address, so that "back" and links show it again.
+  const [params, setParams] = useSearchParams()
+  const [location, setLocation] = useState(() => params.get('location') ?? '')
   const [busy, setBusy] = useState(false)
   const [analysis, setAnalysis] = useState<Analysis | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -103,6 +105,16 @@ function ContextPage() {
     }
   }
 
+  // With a location in the address, the form is submitted once when it opens.
+  const form = useRef<HTMLFormElement>(null)
+  const autoStart = useRef(params.get('location') !== null)
+  useEffect(() => {
+    if (autoStart.current) {
+      autoStart.current = false
+      form.current?.requestSubmit()
+    }
+  }, [])
+
   if (user === null) {
     return (
       <section>
@@ -120,9 +132,11 @@ function ContextPage() {
       <h2>{t('context.title')}</h2>
       <p>{t('context.intro')}</p>
       <form
+        ref={form}
         className="wide"
         onSubmit={(event) => {
           event.preventDefault()
+          setParams({ location: location.trim() }, { replace: true })
           void analyse()
         }}
       >

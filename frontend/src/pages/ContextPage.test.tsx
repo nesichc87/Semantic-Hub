@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import { ALICE, jsonResponse, renderAt, requestTo } from '../test-utils'
+import { ALICE, callsTo, jsonResponse, renderAt, requestTo } from '../test-utils'
 
 afterEach(() => {
   cleanup()
@@ -134,4 +134,25 @@ test('shows why a context could not be analysed', async () => {
   await analyse(() => jsonResponse(422, { detail: 'Data is not a JSON-LD context' }))
   const alert = await screen.findByRole('alert')
   expect(alert.textContent).toContain('Data is not a JSON-LD context')
+})
+
+
+
+test('analyses the context given in the address', async () => {
+  renderAt(`/sources/context?location=${encodeURIComponent(CONTEXT_LOCATION)}`, {
+    '/api/auth/me': ALICE,
+    '/api/sources/context': () => jsonResponse(200, ANALYSIS),
+  })
+  await rowOf('https://schema.org/')
+  expect(JSON.parse(String(requestTo('/api/sources/context')?.body))).toEqual({
+    location: CONTEXT_LOCATION,
+  })
+  const input = screen.getByRole('textbox', { name: 'Location of the context' }) as HTMLInputElement
+  expect(input.value).toBe(CONTEXT_LOCATION)
+})
+
+test('starts no analysis without a location in the address', async () => {
+  renderAt('/sources/context', { '/api/auth/me': ALICE })
+  await screen.findByRole('textbox', { name: 'Location of the context' })
+  expect(callsTo('/api/sources/context')).toBe(0)
 })
