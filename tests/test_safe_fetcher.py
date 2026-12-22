@@ -8,6 +8,7 @@ import pytest
 from app.fetch.safe_fetcher import (
     BlockedAddressError,
     FetchError,
+    HTMLPageError,
     SafeFetcher,
     check_url,
     is_allowed_address,
@@ -113,7 +114,9 @@ def server():
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             state.requests.append((self.path, dict(self.headers)))
-            status, headers, body = state.routes.get(self.path, (404, {}, b"not found"))
+            route = state.routes.get(self.path, (404, {}, b"not found"))
+            # A route can be a function of the request headers (content negotiation).
+            status, headers, body = route(dict(self.headers)) if callable(route) else route
             self.send_response(status)
             for name, value in headers.items():
                 self.send_header(name, value)
@@ -322,3 +325,63 @@ def test_fetch_reports_content_type_of_redirect_target(server):
     result = local_fetcher().fetch(f"http://data.example:{server.port}/old")
 
     assert result.content_type == "application/ld+json"
+
+
+HTML = (200, {"Content-Type": "text/html"}, b"<html></html>")
+JSONLD = (200, {"Content-Type": "application/ld+json"}, b"{}")
+
+
+def only_for(accept: str, answer):
+    """Route like a server that sends data only if Accept is exactly one type, else HTML."""
+    return lambda headers: answer if headers.get("Accept") == accept else HTML
+
+
+def test_html_page_error_is_fetch_error():
+    assert issubclass(HTMLPageError, FetchError)
+
+
+def test_html_answer_is_retried_with_only_the_type_of_the_format(server):
+    server.routes["/vocab"] = only_for("application/ld+json", JSONLD)
+
+    result = local_fetcher().fetch(f"http://data.example:{server.port}/vocab", "json-ld")
+
+    assert result.content_type == "application/ld+json"
+    assert [headers["Accept"] for _, headers in server.requests][1:] == ["application/ld+json"]
+
+
+def test_html_answer_without_format_is_retried_with_each_rdf_type(server):
+    server.routes["/vocab"] = only_for("application/ld+json", JSONLD)
+
+    result = local_fetcher().fetch(f"http://data.example:{server.port}/vocab")
+
+    assert result.content_type == "application/ld+json"
+    assert [headers["Accept"] for _, headers in server.requests][1:] == [
+        "text/turtle",
+        "application/ld+json",
+    ]
+
+
+def test_html_after_all_retries_is_html_page_error(server):
+    server.routes["/page"] = HTML
+
+    with pytest.raises(HTMLPageError, match="HTML page instead of data"):
+        local_fetcher().fetch(f"http://data.example:{server.port}/page")
+
+    assert len(server.requests) == 4
+
+
+def test_html_answer_for_formats_without_negotiation_is_not_retried(server):
+    server.routes["/page"] = HTML
+
+    with pytest.raises(HTMLPageError):
+        local_fetcher().fetch(f"http://data.example:{server.port}/page", "csv")
+
+    assert len(server.requests) == 1
+
+
+def test_other_errors_are_not_retried(server):
+    with pytest.raises(FetchError) as info:
+        local_fetcher().fetch(f"http://data.example:{server.port}/missing", "json-ld")
+
+    assert not isinstance(info.value, HTMLPageError)
+    assert len(server.requests) == 1

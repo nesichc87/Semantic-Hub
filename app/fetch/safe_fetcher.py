@@ -34,6 +34,10 @@ class BlockedAddressError(FetchError):
     """The URL or one of the addresses of its host is not allowed."""
 
 
+class HTMLPageError(FetchError):
+    """The server answered with an HTML page instead of data."""
+
+
 def check_url(url: str) -> tuple[str, str, int]:
     """Return scheme, host and port of an allowed URL, else raise BlockedAddressError."""
     parts = urlsplit(url)
@@ -102,6 +106,16 @@ ACCEPT_ANY = (
     "text/turtle, application/ld+json;q=0.9, application/rdf+xml;q=0.8, "
     "application/xml;q=0.5, */*;q=0.1"
 )
+
+# Some servers send data only if Accept names exactly one type and answer
+# with an HTML page otherwise. After an HTML page, the request is repeated
+# with one type at a time; other formats are not negotiated.
+SINGLE_ACCEPT = {
+    "turtle": ["text/turtle"],
+    "json-ld": ["application/ld+json"],
+    "xml": ["application/rdf+xml"],
+}
+SINGLE_ACCEPT_ANY = ["text/turtle", "application/ld+json", "application/rdf+xml"]
 
 USER_AGENT = "Semantic-Hub/0.2"
 
@@ -172,18 +186,34 @@ class SafeFetcher:
         return self.fetch(location, fmt).body
 
     def fetch(self, location: str, fmt: str | None = None) -> FetchResult:
-        """Fetch a resource; without a format, all RDF formats are accepted."""
+        """Fetch a resource; without a format, all RDF formats are accepted.
+
+        After an HTML page, the request is repeated with one media type at a
+        time (see ``SINGLE_ACCEPT``). All attempts share the total time limit.
+        """
         deadline = self._clock() + self._total_timeout
+        first = ACCEPT_ANY if fmt is None else ACCEPT.get(fmt, "*/*")
+        retries = SINGLE_ACCEPT_ANY if fmt is None else SINGLE_ACCEPT.get(fmt, [])
+        error: HTMLPageError | None = None
+        for accept in [first, *retries]:
+            try:
+                return self._fetch_with(location, accept, deadline)
+            except HTMLPageError as exc:
+                error = exc
+        raise error
+
+    def _fetch_with(self, location: str, accept: str, deadline: float) -> FetchResult:
+        """Fetch with one Accept header, following redirects."""
         url = location
         for _ in range(self._max_redirects + 1):
-            redirect, body, content_type = self._get(url, fmt, deadline)
+            redirect, body, content_type = self._get(url, accept, deadline)
             if redirect is None:
                 return FetchResult(body, content_type)
             # Every redirect target is checked like a new URL in the next round.
             url = urljoin(url, redirect)
         raise FetchError(f"More than {self._max_redirects} redirects: {location}")
 
-    def _get(self, url: str, fmt: str | None, deadline: float) -> tuple[str | None, bytes, str]:
+    def _get(self, url: str, accept: str, deadline: float) -> tuple[str | None, bytes, str]:
         """One request. Returns the redirect target (or None), the body and the content type."""
         self._check_deadline(deadline, url)
         scheme, host, port = check_url(url)
@@ -193,7 +223,6 @@ class SafeFetcher:
         target = parts.path or "/"
         if parts.query:
             target += "?" + parts.query
-        accept = ACCEPT_ANY if fmt is None else ACCEPT.get(fmt, "*/*")
         headers = {"Accept": accept, "User-Agent": USER_AGENT}
 
         connection = self._connect(scheme, host, port, addresses)
@@ -209,7 +238,7 @@ class SafeFetcher:
                 raise FetchError(f"HTTP {response.status} for {url}")
             content_type = (response.getheader("Content-Type") or "").split(";", 1)[0].strip().lower()
             if content_type in HTML_TYPES:
-                raise FetchError(f"HTML page instead of data: {url}")
+                raise HTMLPageError(f"HTML page instead of data: {url}")
             return None, self._read_limited(response, url, deadline), content_type
         except (OSError, http.client.HTTPException) as exc:
             raise FetchError(f"Fetching failed: {url}") from exc
