@@ -223,7 +223,7 @@ External content for the generic source types is loaded through two building blo
 - The host name is resolved, and every address must be globally reachable unicast (no loopback, private, link-local, shared, multicast or reserved addresses). The connection then goes to a checked address, so a second DNS lookup cannot lead to an internal address; the host name is kept for the `Host` header and, with HTTPS, for SNI and the certificate check.
 - Redirects are followed manually (at most 5), and every target is checked like a new URL.
 - Limits: 50 MB per response (checked while reading), 30 s per connection or read step, 120 s in total including redirects.
-- HTML pages (`text/html`, `application/xhtml+xml`) are rejected; other content types are accepted.
+- HTML pages (`text/html`, `application/xhtml+xml`) are rejected; other content types are accepted. Some servers send data only if `Accept` names exactly one media type and an HTML page otherwise (e.g. `https://vocabulary.uncefact.org/untp/`, checked in December 2026). After an HTML page, the request is therefore repeated with one media type at a time: the type of the format (`turtle`, `json-ld`, `xml`), or, without a format, `text/turtle`, `application/ld+json` and `application/rdf+xml` in turn. Each attempt is checked like a new request and all attempts share the total time limit; other errors are not repeated (`HTMLPageError`).
 - Errors raise `FetchError` (a `RuntimeError`, reported as an unavailable source); disallowed URLs or addresses raise its subclass `BlockedAddressError`.
 - Proxies are not supported.
 - `fetch(location, format=None)` returns the body together with the content type (`FetchResult`); without a format it accepts all RDF formats. The source preview uses it to detect the format.
