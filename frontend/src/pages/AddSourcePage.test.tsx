@@ -1155,3 +1155,30 @@ test('asks in German to confirm approving right away with a used location', asyn
   )
   expect(within(propose).getByRole('checkbox', { name: 'Gleichen Ort trotzdem verwenden' })).toBeDefined()
 })
+
+
+test('starts the preview for a location given in the address', async () => {
+  renderAt(`/sources/new?location=${encodeURIComponent(DPPO_LOCATION)}&format=turtle`, {
+    '/api/auth/me': ALICE,
+    '/api/sources/preview': () => jsonResponse(200, PREVIEW),
+  })
+  const request = await previewRequest()
+  expect(JSON.parse(String(request?.body))).toEqual({ location: DPPO_LOCATION, format: 'turtle' })
+  expect(await screen.findByText('dpp-core:Component')).toBeTruthy()
+  expect(valueOf(screen.getByRole('main'), 'Location')).toBe(DPPO_LOCATION)
+  expect(valueOf(screen.getByRole('main'), 'Format')).toBe('turtle')
+})
+
+test('ignores an unknown format given in the address', async () => {
+  renderAt(`/sources/new?location=${encodeURIComponent(DPPO_LOCATION)}&format=html`, {
+    '/api/auth/me': ALICE,
+    '/api/sources/preview': () => jsonResponse(200, PREVIEW),
+  })
+  const request = await previewRequest()
+  expect(JSON.parse(String(request?.body))).toEqual({ location: DPPO_LOCATION })
+})
+
+test('starts no preview without a location in the address', async () => {
+  await openForm({ '/api/sources/preview': () => jsonResponse(200, PREVIEW) })
+  expect(callsTo('/api/sources/preview')).toBe(0)
+})

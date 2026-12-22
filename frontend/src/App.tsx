@@ -4,6 +4,7 @@ import LanguageProvider from './LanguageProvider'
 import LanguageSwitch from './components/LanguageSwitch'
 import UserStatus from './components/UserStatus'
 import AddSourcePage from './pages/AddSourcePage'
+import ContextPage from './pages/ContextPage'
 import LoginPage from './pages/LoginPage'
 import OverlapsPage from './pages/OverlapsPage'
 import SearchPage from './pages/SearchPage'
@@ -30,6 +31,7 @@ function App() {
             <Route path="/" element={<SearchPage />} />
             <Route path="/sources" element={<SourcesPage />} />
             <Route path="/sources/new" element={<AddSourcePage />} />
+            <Route path="/sources/context" element={<ContextPage />} />
             <Route path="/sources/:id" element={<SourceDetailPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/seed-sources" element={<SeedSourcesPage />} />

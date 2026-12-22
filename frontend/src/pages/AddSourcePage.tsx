@@ -1,5 +1,5 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { apiFetch } from '../api'
 import { useAuth, type AuthState } from '../auth-context'
 import { OverlapResult, type OverlapReport } from '../components/OverlapResult'
@@ -510,10 +510,17 @@ function ProposeSource({ preview, busy }: { preview: Preview; busy: boolean }) {
   )
 }
 
+/** A known format from the address, else automatic detection. */
+function knownFormat(value: string | null) {
+  return FORMATS.some(([known]) => known === value) ? (value as string) : ''
+}
+
 function PreviewForm() {
   const { t } = useText()
-  const [location, setLocation] = useState('')
-  const [format, setFormat] = useState('')
+  // A location and format in the address (e.g. from the context page) fill the form.
+  const [params] = useSearchParams()
+  const [location, setLocation] = useState(() => params.get('location') ?? '')
+  const [format, setFormat] = useState(() => knownFormat(params.get('format')))
   const [sourceId, setSourceId] = useState('')
   const [prefix, setPrefix] = useState('')
   const [busy, setBusy] = useState(false)
@@ -550,9 +557,20 @@ function PreviewForm() {
     }
   }
 
+  // With a location in the address, the form is submitted once when it opens.
+  const form = useRef<HTMLFormElement>(null)
+  const autoStart = useRef(params.get('location') !== null)
+  useEffect(() => {
+    if (autoStart.current) {
+      autoStart.current = false
+      form.current?.requestSubmit()
+    }
+  }, [])
+
   return (
     <>
       <form
+        ref={form}
         className="wide"
         onSubmit={(event) => {
           event.preventDefault()

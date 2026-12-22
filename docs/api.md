@@ -219,7 +219,7 @@ The suggestion is a starting point: types, label and description predicates and 
 
 #### Context analysis
 
-`POST /api/sources/context` lists the namespaces a JSON-LD context refers to and where their files can be fetched; nothing is stored. It is allowed for the same callers as the preview. The body is `{"location": "..."}`. The context is fetched like a preview location and read as plain JSON; imported contexts are listed but not fetched.
+`POST /api/sources/context` lists the namespaces a JSON-LD context refers to and where their files can be fetched; nothing is stored. It is allowed for the same callers as the preview. The body is `{"location": "..."}`. The context is fetched like a preview location and read as plain JSON; imported contexts are listed but not fetched. The web application shows it on the page "From context" (see [Development](development.md#frontend)).
 
 The response (`200`) has the form `{"namespaces": [{"namespace": "https://schema.org/", "prefix": "schema", "references": 36, "hits": [], "try_preview": true}], "imports": [], "warnings": []}`:
 
