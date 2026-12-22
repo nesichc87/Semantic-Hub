@@ -167,3 +167,102 @@ test('tells other users in German that only admins can see the report', async ()
   fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
   expect(await screen.findByText('Nur Admins können den Überschneidungsbericht sehen.')).toBeDefined()
 })
+
+/** 21 pairs of other sources in front of the pairs of "si", so that these are not listed at first. */
+const MANY = {
+  confirmed: [
+    { source_a: 'dppo', a: 'dppo:Unit', source_b: 'vec', b: 'vec:Unit' },
+    { source_a: 'qudt', a: 'qudt:unit:A', source_b: 'si', b: 'si:ampere' },
+  ],
+  external: [{ namespace: 'http://example.org/units/', references: 2 }],
+  candidates: [
+    ...Array.from({ length: 21 }, (_, index) => ({
+      name: `part ${index}`,
+      source_a: 'kbl',
+      a: `kbl:P${index}`,
+      source_b: 'vec',
+      b: `vec:P${index}`,
+    })),
+    { name: 'gram', source_a: 'qudt', a: 'qudt:unit:GM', source_b: 'si', b: 'si:gram' },
+  ],
+  skipped: [{ source: 'mock', reason: 'unsupported' }],
+}
+
+/** The select field for the source, once the report is shown. */
+async function sourceFilter(label = 'Source'): Promise<HTMLSelectElement> {
+  return (await screen.findByLabelText(label)) as HTMLSelectElement
+}
+
+test('offers every source that has overlaps as a filter', async () => {
+  renderAt('/overlaps', { '/api/auth/me': ALICE, '/api/overlaps': () => jsonResponse(200, MANY) })
+  const filter = await sourceFilter()
+  expect(filter.value).toBe('')
+  expect(Array.from(filter.options, (option) => option.text)).toEqual([
+    'All sources',
+    'dppo',
+    'kbl',
+    'qudt',
+    'si',
+    'vec',
+  ])
+})
+
+test('lists only the overlaps of the chosen source, without a new request', async () => {
+  renderAt('/overlaps', { '/api/auth/me': ALICE, '/api/overlaps': () => jsonResponse(200, MANY) })
+  const filter = await sourceFilter()
+  expect(screen.queryByText('si:gram')).toBeNull()
+  fireEvent.change(filter, { target: { value: 'si' } })
+  expect(firstRow('Confirmed overlaps')).toEqual(['si:ampere', 'qudt', 'qudt:unit:A'])
+  expect(firstRow('Candidates')).toEqual(['gram', 'si:gram', 'qudt', 'qudt:unit:GM'])
+  expect(screen.queryByText('kbl:P0')).toBeNull()
+  expect(screen.queryByText('and 2 more')).toBeNull()
+  expect(callsTo('/api/overlaps')).toBe(1)
+})
+
+test('shows external namespaces only for all sources', async () => {
+  renderAt('/overlaps', { '/api/auth/me': ALICE, '/api/overlaps': () => jsonResponse(200, MANY) })
+  const filter = await sourceFilter()
+  fireEvent.change(filter, { target: { value: 'si' } })
+  expect(screen.queryByRole('table', { name: 'External namespaces' })).toBeNull()
+  fireEvent.change(filter, { target: { value: '' } })
+  expect(screen.getByRole('table', { name: 'External namespaces' })).toBeDefined()
+  expect(screen.getByText('and 2 more')).toBeDefined()
+})
+
+test('keeps the chosen source when the overlaps are checked again', async () => {
+  const next = { ...MANY, confirmed: [{ source_a: 'qudt', a: 'qudt:unit:M', source_b: 'si', b: 'si:metre' }] }
+  renderAt('/overlaps', {
+    '/api/auth/me': ALICE,
+    '/api/overlaps': inTurn(
+      () => jsonResponse(200, MANY),
+      () => jsonResponse(200, next),
+    ),
+  })
+  fireEvent.change(await sourceFilter(), { target: { value: 'si' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
+  await screen.findByText('si:metre')
+  expect((await sourceFilter()).value).toBe('si')
+  expect(firstRow('Confirmed overlaps')).toEqual(['si:metre', 'qudt', 'qudt:unit:M'])
+})
+
+test('shows all sources when the chosen source has no overlaps any more', async () => {
+  renderAt('/overlaps', {
+    '/api/auth/me': ALICE,
+    '/api/overlaps': inTurn(
+      () => jsonResponse(200, MANY),
+      () => jsonResponse(200, REPORT),
+    ),
+  })
+  fireEvent.change(await sourceFilter(), { target: { value: 'si' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
+  await screen.findByText('qudt2:M')
+  expect((await sourceFilter()).value).toBe('')
+  expect(firstRow('Confirmed overlaps')).toEqual(['qudt2', 'qudt2:M', 'ucum', 'ucum:m'])
+})
+
+test('offers the source filter in German', async () => {
+  renderAt('/overlaps', { '/api/auth/me': ALICE, '/api/overlaps': () => jsonResponse(200, MANY) })
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  const filter = await sourceFilter('Quelle')
+  expect(filter.options[0].text).toBe('Alle Quellen')
+})
