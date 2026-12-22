@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { apiFetch } from '../api'
 import { useAuth, type AuthState } from '../auth-context'
-import { OverlapResult, type OverlapReport } from '../components/OverlapResult'
+import { OverlapResult, type OverlapPair, type OverlapReport } from '../components/OverlapResult'
 import { useText } from '../language-context'
 
 type ReportResult = { kind: 'error' } | { kind: 'loaded'; report: OverlapReport }
@@ -13,6 +13,57 @@ interface Loaded {
   user: AuthState
   version: number
   result: ReportResult
+}
+
+/** The sources that occur in the pairs of a report, sorted. */
+function pairedSources(report: OverlapReport): string[] {
+  const pairs = [...report.confirmed, ...report.candidates]
+  return [...new Set(pairs.flatMap((pair) => [pair.source_a, pair.source_b]))].sort()
+}
+
+/**
+ * The part of a report that belongs to one source. External references are
+ * counted over all sources and cannot be assigned to one, so they are left out.
+ */
+function reportOf(report: OverlapReport, sourceId: string): OverlapReport {
+  const belongs = (pair: OverlapPair) => pair.source_a === sourceId || pair.source_b === sourceId
+  return {
+    ...report,
+    confirmed: report.confirmed.filter(belongs),
+    candidates: report.candidates.filter(belongs),
+    external: [],
+  }
+}
+
+/** A report with a filter for one source; "" stands for all sources. */
+function FilteredReport({ report }: { report: OverlapReport }) {
+  const { t } = useText()
+  const [chosen, setChosen] = useState('')
+  const sources = pairedSources(report)
+  // After checking again, the chosen source may have no overlaps any more.
+  const sourceId = sources.includes(chosen) ? chosen : ''
+  return (
+    <>
+      {sources.length > 0 && (
+        <label>
+          {t('overlaps.source')}
+          <select name="source" value={sourceId} onChange={(event) => setChosen(event.target.value)}>
+            <option value="">{t('overlaps.allSources')}</option>
+            {sources.map((id) => (
+              <option key={id} value={id}>
+                {id}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {sourceId === '' ? (
+        <OverlapResult report={report} />
+      ) : (
+        <OverlapResult report={reportOf(report, sourceId)} sourceId={sourceId} />
+      )}
+    </>
+  )
 }
 
 /** The overlap report of all registered sources (GET /api/overlaps, admins only). */
@@ -76,7 +127,7 @@ function OverlapsPage() {
       )}
       {isAdmin && checking && <p>{t('overlaps.checking')}</p>}
       {isAdmin && state.kind === 'error' && <p role="alert">{t('overlaps.error')}</p>}
-      {isAdmin && state.kind === 'loaded' && <OverlapResult report={state.report} />}
+      {isAdmin && state.kind === 'loaded' && <FilteredReport report={state.report} />}
     </section>
   )
 }
