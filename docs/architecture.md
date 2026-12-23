@@ -159,7 +159,7 @@ The sources are kept in an immutable tuple. A change builds a new tuple under a 
 
 The Registry uses `can_resolve()` to determine which source is able to resolve a given semantic identifier. If several sources can, the first one in registration order is used.
 
-For suggestions, the Registry asks every registered source for ranked suggestions (`suggest_ranked`, pairs of rank and identifier) and orders them across sources by rank (exact, prefix, substring, see `app/sources/ranking.py`), then alphabetically by identifier. The default `suggest_ranked` of `SemanticSource` gives every result of `suggest` the rank `UNRANKED`; such results come last, in registration order of the sources and in the order each source returned them. The generic source types report ranks, so all real sources do; only the built-in mock source does not.
+For suggestions, the Registry asks every registered source for ranked suggestions (`suggest_ranked`, pairs of rank and identifier) and orders them across sources by rank (exact, prefix, substring, see `app/sources/ranking.py`), then alphabetically by identifier. Properties get the rank of their match plus `PROPERTY_OFFSET`, so they come after all matching concepts (see [ADR 0022](adr/0022-properties-as-resolvable-terms.md)). The default `suggest_ranked` of `SemanticSource` gives every result of `suggest` the rank `UNRANKED`; such results come last, in registration order of the sources and in the order each source returned them. The generic source types report ranks, so all real sources do; only the built-in mock source does not.
 
 If a source fails (e.g. because its source data cannot be loaded), it is skipped and a warning with its source ID is logged, so the suggestions of the other sources are still returned.
 
@@ -193,6 +193,8 @@ Output fields per concept and property:
 | `data_type` | mapped IEC 61360 data type, or `null` |
 | `unit` | unit, if available |
 | `source_of_definition` | source from the provenance, if available |
+
+A property resolved on its own is returned in the same model as a concept, with the data type of the property and without `properties`.
 
 Concepts additionally contain their `properties` and a `data_type`. The concept's `data_type` is set for value types (e.g. KBL simple types, using their base type) and is `null` for concepts that are described by properties (e.g. KBL complex types, VEC and DPPO classes). It is mapped with the same rules as property data types.
 
@@ -263,7 +265,7 @@ The context analysis (`POST /api/sources/context`, see [REST API](api.md#context
 
 ## Overlap report
 
-`app/registry/overlaps.py` builds the report as a pure function `overlap_report(sources, candidate=None)` over pairs of source ID and source, usually `SemanticRegistry.sources()`. A source is compared if it offers `names()` (names per semantic identifier: labels in the configured languages or else the short name for RDF, the name column for tables, the type name for XSD) and `find(reference)` (the semantic identifier of the concept a full IRI or an identifier refers to, exact like `resolve`); `equivalents()` is optional. Equivalence targets that another compared source finds are confirmed; targets that no compared source finds count as external per namespace (`namespace_of`: an IRI up to its last `/` or `#`, an identifier up to its first `:`). Names are compared after the normalization of suggestions (`_normalize` in `ranking.py`). Sources without these methods (the built-in mock source) are skipped as `unsupported`, sources that fail to load as `failed` (logged).
+`app/registry/overlaps.py` builds the report as a pure function `overlap_report(sources, candidate=None)` over pairs of source ID and source, usually `SemanticRegistry.sources()`. A source is compared if it offers `names()` (names per semantic identifier: labels in the configured languages or else the short name for RDF, the name column for tables, the type name for XSD) and `find(reference)` (the semantic identifier of the concept or property a full IRI or an identifier refers to, exact like `resolve`; `names()` leaves properties out, so they are no candidates); `equivalents()` is optional. Equivalence targets that another compared source finds are confirmed; targets that no compared source finds count as external per namespace (`namespace_of`: an IRI up to its last `/` or `#`, an identifier up to its first `:`). Names are compared after the normalization of suggestions (`_normalize` in `ranking.py`). Sources without these methods (the built-in mock source) are skipped as `unsupported`, sources that fail to load as `failed` (logged).
 
 The endpoints in `app/api/routes/overlaps.py` (see [REST API](api.md#overlap-report)) take the registry from `app.state.registry`. With a candidate, only pairs with it are reported, and the other sources look for their targets only in the candidate. A candidate that is not registered is built with `create_source` and loaded before the report, so that its errors are answered with 422 instead of being skipped. The preview does not include overlaps, so it stays fast.
 
