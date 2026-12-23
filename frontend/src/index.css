@@ -62,6 +62,8 @@ header h1 { margin: 0; font-family: var(--font-display); font-weight: 650; font-
 header nav { order: 1; flex-basis: 100%; display: flex; gap: 20px; }
 header > div { display: flex; align-items: center; gap: 12px; }
 header > div:first-of-type { margin-left: auto; }
+header > a { margin-left: auto; }
+header > a + div:first-of-type { margin-left: 0; }
 
 a { color: var(--accent); text-decoration: none; }
 
