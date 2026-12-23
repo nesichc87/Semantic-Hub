@@ -210,7 +210,7 @@ test('explains null values', async () => {
   clickResolve()
   expect(
     await screen.findByText(
-      'null: the source does not give this value, or it cannot be mapped unambiguously; the hub does not guess.',
+      'null: the source does not give this value, it cannot be mapped unambiguously, or it does not apply (e.g. a unit has no data type); the hub does not guess.',
     ),
   ).toBeDefined()
 })
@@ -633,7 +633,7 @@ test('shows the search form and a resolved term in German', async () => {
   expect(screen.getByText('Quelle:')).toBeDefined()
   expect(
     screen.getByText(
-      'null: Die Quelle liefert diesen Wert nicht, oder er lässt sich nicht eindeutig zuordnen; der Hub rät nicht.',
+      'null: Die Quelle liefert diesen Wert nicht, er lässt sich nicht eindeutig zuordnen oder er passt nicht zu diesem Begriff (z. B. hat eine Einheit keinen Datentyp); der Hub rät nicht.',
     ),
   ).toBeDefined()
   expect(screen.getByRole('columnheader', { name: 'data_type (Quelle)' })).toBeDefined()

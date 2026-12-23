@@ -85,11 +85,13 @@ table.overview { width: auto; min-width: 360px; }
 table.overview th { padding-right: 32px; }
 .code { font-family: var(--font-mono); font-size: 0.9em; white-space: nowrap; }
 td.code:last-child { white-space: normal; overflow-wrap: anywhere; }
+table.sources .code { white-space: normal; overflow-wrap: anywhere; min-width: calc(12ch + 32px); }
 
 /* Forms */
 form { display: grid; gap: 14px; max-width: 360px; }
 form.wide { max-width: 720px; }
 form table { margin-bottom: 0; }
+form + table { margin-top: 24px; }
 label { display: grid; gap: 4px; font-weight: 600; }
 input, select { font: inherit; font-weight: 400; padding: 8px 10px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
 input[type="checkbox"] { width: 1.1em; height: 1.1em; margin: 0; padding: 0; accent-color: var(--accent); }

@@ -76,7 +76,7 @@ function SourcesPage() {
         </>
       )}
       {state.kind === 'loaded' && state.sources.length > 0 && (
-        <table>
+        <table className="sources">
           <thead>
             <tr>
               <th>{t('sources.headerId')}</th>
