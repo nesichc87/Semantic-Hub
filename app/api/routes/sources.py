@@ -23,6 +23,7 @@ from app.auth.dependencies import (
     require_user,
 )
 from app.auth.sessions import ActiveSession
+from app.catalog.models import DELETABLE_STATUSES
 from app.catalog.repository import CatalogConflictError, SourceCatalog, SourceRecord
 from app.catalog.seed import SeedSource, activate_seed
 from app.catalog.worker import LOADABLE_STATUSES, SourceWorker
@@ -595,6 +596,39 @@ def disable_source(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     worker.remove(source_id)
     return record
+
+
+@router.delete("/{source_id}", status_code=204)
+def delete_source(
+    source_id: str,
+    _admin: ActiveSession = Depends(require_admin),
+    catalog: SourceCatalog = Depends(get_catalog),
+    worker: SourceWorker = Depends(get_worker),
+) -> None:
+    """Delete a disabled or rejected source with its load attempts and cached files.
+
+    The files are removed first: if that fails, the source is kept, so that a
+    source added later with the same ID never gets old data.
+    """
+    record = catalog.get(source_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail=f"Unknown source ID: {source_id}")
+    if record.status not in DELETABLE_STATUSES:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Source '{source_id}' cannot be deleted in status {record.status}",
+        )
+    try:
+        worker.forget(source_id)
+    except OSError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Cached files of source '{source_id}' could not be removed; the source was not deleted",
+        ) from exc
+    try:
+        catalog.delete(source_id)
+    except ValueError as exc:  # changed by another request in the meantime
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 seed_router = APIRouter(prefix="/seed-sources", tags=["Sources"])

@@ -258,6 +258,37 @@ def test_remove_of_unregistered_source_does_nothing(catalog, cache):
     assert "example" not in registry.source_ids()
 
 
+def test_forget_unregisters_source_and_clears_its_cache(catalog, cache):
+    approve(catalog)
+    worker, registry = make_worker(catalog, cache, FakeFetch(turtle("metre")))
+    worker.enqueue("example")
+    worker.process_next()
+
+    worker.forget("example")
+
+    assert "example" not in registry.source_ids()
+    assert cache.get("example", LOCATION) is None
+
+
+def test_source_added_again_after_deletion_loads_new_data(catalog, cache):
+    approve(catalog)
+    fetch = FakeFetch(turtle("old"))
+    worker, registry = make_worker(catalog, cache, fetch)
+    worker.enqueue("example")
+    worker.process_next()
+    catalog.set_status("example", "disabled")
+
+    worker.forget("example")
+    catalog.delete("example")
+    fetch.data = turtle("new")
+    approve(catalog)
+    worker.enqueue("example")
+    worker.process_next()
+
+    assert registry.get_source("ex:Metre").resolve("ex:Metre").name == "new"
+    assert len(fetch.calls) == 2
+
+
 def test_loaded_source_resolves_with_catalog_provenance(catalog, cache):
     catalog.add(ENTRY, license="CC BY 4.0")
     catalog.set_status("example", "approved")
