@@ -103,3 +103,33 @@ def test_only_data_and_metadata_files_inside_source_folder(tmp_path):
     assert files == [f"qudt/{key}.data", f"qudt/{key}.json"]
     metadata = json.loads((tmp_path / "qudt" / f"{key}.json").read_text(encoding="utf-8"))
     assert metadata["location"] == LOCATION
+
+
+def test_clear_removes_all_files_of_one_source(tmp_path):
+    cache = SourceCache(tmp_path)
+    cache.fetcher("a", CountingFetch(b"a1"))("https://example.org/1", "turtle")
+    cache.fetcher("a", CountingFetch(b"a2"))("https://example.org/2", "turtle")
+    cache.fetcher("b", CountingFetch(b"b1"))("https://example.org/1", "turtle")
+
+    cache.clear("a")
+
+    assert not (tmp_path / "a").exists()
+    assert cache.get("b", "https://example.org/1").data == b"b1"
+
+
+def test_clear_without_cached_files_does_nothing(tmp_path):
+    SourceCache(tmp_path).clear("qudt")
+
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("source_id", ["..", "../evil", "", "Upper"])
+def test_clear_ignores_ids_that_are_never_cached(tmp_path, source_id):
+    root = tmp_path / "cache"
+    SourceCache(root).fetcher("qudt", CountingFetch(b"v1"))(LOCATION, "turtle")
+    (tmp_path / "evil").mkdir()
+
+    SourceCache(root).clear(source_id)
+
+    assert SourceCache(root).get("qudt", LOCATION).data == b"v1"
+    assert (tmp_path / "evil").exists()
