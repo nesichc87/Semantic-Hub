@@ -58,7 +58,7 @@ class GenericXSDSource(SemanticSource):
         types = self._get_types()
         xsd_type = types.get(self._to_key(semantic_id))
         if xsd_type is None:
-            raise ValueError(f"Unknown semantic ID: {semantic_id}")
+            return self._resolve_property(semantic_id)
 
         if xsd_type.kind == "simpleType":
             restriction = xsd_type.node.find(_q("restriction"))
@@ -217,6 +217,28 @@ class GenericXSDSource(SemanticSource):
                     )
                 )
         return result
+
+    def _find_property(self, semantic_id: str) -> SemanticProperty | None:
+        """The property "<type ID>:<element name>" of a complex type, own or inherited."""
+        type_id, _, name = semantic_id.rpartition(":")
+        xsd_type = self._types.get(self._to_key(type_id))
+        if xsd_type is None or xsd_type.kind != "complexType":
+            return None
+        return next((prop for prop in self._properties(xsd_type, type_id) if prop.name == name), None)
+
+    def _resolve_property(self, semantic_id: str) -> SemanticConcept:
+        """A property as a concept of its own, with the same values as shown at its type."""
+        prop = self._find_property(semantic_id)
+        if prop is None:
+            raise ValueError(f"Unknown semantic ID: {semantic_id}")
+        return SemanticConcept(
+            semantic_id=prop.semantic_id,
+            source=self.config.id,
+            name=prop.name,
+            description=prop.description,
+            provenance=prop.provenance,
+            data_type=prop.data_type,
+        )
 
     def _hierarchy(self, xsd_type: _XsdType) -> list[_XsdType]:
         """Base type first, derived type last (complexContent/extension)."""

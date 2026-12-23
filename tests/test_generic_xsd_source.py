@@ -84,6 +84,47 @@ def test_simple_type_has_raw_restriction_base():
     assert concept.properties == []
 
 
+@pytest.mark.parametrize(
+    ("semantic_id", "name", "description", "data_type"),
+    [
+        ("m:Base:Id", "Id", None, "xs:ID"),
+        ("m:Wire:Id", "Id", None, "xs:ID"),  # inherited from Base
+        ("m:Wire:Length", "Length", "Length of the wire", "m:LengthValue"),
+    ],
+)
+def test_resolves_properties_of_a_type_as_concepts(semantic_id, name, description, data_type):
+    source = make_source(FakeFetch({LOCATION: MAIN}), documentation=True)
+
+    concept = source.resolve(semantic_id)
+
+    assert concept.semantic_id == semantic_id
+    assert concept.source == "main"
+    assert concept.name == name
+    assert concept.description == description
+    assert concept.data_type == data_type
+    assert concept.properties == []
+    # As at the type: the reference names the type that shows the property.
+    type_id = semantic_id.rpartition(":")[0]
+    assert concept.provenance == {"source": "main", "source_reference": type_id}
+
+
+@pytest.mark.parametrize(
+    "semantic_id",
+    [
+        "m:Wire:length",
+        "m:Wire:Missing",
+        "m:Wire:",
+        "m:Wire:Id:Id",
+        "m:Missing:Id",
+        "m:LengthValue:Id",  # simple types have no properties
+        "m::Id",
+    ],
+)
+def test_unknown_properties_are_not_resolved(semantic_id):
+    with pytest.raises(ValueError):
+        make_source(FakeFetch({LOCATION: MAIN})).resolve(semantic_id)
+
+
 def test_resolve_is_exact_and_can_resolve_checks_prefix():
     source = make_source(FakeFetch({LOCATION: MAIN}))
 
