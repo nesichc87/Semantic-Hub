@@ -12,6 +12,7 @@ Suggestions come from all registered sources. They should be found regardless of
 - Query and search texts are compared after lowercasing and removing spaces, `_` and `-` (decided 2026-12-08).
 - Matches are ranked in three levels: exact, prefix, substring.
 - Each source reports the level of its matches (`suggest_ranked`), because only the source knows which of its texts matched, e.g. a label. Within a level, results are sorted alphabetically by identifier across all sources. Matches without a level come last.
+- Amended 2026-12-23: properties come after all matching concepts, in the same three levels among themselves (see [ADR 0022](0022-properties-as-resolvable-terms.md)).
 
 ## Alternatives considered
 

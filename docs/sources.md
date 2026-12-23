@@ -15,8 +15,8 @@ Semantic identifiers use the form `kbl:<TypeName>` for concepts and `kbl:<TypeNa
 - named simple and complex XSD types
 - complex type inheritance, including inherited elements; inherited elements come first
 - simple types are returned as concepts without properties; the base of their restriction is kept as the concept's `data_type`, one level only (e.g. `kbl:SI_unit_name` → `xs:string`)
-- exact, case-sensitive resolution of type names
-- case-insensitive search of named types for suggestions
+- exact, case-sensitive resolution of type names and of the properties of complex types, own and inherited (e.g. `kbl:Part:Part_number`)
+- case-insensitive search of named types and properties for suggestions
 - source provenance for concepts and properties
 
 **Current limitations:**
@@ -45,12 +45,12 @@ Semantic identifiers use the form `vec:<ClassName>` for concepts. Properties kee
 - definitions from `rdfs:comment` with the language tag `en` or without a tag, for classes and properties; leading and trailing whitespace is removed
 - data types from `rdfs:range`; XSD ranges are normalized to the `xs:` prefix (e.g. `xs:string`)
 - exact, case-sensitive class resolution
-- case-insensitive search of class names for suggestions
+- case-insensitive search of class and property names for suggestions
 - source provenance; for properties, `source_reference` points to the property resource itself
 
 **Current limitations:**
 
-- Only classes can be resolved. Properties, individuals and enumeration values are not resolvable as separate semantic identifiers.
+- Only classes and properties can be resolved. Individuals and enumeration values are not resolvable as separate semantic identifiers.
 - OWL restrictions (e.g. cardinalities) are not evaluated.
 - Object properties have a class as range (e.g. `vec:AliasIdentification`); they are returned with `data_type: null` in the `iec61360` format.
 - If a property has several ranges, the first one (sorted) is used.
@@ -112,13 +112,13 @@ Semantic identifiers use the form `dppo:<module>:<LocalName>`, e.g. `dppo:dpp-co
 - definitions from `rdfs:comment` with the language tag `en` or without a tag, for classes and properties; leading and trailing whitespace is removed
 - data types from `rdfs:range`; XSD ranges are normalized to the `xs:` prefix
 - exact, case-sensitive class resolution
-- case-insensitive search of class names for suggestions
+- case-insensitive search of class and property names for suggestions
 - source provenance; for properties, `source_reference` points to the property resource itself
 
 **Current limitations:**
 
-- Only classes can be resolved.
-- Properties whose domain is a blank node (e.g. `owl:unionOf`) are not included.
+- Only classes and properties can be resolved.
+- Properties whose domain is a blank node (e.g. `owl:unionOf`) are not listed at a class; they can be resolved on their own.
 - IRIs with more path segments (version 0.1 contains an IRI with a version segment, `.../dpp-info/0.1/CompositionInformation`) are neither resolvable nor suggested; as a property range they are returned as the full IRI.
 - Only English or untagged comments are used.
 - In version 0.1, most properties have no `rdfs:range`, so they are returned with `data_type: null`.
@@ -168,7 +168,7 @@ A source can also be defined by configuration only, without source-specific code
 - `name_from`: `label`, `label_or_local` or `local_name`
 - `id_separators`: e.g. `{"/": ":"}` to turn IRI path segments into identifier segments
 - `max_path_segments`: e.g. `2` to accept only IRIs with at most that many path segments after the namespace; deeper IRIs are neither concepts nor shortened to identifiers (DPPO: `<module>/<Name>`, which skips IRIs with a version segment)
-- `properties`: predicates for domain, superclass, range and description, used to collect inherited properties
+- `properties`: predicates for domain, superclass, range and description, used to collect inherited properties. With this option, the properties of the namespace can also be resolved and suggested: every subject typed as `rdf:Property`, `owl:ObjectProperty`, `owl:DatatypeProperty` or `owl:AnnotationProperty` or with a domain. If a concept has the same identifier, the concept is returned.
 - `compact`: short forms for IRIs of other namespaces, e.g. XSD to `xs:`
 - `equivalence`, `code_links`: equivalences to other sources, e.g. `owl:sameAs`, or literal codes such as `qudt:ucumCode "m"` to `ucum:m`
 - `unit`: predicates for the values of units of measurement (`symbol`, `quantity_kind`, `specific_unit_id`) and a fixed `classification_system` that names the system of `specific_unit_id`. A value is used only if the predicates give exactly one value for a concept, the classification system only together with an ID. With `unit`, every concept of the source is a unit; without it, `unit` is `null`.
@@ -198,7 +198,7 @@ An XML Schema can also be added by configuration only. The generic XSD source ty
 
 **Behaviour:**
 
-- Complex types list their elements as properties, including elements inherited via `complexContent/extension`; inherited properties come first. Property identifiers have the form `<type id>:<element name>`, as for KBL. Elements without a name (`ref=...`) are skipped.
+- Complex types list their elements as properties, including elements inherited via `complexContent/extension`; inherited properties come first. Property identifiers have the form `<type id>:<element name>`, as for KBL, and can be resolved and suggested; the provenance names the type. Elements without a name (`ref=...`) are skipped.
 - Simple types report the base of their restriction as data type, one level only.
 - Type names are kept as written in the schema (e.g. `xs:string`).
 - XML is parsed with defusedxml; documents with a DTD are rejected. Invalid or forbidden documents are reported as an unavailable source.

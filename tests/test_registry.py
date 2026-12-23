@@ -2,7 +2,7 @@ import pytest
 
 from app.registry.registry import SemanticRegistry
 from app.sources.base import SemanticSource
-from app.sources.ranking import EXACT, PREFIX, SUBSTRING
+from app.sources.ranking import EXACT, PREFIX, SUBSTRING, rank_scored
 
 
 class FakeSource(SemanticSource):
@@ -192,3 +192,12 @@ def test_suggest_orders_across_sources_by_rank_then_id_and_keeps_unranked_last()
         "c:first",
         "d:only",
     ]
+
+
+def test_suggest_orders_properties_after_the_concepts_of_all_sources():
+    registry = SemanticRegistry()
+    registry.register("a", RankedSource(rank_scored("metre", {}, {"a:metre": ["metre"]})))
+    registry.register("b", FakeSource(["b:unranked"]))
+    registry.register("c", RankedSource(rank_scored("metre", {"c:Millimetre": ["Millimetre"]})))
+
+    assert registry.suggest("metre") == ["c:Millimetre", "a:metre", "b:unranked"]

@@ -1,6 +1,7 @@
 import pytest
 
 from app.models.semantic import SemanticUnit
+from app.registry.overlaps import overlap_report
 from app.sources.generic.config_schema import RDFSourceConfig
 from app.sources.generic.rdf import GenericRDFSource
 from app.sources.ranking import EXACT, SUBSTRING
@@ -358,6 +359,118 @@ def test_properties_inherited_first_with_compacted_ids_and_types():
     assert properties[0].unit is None
     assert properties[0].provenance == {"source": "example", "source_reference": "ex:number"}
 
+
+PROPERTY_CONCEPTS_TTL = b"""
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix ex: <https://example.org/vocab/> .
+
+ex:Item a owl:Class ; rdfs:label "Item"@en .
+
+ex:number rdfs:domain ex:Item ; rdfs:range xsd:string ;
+    rdfs:comment "Number."@en .
+ex:plain a rdf:Property .
+ex:object a owl:ObjectProperty ; rdfs:range ex:Item .
+ex:datatype a owl:DatatypeProperty ; rdfs:range xsd:string .
+ex:annotation a owl:AnnotationProperty .
+ex:individual a ex:Item .
+"""
+
+PROPERTY_PREDICATES = {
+    "domain": "rdfs:domain",
+    "superclass": "rdfs:subClassOf",
+    "range": "rdfs:range",
+    "description": "rdfs:comment",
+}
+
+
+def property_source(data=PROPERTY_CONCEPTS_TTL, **overrides):
+    return make_source(
+        FakeFetch(data),
+        **{
+            "prefixes": {
+                "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+                "owl": "http://www.w3.org/2002/07/owl#",
+            },
+            "types": ["owl:Class"],
+            "compact": {"http://www.w3.org/2001/XMLSchema#": "xs:"},
+            "properties": PROPERTY_PREDICATES,
+            **overrides,
+        },
+    )
+
+
+def test_resolves_a_property_of_a_class_as_a_concept():
+    source = property_source()
+    [shown] = source.resolve("ex:Item").properties
+
+    concept = source.resolve(shown.semantic_id)
+
+    assert concept.semantic_id == "ex:number"
+    assert concept.source == "example"
+    assert concept.name == "number"
+    assert concept.description == "Number."
+    assert concept.data_type == "xs:string"
+    assert concept.properties == []
+    assert concept.unit is None
+    assert concept.provenance == {"source": "example", "source_reference": "ex:number"}
+
+
+@pytest.mark.parametrize(
+    ("semantic_id", "data_type"),
+    [
+        ("ex:plain", None),
+        ("ex:object", "ex:Item"),
+        ("ex:datatype", "xs:string"),
+        ("ex:annotation", None),
+    ],
+)
+def test_resolves_typed_properties_without_a_domain(semantic_id, data_type):
+    assert property_source().resolve(semantic_id).data_type == data_type
+
+
+def test_individuals_are_not_resolved_as_properties():
+    with pytest.raises(ValueError):
+        property_source().resolve("ex:individual")
+
+
+def test_properties_are_resolved_only_if_configured():
+    with pytest.raises(ValueError):
+        property_source(properties=None).resolve("ex:number")
+
+
+def test_properties_do_not_count_as_loaded_concepts():
+    source = property_source()
+
+    assert source.load() == 1
+    assert source.semantic_ids() == ["ex:Item"]
+
+
+SUGGEST_PROPERTIES_TTL = b"""
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix ex: <https://example.org/vocab/> .
+
+ex:SerialNumber a owl:Class ; rdfs:label "serial number"@en .
+ex:number a owl:DatatypeProperty .
+ex:numberOfParts a owl:DatatypeProperty .
+"""
+
+
+def test_suggest_lists_properties_after_the_concepts():
+    source = property_source(SUGGEST_PROPERTIES_TTL)
+
+    assert source.suggest("number") == ["ex:SerialNumber", "ex:number", "ex:numberOfParts"]
+
+
+def test_suggest_lists_properties_only_if_configured():
+    source = property_source(SUGGEST_PROPERTIES_TTL, properties=None)
+
+    assert source.suggest("number") == ["ex:SerialNumber"]
+
+
 LANGUAGE_TTL = b"""
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix ex: <https://example.org/vocab/> .
@@ -420,6 +533,52 @@ def test_suggest_ranked_reports_the_rank_of_each_suggestion():
 )
 def test_find_maps_iri_or_semantic_id_of_a_concept_to_its_semantic_id(reference, expected):
     assert make_source(FakeFetch(TTL)).find(reference) == expected
+
+
+@pytest.mark.parametrize(
+    ("reference", "expected"),
+    [
+        ("https://example.org/vocab/number", "ex:number"),
+        ("ex:number", "ex:number"),
+        ("ex:Number", None),
+        ("ex:individual", None),
+    ],
+)
+def test_find_maps_iri_or_semantic_id_of_a_property_to_its_semantic_id(reference, expected):
+    assert property_source().find(reference) == expected
+
+
+def test_names_do_not_contain_properties():
+    assert property_source().names() == {"ex:Item": ["Item"]}
+
+
+OTHER_TTL = b"""
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix ex: <https://example.org/vocab/> .
+@prefix o: <https://other.example/> .
+
+o:Count a owl:Class ; rdfs:label "count"@en ; owl:sameAs ex:number .
+o:Plain a owl:Class ; rdfs:label "plain"@en .
+"""
+
+
+def test_overlap_report_confirms_links_to_properties_but_lists_no_candidates_for_them():
+    other = property_source(
+        OTHER_TTL,
+        id="other",
+        prefix="o:",
+        namespace="https://other.example/",
+        equivalence=["owl:sameAs"],
+    )
+
+    report = overlap_report([("example", property_source()), ("other", other)])
+
+    assert report["confirmed"] == [
+        {"source_a": "example", "a": "ex:number", "source_b": "other", "b": "o:Count"}
+    ]
+    assert report["external"] == []
+    assert report["candidates"] == []  # "plain" is also the name of the property ex:plain
 
 
 def test_names_are_labels_in_configured_languages_else_short_name():

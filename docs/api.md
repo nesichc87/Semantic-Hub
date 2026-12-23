@@ -76,6 +76,8 @@ Error responses:
 - `422` – invalid request parameters (e.g. unsupported `format` value)
 - `503` – the responsible semantic source could not be loaded or is still loading (e.g. no network access)
 
+Properties are resolved with the same endpoint, e.g. `kbl:Part:Part_number` or `vec:partVersionPartNumber`. The answer has the same fields as for a concept and the same name, description and data type as shown in the `properties` of the concept; its own `properties` are empty.
+
 For terms of catalog sources, `provenance` also contains `license` (as confirmed by the admin), `locations` (where the data was loaded from) and `loaded_at` (start of the load, ISO 8601 in UTC).
 
 Both formats also contain the equivalents and the unit values of a term. In `original`, `equivalents` lists the targets as the source states them (full IRIs, or semantic identifiers from `code_links`), and `unit` has `symbol`, `quantity_kind`, `specific_unit_id` and `classification_system`. In `iec61360`, the equivalents are returned as `is_case_of` and the quantity kind as `unit.quantity_id`. `unit` is `null` for terms that are not units; a value that the source does not state clearly is `null` (see [Architecture](architecture.md#iec61360)). Example for `qudt:unit:A` in the format `iec61360`:
@@ -98,7 +100,7 @@ GET /api/suggest?query={text}
 
 Searches all registered semantic sources for semantic identifiers matching the query. `query` is required and must not be empty.
 
-Matching ignores case, spaces, underscores and hyphens, so `part version`, `part_version` and `PartVersion` find the same entries; resolution stays exact and case-sensitive. Results are ranked across sources by their best matching search text: exact matches first, then prefix matches, then substring matches, each sorted alphabetically by identifier. Search texts are the names and labels each source type searches, e.g. the type names of the KBL schema or the names and labels of the QUDT units and the DPPO and VEC classes. A source that cannot be loaded is skipped.
+Matching ignores case, spaces, underscores and hyphens, so `part version`, `part_version` and `PartVersion` find the same entries; resolution stays exact and case-sensitive. Results are ranked across sources by their best matching search text: exact matches first, then prefix matches, then substring matches, each sorted alphabetically by identifier. Properties are ranked the same way, but come after all matching concepts of all sources, because their names repeat a lot (e.g. `Part` in the KBL schema). Search texts are the names and labels each source type searches, e.g. the type names of the KBL schema or the names and labels of the QUDT units and the DPPO and VEC classes, and the names of the properties. A source that cannot be loaded is skipped.
 
 Response:
 
@@ -234,7 +236,7 @@ Problems with the location or the data answer `422` as in the preview, including
 
 `GET /api/overlaps` (admins only) compares all registered sources. `POST /api/overlaps` compares one source with the other registered sources and lists only pairs with this source: either `{"source_id": "..."}` (admins only; a registered source is compared as it is, otherwise its catalog entry is loaded) or `{"entry": {"type": "...", "config": {...}}}` (same callers as the preview). A registered source with the same ID as the entry is not compared. Nothing is stored.
 
-The response has four lists: `confirmed` (an equivalence of one source points to a concept of another, each pair once: `source_a`, `a`, `source_b`, `b`), `external` (equivalence targets in no compared source, counted per namespace: `namespace`, `references`; with `POST` only those of the compared source), `candidates` (concepts of different sources with the same name after normalization as in suggestions, without a confirmed link: `name` plus the pair) and `skipped` (`source`, `reason`). The built-in mock source is skipped as `unsupported`; sources that cannot be loaded are skipped as `failed`. XSD sources have no equivalences.
+The response has four lists: `confirmed` (an equivalence of one source points to a concept of another, each pair once: `source_a`, `a`, `source_b`, `b`), `external` (equivalence targets in no compared source, counted per namespace: `namespace`, `references`; with `POST` only those of the compared source), `candidates` (concepts of different sources with the same name after normalization as in suggestions, without a confirmed link: `name` plus the pair; properties are not listed as candidates, but an equivalence that points to a property is confirmed) and `skipped` (`source`, `reason`). The built-in mock source is skipped as `unsupported`; sources that cannot be loaded are skipped as `failed`. XSD sources have no equivalences.
 
 Error responses: `403` not allowed (user proposals disabled, or `source_id` without admin role), `404` unknown source ID, `422` neither or both of `source_id` and `entry`, an invalid entry, or data that cannot be fetched or loaded (blocked locations as in the preview), `503` source catalog not available (only for a source ID that is not registered).
 

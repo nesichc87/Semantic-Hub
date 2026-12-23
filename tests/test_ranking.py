@@ -1,6 +1,6 @@
 import pytest
 
-from app.sources.ranking import EXACT, PREFIX, SUBSTRING, rank_matches, rank_scored
+from app.sources.ranking import EXACT, PREFIX, SUBSTRING, UNRANKED, rank_matches, rank_scored
 
 
 def test_rank_matches_orders_exact_before_prefix_before_substring():
@@ -91,3 +91,22 @@ def test_rank_scored_returns_empty_list_for_blank_query():
     candidates = {"x:a": ["Metre"]}
 
     assert rank_scored("   ", candidates) == []
+
+
+def test_rank_scored_puts_properties_after_all_concepts_and_before_unranked():
+    concepts = {"x:Millimetre": ["Millimetre"], "x:Metre": ["Metre"]}
+    properties = {"x:perMetre": ["perMetre"], "x:metreSymbol": ["metreSymbol"], "x:metre": ["metre"]}
+
+    ranked = rank_scored("metre", concepts, properties)
+
+    assert [semantic_id for _, semantic_id in ranked] == [
+        "x:Metre",
+        "x:Millimetre",
+        "x:metre",
+        "x:metreSymbol",
+        "x:perMetre",
+    ]
+    assert ranked[:2] == [(EXACT, "x:Metre"), (SUBSTRING, "x:Millimetre")]
+    ranks = [rank for rank, _ in ranked]
+    assert len(set(ranks)) == 5
+    assert max(ranks) < UNRANKED
