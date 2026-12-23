@@ -89,7 +89,12 @@ class GenericRDFSource(SemanticSource):
             ]
             for iri, entry in self._get_entries().items()
         }
-        return rank_scored(query, candidates)
+        properties = {
+            self._to_semantic_id(iri): [self._short_name(iri)]
+            for iri in self._property_iris
+            if iri not in self._entries
+        }
+        return rank_scored(query, candidates, properties)
 
     def load(self) -> int:
         """Load the source now (if not loaded yet); return the number of concepts."""

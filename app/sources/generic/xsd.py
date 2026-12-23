@@ -45,6 +45,7 @@ class GenericXSDSource(SemanticSource):
         self._fetch = fetch
         self._types: dict[tuple[str | None, str], _XsdType] | None = None
         self._prefixes: dict[str | None, str] = {}
+        self._property_names: dict[str, list[str]] | None = None
 
     # ---------- SemanticSource ----------
 
@@ -90,7 +91,7 @@ class GenericXSDSource(SemanticSource):
             semantic_id = self._to_semantic_id(xsd_type)
             if semantic_id is not None:
                 candidates[semantic_id] = [xsd_type.name]
-        return rank_scored(query, candidates)
+        return rank_scored(query, candidates, self._get_property_names())
 
     def load(self) -> int:
         """Load the schema now (if not loaded yet); return the number of named types."""
@@ -217,6 +218,23 @@ class GenericXSDSource(SemanticSource):
                     )
                 )
         return result
+
+    def _get_property_names(self) -> dict[str, list[str]]:
+        """Name per property ID of all complex types, for suggestions; built once."""
+        if self._property_names is None:
+            names: dict[str, list[str]] = {}
+            for xsd_type in self._get_types().values():
+                type_id = self._to_semantic_id(xsd_type)
+                if type_id is None or xsd_type.kind != "complexType":
+                    continue
+                try:
+                    properties = self._properties(xsd_type, type_id)
+                except ValueError:
+                    logger.warning("Skipped the properties of %s in suggestions", type_id, exc_info=True)
+                    continue
+                names.update({prop.semantic_id: [prop.name] for prop in properties})
+            self._property_names = names
+        return self._property_names
 
     def _find_property(self, semantic_id: str) -> SemanticProperty | None:
         """The property "<type ID>:<element name>" of a complex type, own or inherited."""

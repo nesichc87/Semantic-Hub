@@ -385,9 +385,9 @@ PROPERTY_PREDICATES = {
 }
 
 
-def property_source(**overrides):
+def property_source(data=PROPERTY_CONCEPTS_TTL, **overrides):
     return make_source(
-        FakeFetch(PROPERTY_CONCEPTS_TTL),
+        FakeFetch(data),
         **{
             "prefixes": {
                 "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
@@ -445,6 +445,29 @@ def test_properties_do_not_count_as_loaded_concepts():
 
     assert source.load() == 1
     assert source.semantic_ids() == ["ex:Item"]
+
+
+SUGGEST_PROPERTIES_TTL = b"""
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix ex: <https://example.org/vocab/> .
+
+ex:SerialNumber a owl:Class ; rdfs:label "serial number"@en .
+ex:number a owl:DatatypeProperty .
+ex:numberOfParts a owl:DatatypeProperty .
+"""
+
+
+def test_suggest_lists_properties_after_the_concepts():
+    source = property_source(SUGGEST_PROPERTIES_TTL)
+
+    assert source.suggest("number") == ["ex:SerialNumber", "ex:number", "ex:numberOfParts"]
+
+
+def test_suggest_lists_properties_only_if_configured():
+    source = property_source(SUGGEST_PROPERTIES_TTL, properties=None)
+
+    assert source.suggest("number") == ["ex:SerialNumber"]
 
 
 LANGUAGE_TTL = b"""

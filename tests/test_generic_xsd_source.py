@@ -277,6 +277,34 @@ def test_suggest_ranked_reports_the_rank_of_each_suggestion():
     assert source.suggest_ranked("value") == [(SUBSTRING, "m:LengthValue")]
 
 
+def test_suggest_lists_properties_after_the_types():
+    source = make_source(FakeFetch({LOCATION: MAIN}))
+
+    assert source.suggest("length") == ["m:LengthValue", "m:Wire:Length"]
+    assert source.suggest("id") == ["m:Base:Id", "m:Wire:Id"]
+
+
+CIRCULAR = b"""<?xml version="1.0"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:m="urn:main" targetNamespace="urn:main">
+  <xs:complexType name="Loop">
+    <xs:complexContent><xs:extension base="m:Loop"><xs:sequence>
+      <xs:element name="Id" type="xs:ID"/>
+    </xs:sequence></xs:extension></xs:complexContent>
+  </xs:complexType>
+  <xs:complexType name="Wire">
+    <xs:sequence><xs:element name="Id" type="xs:ID"/></xs:sequence>
+  </xs:complexType>
+</xs:schema>"""
+
+
+def test_suggest_skips_properties_of_types_with_circular_inheritance():
+    source = make_source(FakeFetch({LOCATION: CIRCULAR}))
+
+    assert source.suggest("loop") == ["m:Loop"]
+    assert source.suggest("id") == ["m:Wire:Id"]
+
+
 @pytest.mark.parametrize(
     ("reference", "expected"),
     [
