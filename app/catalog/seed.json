@@ -1,0 +1,146 @@
+[
+  {
+    "id": "qudt",
+    "description": "QUDT units of measure (http://qudt.org/vocab/unit/)",
+    "license": "CC BY 4.0 (QUDT); includes UCUM codes, © Regenstrief Institute, Inc. and The UCUM Organization",
+    "entry": {
+      "type": "rdf",
+      "config": {
+        "id": "qudt",
+        "prefix": "qudt:unit:",
+        "namespace": "http://qudt.org/vocab/unit/",
+        "locations": ["https://qudt.org/vocab/unit/"],
+        "format": "turtle",
+        "prefixes": {
+          "qudt": "http://qudt.org/schema/qudt/",
+          "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+          "dcterms": "http://purl.org/dc/terms/"
+        },
+        "types": ["qudt:Unit"],
+        "label": ["rdfs:label"],
+        "description": ["qudt:plainTextDescription", "dcterms:description"],
+        "equivalence": ["qudt:exactMatch", "qudt:siExactMatch"],
+        "languages": ["en", null],
+        "language_order": "merged",
+                "name_from": "label_or_local",
+        "unit": {
+          "symbol": ["qudt:symbol"],
+          "quantity_kind": ["qudt:hasQuantityKind"],
+          "specific_unit_id": ["qudt:iec61360Code"],
+          "classification_system": "IEC CDD"
+        }
+      }
+    }
+  },
+  {
+    "id": "dppo",
+    "description": "Digital Product Passport Ontology modules (http://w3id.org/dppo/ontology/)",
+    "license": "CC BY 4.0 (Digital Product Passport Ontology, LiUSemWeb/DPPO)",
+    "entry": {
+      "type": "rdf",
+      "config": {
+        "id": "dppo",
+        "prefix": "dppo:",
+        "namespace": "http://w3id.org/dppo/ontology/",
+        "locations": [
+          "https://liusemweb.github.io/DPPO/ontology/dpp-odp/0.1/dpp-odp.ttl",
+          "https://liusemweb.github.io/DPPO/ontology/dpp-core/0.1/dpp-core.ttl",
+          "https://liusemweb.github.io/DPPO/ontology/dpp-info/0.1/dpp-info.ttl",
+          "https://liusemweb.github.io/DPPO/ontology/dpp-comp/0.1/dpp-comp.ttl",
+          "https://liusemweb.github.io/DPPO/ontology/dpp-prov/0.1/dpp-prov.ttl"
+        ],
+        "format": "turtle",
+        "prefixes": {
+          "owl": "http://www.w3.org/2002/07/owl#",
+          "rdfs": "http://www.w3.org/2000/01/rdf-schema#"
+        },
+        "types": ["owl:Class"],
+        "description": ["rdfs:comment"],
+        "languages": ["en", null],
+        "language_order": "merged",
+        "name_from": "local_name",
+        "whitespace": "strip",
+        "id_separators": {"/": ":"},
+        "compact": {"http://www.w3.org/2001/XMLSchema#": "xs:"},
+        "max_path_segments": 2,
+        "properties": {
+          "domain": "rdfs:domain",
+          "superclass": "rdfs:subClassOf",
+          "range": "rdfs:range",
+          "description": "rdfs:comment"
+        }
+      }
+        }
+  },
+  {
+    "id": "vec",
+    "description": "VEC 2.2.0 ontology (http://www.prostep.org/ontologies/ecad/2024/03/vec#)",
+    "license": "MIT (VEC, prostep ivip e.V.)",
+    "entry": {
+      "type": "rdf",
+      "config": {
+        "id": "vec",
+        "prefix": "vec:",
+        "namespace": "http://www.prostep.org/ontologies/ecad/2024/03/vec#",
+        "locations": ["https://ecad-wiki.prostep.org/specifications/vec/v220/vec-2.2.0-ontology.ttl"],
+        "format": "turtle",
+        "prefixes": {
+          "owl": "http://www.w3.org/2002/07/owl#",
+          "rdfs": "http://www.w3.org/2000/01/rdf-schema#"
+        },
+        "types": ["owl:Class"],
+        "description": ["rdfs:comment"],
+        "languages": ["en", null],
+        "language_order": "merged",
+        "name_from": "local_name",
+        "whitespace": "strip",
+        "compact": {"http://www.w3.org/2001/XMLSchema#": "xs:"},
+        "properties": {
+          "domain": "rdfs:domain",
+          "superclass": "rdfs:subClassOf",
+          "range": "rdfs:range",
+          "description": "rdfs:comment"
+        }
+            }
+    }
+  },
+  {
+    "id": "kbl",
+    "description": "KBL 2.5 SR-1 XML Schema (http://www.prostep.org/Car_electric_container/KBL2.3/KBLSchema)",
+    "license": "MIT (KBL, prostep ivip association)",
+    "entry": {
+      "type": "xsd",
+      "config": {
+        "id": "kbl",
+        "prefix": "kbl:",
+        "location": "https://ecad-wiki.prostep.org/specifications/kbl/v25-sr1/kbl2.5-sr1.xsd",
+        "documentation": false
+      }
+    }
+  },
+  {
+    "id": "si",
+    "description": "SI Reference Point 1.0.0: SI units and units accepted for use with the SI (https://si-digital-framework.org/SI/units/)",
+    "license": "CC BY 3.0 IGO (BIPM, SI Reference Point)",
+    "entry": {
+      "type": "rdf",
+      "config": {
+        "id": "si",
+        "prefix": "si:",
+        "namespace": "https://si-digital-framework.org/SI/units/",
+        "locations": ["https://si-digital-framework.org/SI/units"],
+        "format": "turtle",
+        "prefixes": {
+          "si": "https://si-digital-framework.org/SI#",
+          "skos": "http://www.w3.org/2004/02/skos/core#"
+        },
+        "types": ["si:SIBaseUnit", "si:SISpecialNamedUnit", "si:nonSIUnit", "si:MeasurementUnit"],
+                "label": ["skos:prefLabel"],
+        "unit": {
+          "symbol": ["si:hasSymbol"],
+          "quantity_kind": ["si:isUnitOfQtyKind"]
+        }
+      }
+    }
+  }
+]

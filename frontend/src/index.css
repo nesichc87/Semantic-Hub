@@ -1,0 +1,138 @@
+/* Semantic Hub frontend.
+      Colours and fonts follow the demo page (app/static/ui/ui.css). The demo
+   page stays as it is, so changes here are not copied there. */
+
+:root {
+  color-scheme: light dark;
+  --bg: #eef2f6;
+  --surface: #ffffff;
+  --ink: #0d1b2a;
+  --muted: #4a5a6c;
+  --line: #c9d3de;
+  --accent: #1b46c2;
+  --ok: #1d7a3a;
+  --err: #b3261e;
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b1420;
+    --surface: #131f2e;
+    --ink: #eef3f8;
+    --muted: #a7b4c3;
+    --line: #2a3a4d;
+    --accent: #7ea2ff;
+    --ok: #5fd38a;
+    --err: #ff8a80;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+#root {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px clamp(16px, 3vw, 40px) 48px;
+}
+
+/* Header: title, login status and language switch in the first row, the navigation in a row
+   of its own below, so that longer (e.g. German) menu items do not push the switch around */
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 32px;
+  padding-bottom: 16px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--line);
+}
+header h1 { margin: 0; font-family: var(--font-display); font-weight: 650; font-size: 1.8rem; letter-spacing: -0.02em; line-height: 1.1; }
+header nav { order: 1; flex-basis: 100%; display: flex; gap: 20px; }
+header > div { display: flex; align-items: center; gap: 12px; }
+header > div:first-of-type { margin-left: auto; }
+header > a { margin-left: auto; }
+header > a + div:first-of-type { margin-left: 0; }
+
+a { color: var(--accent); text-decoration: none; }
+
+a:hover { text-decoration: underline; }
+nav a { font-weight: 600; color: var(--muted); }
+nav a[aria-current="page"] { color: var(--accent); }
+
+h2 { margin: 0 0 16px; font-size: 1.3rem; }
+h3 { margin: 32px 0 12px; font-size: 1.1rem; }
+h4 { margin: 16px 0 8px; font-size: 1rem; }
+
+/* Tables (as on the demo page); identifiers use the class "code" */
+table { width: 100%; margin-bottom: 24px; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+caption { text-align: left; font-weight: 600; padding-bottom: 6px; }
+th, td { text-align: left; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+th { font-size: 0.75em; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
+tr:last-child td { border-bottom: 0; }
+table.overview { width: auto; min-width: 360px; }
+table.overview th { padding-right: 32px; }
+.code { font-family: var(--font-mono); font-size: 0.9em; white-space: nowrap; }
+td.code:last-child { white-space: normal; overflow-wrap: anywhere; }
+table.sources .code { white-space: normal; overflow-wrap: anywhere; min-width: calc(12ch + 32px); }
+
+/* Forms */
+form { display: grid; gap: 14px; max-width: 360px; }
+form.wide { max-width: 720px; }
+form table { margin-bottom: 0; }
+form + table { margin-top: 24px; }
+label { display: grid; gap: 4px; font-weight: 600; }
+input, select { font: inherit; font-weight: 400; padding: 8px 10px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
+input[type="checkbox"] { width: 1.1em; height: 1.1em; margin: 0; padding: 0; accent-color: var(--accent); }
+label:has(> input[type="checkbox"]) { display: flex; align-items: center; gap: 8px; }
+label:has(> select[name="source"]) { max-width: 360px; margin-bottom: 16px; }
+button { justify-self: start; font: inherit; font-weight: 600; padding: 8px 16px; border: 1.5px solid var(--accent); border-radius: 8px; background: var(--accent); color: var(--surface); cursor: pointer; }
+button:disabled { opacity: 0.6; cursor: default; }
+header button { padding: 4px 12px; background: none; color: var(--accent); }
+section > button + button { margin-left: 8px; }
+section > button { margin-bottom: 12px; }
+
+/* Collapsible JSON blocks */
+details { margin-top: 12px; }
+summary { cursor: pointer; font-weight: 600; }
+pre { margin: 8px 0 0; padding: 12px 16px; overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; font-family: var(--font-mono); font-size: 0.85em; }
+
+a:focus-visible, input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+[role="alert"] { margin: 0; color: var(--err); font-weight: 600; }
+form + [role="alert"] { margin-top: 12px; }
+/* Search page */
+header h1 a { color: inherit; text-decoration: none; }
+form[role="search"] { grid-template-columns: 1fr auto; align-items: end; max-width: 720px; }
+.views { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.views article { padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.views h4 { margin-top: 0; font-family: var(--font-mono); font-size: 0.9em; color: var(--muted); }
+.views dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.views dt { font-family: var(--font-mono); font-size: 0.85em; color: var(--muted); }
+.views dd { margin: 0; overflow-wrap: anywhere; }
+.null { color: var(--muted); font-style: italic; }
+button.link { padding: 0; border: 0; background: none; color: var(--accent); font-family: var(--font-mono); text-decoration: underline; }
+/* Suggestions: a list over the content, directly under the search field */
+section:has(> form[role="search"]) { position: relative; }
+.suggestions { position: absolute; z-index: 10; width: min(100%, 600px); margin-top: 4px; background: var(--surface); border: 1.5px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.15); }
+.suggestions ul { list-style: none; margin: 0; padding: 4px 0; }
+.suggestions li { padding: 6px 12px; font-family: var(--font-mono); font-size: 0.9em; cursor: pointer; overflow-wrap: anywhere; }
+.suggestions li:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.suggestions li[aria-selected="true"] { background: var(--accent); color: var(--surface); }
+.suggestions p { margin: 0; padding: 6px 12px; color: var(--muted); font-size: 0.9em; }
+.suggestions ul + p { border-top: 1px solid var(--line); }
+/* Language switch in the header: the chosen language is filled */
+header [role="group"] { gap: 4px; }
+header [role="group"] button { padding: 2px 8px; font-size: 0.85em; }
+header [role="group"] button[aria-pressed="true"] { background: var(--accent); color: var(--surface); }

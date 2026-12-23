@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 from app.models.semantic import SemanticConcept
+from app.sources.ranking import UNRANKED
 
 
 class SemanticSource(ABC):
@@ -19,3 +20,13 @@ class SemanticSource(ABC):
         Return semantic identifiers matching the search query.
         """
         pass
+
+    def suggest_ranked(self, query: str) -> list[tuple[int, str]]:
+        """
+        Return (rank, semantic identifier) pairs for the search query.
+
+        Ranks are those of app.sources.ranking. This default gives every
+        suggestion the rank UNRANKED; sources that rank with rank_scored
+        override it, so that suggestions can be ordered across sources.
+        """
+        return [(UNRANKED, semantic_id) for semantic_id in self.suggest(query)]

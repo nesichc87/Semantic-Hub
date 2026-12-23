@@ -5,16 +5,22 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Installs everything in requirements.txt, including the test tools
-# (pytest, httpx2). Installed before the code is copied so that this
-# layer stays cached.
+# Installs runtime dependencies only; test tools are in
+# requirements-dev.txt. Installed before the code is copied so that
+# this layer stays cached.
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
 
-RUN useradd --system --no-create-home hub
+# The file cache for source data lives in /data/cache (a volume with Docker Compose).
+RUN useradd --system --no-create-home hub \
+    && mkdir -p /data/cache \
+    && chown hub /data/cache
 USER hub
+ENV SEMANTIC_HUB_CACHE_DIR=/data/cache
+# Retry the catalog database for up to 60 seconds at start, e.g. while it restarts.
+ENV SEMANTIC_HUB_DATABASE_START_TIMEOUT=60
 
 EXPOSE 8000
 
