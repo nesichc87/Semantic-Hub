@@ -517,6 +517,29 @@ def test_delete_needs_admin_role(auth, catalog_state):
     assert worker.forgotten == []
 
 
+def test_delete_needs_login(auth, catalog_state):
+    worker = FakeWorker()
+    make_disabled(catalog_state.catalog)
+    client = TestClient(make_app(auth, catalog_state, worker))
+
+    assert client.delete("/api/sources/demo").status_code == 401
+    assert catalog_state.catalog.get("demo") is not None
+    assert worker.forgotten == []
+
+
+@pytest.mark.parametrize("token", [None, "wrong"])
+def test_delete_needs_csrf_token(auth, catalog_state, token):
+    worker = FakeWorker()
+    make_disabled(catalog_state.catalog)
+    client = logged_in_client(auth, catalog_state, "admin", worker)
+    del client.headers[CSRF_HEADER]
+    headers = {CSRF_HEADER: token} if token else {}
+
+    assert client.delete("/api/sources/demo", headers=headers).status_code == 403
+    assert catalog_state.catalog.get("demo") is not None
+    assert worker.forgotten == []
+
+
 def test_delete_without_worker_is_503(auth, catalog_state):
     make_disabled(catalog_state.catalog)
     client = logged_in_client(auth, catalog_state, "admin")
