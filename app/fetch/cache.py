@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import tempfile
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
@@ -88,6 +89,17 @@ class SourceCache:
             return data
 
         return cached_fetch
+
+    def clear(self, source_id: str) -> None:
+        """Remove all cached files of a source, e.g. after it was deleted.
+
+        IDs that are not allowed in the cache never have files and are ignored.
+        """
+        if not SOURCE_ID_PATTERN.fullmatch(source_id):
+            return
+        folder = self._root / source_id
+        if folder.is_dir():
+            shutil.rmtree(folder)
 
     def _paths(self, source_id: str, location: str) -> tuple[Path, Path]:
         self._check_source_id(source_id)

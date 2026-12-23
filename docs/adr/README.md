@@ -28,5 +28,6 @@ This folder records the main design decisions of the Semantic Hub: the context, 
 | [0020](0020-confirm-sources-with-the-same-location.md) | Confirmation for sources with the same location | Accepted | 2026-12-19 |
 | [0021](0021-equivalents-and-unit-values.md) | Equivalents and unit values in the internal model | Accepted | 2026-12-21 |
 | [0022](0022-properties-as-resolvable-terms.md) | Properties as resolvable terms | Accepted | 2026-12-22 |
+| [0023](0023-deleting-sources.md) | Deleting sources from the catalog | Accepted | 2026-12-23 |
 
 A changed decision gets a new record or an amendment with its date; the earlier text stays readable.

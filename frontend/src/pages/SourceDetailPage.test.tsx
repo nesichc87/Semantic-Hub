@@ -556,3 +556,83 @@ test('asks in German to confirm an approval with a used location', async () => {
   )
   expect(screen.getByRole('checkbox', { name: 'Gleichen Ort trotzdem verwenden' })).toBeDefined()
 })
+
+const DISABLED = { ...PROPOSED, status: 'disabled' }
+
+/** Render a source; GET answers with it, DELETE (the same address) with `answer`. */
+function renderDeletable(answer: () => Response, source: object = DISABLED) {
+  let calls = 0
+  renderAt('/sources/ucum', {
+    '/api/auth/me': ALICE,
+    '/api/sources/ucum': () => (calls++ === 0 ? jsonResponse(200, source) : answer()),
+  })
+}
+
+const noContent = () => new Response(null, { status: 204 })
+
+test('asks before deleting a disabled source', async () => {
+  renderDeletable(noContent)
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+  expect(screen.getByText(/^Delete the source ucum permanently\?/)).toBeDefined()
+  expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.getByRole('button', { name: 'Delete' })).toBeDefined()
+  expect(callsTo('/api/sources/ucum')).toBe(1)
+})
+
+test('deletes a source after the confirmation and links to the list', async () => {
+  renderDeletable(noContent)
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Delete permanently' }))
+  expect((await screen.findByRole('status')).textContent).toBe('The source ucum was deleted.')
+  expect(requestsTo('/api/sources/ucum').map((init) => init?.method ?? 'GET')).toEqual(['GET', 'DELETE'])
+  expect(screen.queryByText('Type', { selector: 'dt' })).toBeNull()
+  expect(screen.queryByText('Source not found.')).toBeNull()
+  expect(screen.getByRole('link', { name: 'Back to the sources' }).getAttribute('href')).toBe('/sources')
+})
+
+test('offers deleting a rejected source', async () => {
+  renderSource(ALICE, { ...REJECTED, loads: [] })
+  expect(await screen.findByRole('button', { name: 'Delete' })).toBeDefined()
+})
+
+test.each(['proposed', 'approved', 'loading', 'active', 'error'])(
+  'does not offer deleting a source with the status %s',
+  async (status) => {
+    renderSource(ALICE, { ...PROPOSED, status })
+    await screen.findByText('Type', { selector: 'dt' })
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
+  },
+)
+
+test('does not offer deleting to other users', async () => {
+  renderSource(BOB, { ...REJECTED, loads: null })
+  await screen.findByText('Type', { selector: 'dt' })
+  expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
+})
+
+test('says that an active source has to be disabled before it can be deleted', async () => {
+  renderSource(ALICE, { ...ACTIVE, loads: [] })
+  expect(await screen.findByText('To delete the source, disable it first.')).toBeDefined()
+})
+
+test.each([409, 500])('reports a failed deletion (%i) and keeps the source', async (status) => {
+  renderDeletable(() => jsonResponse(status, { detail: 'the source was not deleted' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Delete permanently' }))
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'The deletion failed: the source was not deleted',
+  )
+  expect(field('Status')).toBe('disabled')
+})
+
+test('deletes in German', async () => {
+  renderDeletable(noContent)
+  fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Löschen' }))
+  expect(screen.getByText(/^Die Quelle ucum endgültig löschen\?/)).toBeDefined()
+  expect(screen.getByRole('button', { name: 'Abbrechen' })).toBeDefined()
+  fireEvent.click(screen.getByRole('button', { name: 'Endgültig löschen' }))
+  expect((await screen.findByRole('status')).textContent).toBe('Die Quelle ucum wurde gelöscht.')
+  expect(screen.getByRole('link', { name: 'Zurück zu den Quellen' })).toBeDefined()
+})

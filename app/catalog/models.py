@@ -31,6 +31,9 @@ STATUS_TRANSITIONS: dict[str, frozenset[str]] = {
     "rejected": frozenset(),
 }
 
+# A source can only be deleted when it is not in use and no load job can be running.
+DELETABLE_STATUSES = ("disabled", "rejected")
+
 
 class Base(DeclarativeBase):
     pass

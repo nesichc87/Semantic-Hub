@@ -151,6 +151,7 @@ POST /api/sources/{id}/approve
 POST /api/sources/{id}/reject
 POST /api/sources/{id}/reload
 POST /api/sources/{id}/disable
+DELETE /api/sources/{id}
 ```
 
 Sources added at runtime are kept in the catalog (see [Architecture](architecture.md#source-catalog)). QUDT, DPPO, VEC, KBL and SI are shipped as seed sources and appear here once they are activated (see [Seed sources](#seed-sources)).
@@ -173,6 +174,7 @@ Admin actions:
 - `reject` expects `{"reason": "..."}` and works only for `proposed` sources.
 - `reload` fetches the data again from the network instead of the cache (`202`).
 - `disable` removes the source from resolution and suggestions; `approve` enables it again.
+- `DELETE /api/sources/{id}` deletes a `disabled` or `rejected` source with its load attempts and cached files (`204`); this cannot be undone. Its source ID and prefix can be used again, e.g. to activate a seed source with its current configuration. In any other status it answers `409`; if the cached files cannot be removed, it answers `500` and the source is kept.
 
 Approving a source (also with `"approve": true` when adding it) answers `409` if another catalog source that is not `rejected` uses the same location, unless the request contains `"confirm_duplicate": true`. For tables, the location and the sheet must both be the same. Locations are compared as written. Proposing a source without `approve` is not checked. The answer lists the matches:
 

@@ -213,17 +213,21 @@ def test_list_without_catalog_is_503(auth):
 
 
 class FakeWorker:
-    """Records queued and removed source IDs instead of using a registry."""
+    """Records queued, removed and forgotten source IDs instead of using a registry."""
 
     def __init__(self):
         self.queued = []
         self.removed = []
+        self.forgotten = []
 
     def enqueue(self, source_id, refresh=False):
         self.queued.append((source_id, refresh))
 
     def remove(self, source_id):
         self.removed.append(source_id)
+
+    def forget(self, source_id):
+        self.forgotten.append(source_id)
 
 
 def test_admin_approves_source_and_queues_it(auth, catalog_state):
@@ -434,6 +438,114 @@ def test_disable_without_worker_is_503(auth, catalog_state):
 
     assert response.status_code == 503
     assert catalog_state.catalog.get("demo").status == "active"
+
+
+def make_disabled(catalog, source_id="demo"):
+    make_active(catalog, source_id)
+    catalog.set_status(source_id, "disabled")
+
+
+def test_admin_deletes_disabled_source(auth, catalog_state):
+    worker = FakeWorker()
+    make_disabled(catalog_state.catalog)
+    client = logged_in_client(auth, catalog_state, "admin", worker)
+
+    response = client.delete("/api/sources/demo")
+
+    assert response.status_code == 204
+    assert response.content == b""
+    assert catalog_state.catalog.get("demo") is None
+    assert worker.forgotten == ["demo"]
+    assert client.get("/api/sources/demo").status_code == 404
+
+
+def test_admin_deletes_rejected_source(auth, catalog_state):
+    catalog_state.catalog.add(rdf_entry())
+    catalog_state.catalog.set_status("demo", "rejected", "Wrong prefix")
+    client = logged_in_client(auth, catalog_state, "admin", FakeWorker())
+
+    assert client.delete("/api/sources/demo").status_code == 204
+    assert catalog_state.catalog.list_sources() == []
+
+
+def test_delete_of_active_source_is_409_and_keeps_its_files(auth, catalog_state):
+    worker = FakeWorker()
+    make_active(catalog_state.catalog)
+    client = logged_in_client(auth, catalog_state, "admin", worker)
+
+    response = client.delete("/api/sources/demo")
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Source 'demo' cannot be deleted in status active"}
+    assert catalog_state.catalog.get("demo").status == "active"
+    assert worker.forgotten == []
+
+
+def test_delete_keeps_source_if_its_files_cannot_be_removed(auth, catalog_state):
+    class LockedFilesWorker(FakeWorker):
+        def forget(self, source_id):
+            raise PermissionError("file in use")
+
+    make_disabled(catalog_state.catalog)
+    client = logged_in_client(auth, catalog_state, "admin", LockedFilesWorker())
+
+    response = client.delete("/api/sources/demo")
+
+    assert response.status_code == 500
+    assert response.json() == {
+        "detail": "Cached files of source 'demo' could not be removed; the source was not deleted"
+    }
+    assert catalog_state.catalog.get("demo").status == "disabled"
+
+
+def test_delete_unknown_source_is_404(auth, catalog_state):
+    client = logged_in_client(auth, catalog_state, "admin", FakeWorker())
+
+    response = client.delete("/api/sources/nothing")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Unknown source ID: nothing"}
+
+
+def test_delete_needs_admin_role(auth, catalog_state):
+    worker = FakeWorker()
+    make_disabled(catalog_state.catalog)
+    client = logged_in_client(auth, catalog_state, "user", worker)
+
+    assert client.delete("/api/sources/demo").status_code == 403
+    assert catalog_state.catalog.get("demo") is not None
+    assert worker.forgotten == []
+
+
+def test_delete_needs_login(auth, catalog_state):
+    worker = FakeWorker()
+    make_disabled(catalog_state.catalog)
+    client = TestClient(make_app(auth, catalog_state, worker))
+
+    assert client.delete("/api/sources/demo").status_code == 401
+    assert catalog_state.catalog.get("demo") is not None
+    assert worker.forgotten == []
+
+
+@pytest.mark.parametrize("token", [None, "wrong"])
+def test_delete_needs_csrf_token(auth, catalog_state, token):
+    worker = FakeWorker()
+    make_disabled(catalog_state.catalog)
+    client = logged_in_client(auth, catalog_state, "admin", worker)
+    del client.headers[CSRF_HEADER]
+    headers = {CSRF_HEADER: token} if token else {}
+
+    assert client.delete("/api/sources/demo", headers=headers).status_code == 403
+    assert catalog_state.catalog.get("demo") is not None
+    assert worker.forgotten == []
+
+
+def test_delete_without_worker_is_503(auth, catalog_state):
+    make_disabled(catalog_state.catalog)
+    client = logged_in_client(auth, catalog_state, "admin")
+
+    assert client.delete("/api/sources/demo").status_code == 503
+    assert catalog_state.catalog.get("demo").status == "disabled"
 
 
 def demo_seeds():

@@ -25,7 +25,7 @@ The goal is an open and extensible service that resolves semantic identifiers fr
 - **Two output formats**: `original` (source-oriented) and `iec61360` (IEC 61360-oriented; not a complete or conformant implementation), both with the equivalents of a term and, for units, their symbol, quantity kind and classification code where the source states them clearly
 - **Common internal model** between the sources and the output formats, so a new source reuses the existing formatters and API
 - **Sources as configuration**: generic source types for RDF (Turtle, JSON-LD, RDF/XML), XML Schema and tables (xlsx, csv); a new source needs no source-specific code
-- **Source catalog**: users propose sources (if an admin allows it), admins approve, reject, reload or disable them; a preview checks a location before it is added; shipped seed sources are activated by an admin
+- **Source catalog**: users propose sources (if an admin allows it), admins approve, reject, reload, disable or delete them; a preview checks a location before it is added; shipped seed sources are activated by an admin
 - **Sources from a JSON-LD context**: a context such as the one of the UN Transparency Protocol (UNTP) is analysed into the vocabularies it refers to; each one opens in the preview and can be added as a source
 - **Overlap report** (filterable by source in the frontend): confirmed pairs from equivalences between sources (e.g. QUDT units linked to the SI Reference Point), external references per namespace and candidates with the same name; adding a source with the same location twice needs an explicit confirmation
 - **Web frontend** (React, German and English): search and resolution, sources, adding sources, seed sources, overlaps and settings
@@ -80,6 +80,7 @@ No source is active after the first start: an admin activates the shipped seed s
 
 ## Planned
 
+- A notice on the page "Seed sources" when a new release ships a changed configuration of an active seed source, with an update in one step (until then: disable, delete and activate it again)
 - QUDT quantity kinds as terms of their own and further unit values (e.g. conversion multiplier)
 - DPPO properties whose domain is a union of classes (`owl:unionOf`) in the properties of these classes; they can already be resolved on their own
 - ECLASS, once integration approach and licensing are clarified

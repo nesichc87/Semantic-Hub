@@ -1,7 +1,8 @@
 """Loading of catalog sources into the registry (ADR-005).
 
 ``start`` processes jobs in a background thread; ``process_next`` handles
-one job without a thread (used by tests). ``remove`` unregisters a source.
+one job without a thread (used by tests). ``remove`` unregisters a source,
+``forget`` also removes its cached files.
 """
 
 import logging
@@ -79,6 +80,14 @@ class SourceWorker:
             self._registry.unregister(source_id)
         except ValueError:
             pass  # not registered
+
+    def forget(self, source_id: str) -> None:
+        """Unregister a source and remove its cached files, before it is deleted.
+
+        Raises OSError if the files cannot be removed.
+        """
+        self.remove(source_id)
+        self._cache.clear(source_id)
 
     def process_next(self) -> bool:
         """Handle one job; False if the queue is empty."""

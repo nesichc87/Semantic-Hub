@@ -8,11 +8,17 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
-from app.catalog.models import SOURCE_STATUSES, STATUS_TRANSITIONS, Source, SourceLoad
+from app.catalog.models import (
+    DELETABLE_STATUSES,
+    SOURCE_STATUSES,
+    STATUS_TRANSITIONS,
+    Source,
+    SourceLoad,
+)
 from app.sources.generic.factory import create_source
 
 
@@ -225,6 +231,21 @@ class SourceCatalog:
             row.updated_at = self._clock()
             record = _to_record(row)
         return record
+
+    def delete(self, source_id: str) -> None:
+        """Delete a disabled or rejected source with its load attempts.
+
+        Its source ID and prefixes can be used again afterwards.
+        """
+        with self._sessions.begin() as session:
+            row = session.get(Source, source_id)
+            if row is None:
+                raise ValueError(f"Unknown source ID: {source_id}")
+            if row.status not in DELETABLE_STATUSES:
+                raise ValueError(f"Source '{source_id}' cannot be deleted in status {row.status}")
+            # Deleted explicitly: SQLite does not enforce foreign keys by default.
+            session.execute(delete(SourceLoad).where(SourceLoad.source_id == source_id))
+            session.delete(row)
 
     def record_load(
         self,

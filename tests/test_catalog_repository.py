@@ -415,3 +415,64 @@ def test_duplicates_of_tables_compare_location_and_sheet(engine):
 def test_duplicates_rejects_invalid_entry(engine):
     with pytest.raises(ValueError):
         make_catalog(engine).duplicates({"type": "rdf", "config": {}})
+
+
+STATUS_STEPS = {
+    "proposed": [],
+    "approved": ["approved"],
+    "loading": ["approved", "loading"],
+    "active": ["approved", "loading", "active"],
+    "error": ["approved", "loading", "error"],
+    "disabled": ["approved", "disabled"],
+    "rejected": ["rejected"],
+}
+
+
+def add_with_status(catalog, status, source_id="example", prefix="ex:"):
+    """Add a source, move it to a status and record one load attempt."""
+    catalog.add(rdf_entry(source_id, prefix))
+    for step in STATUS_STEPS[status]:
+        catalog.set_status(source_id, step)
+    catalog.record_load(source_id, START, START, "ok", "concepts: 1", from_cache=False)
+
+
+@pytest.mark.parametrize("status", ["disabled", "rejected"])
+def test_delete_removes_source_and_load_attempts(engine, status):
+    catalog = make_catalog(engine)
+    add_with_status(catalog, status)
+    add_with_status(catalog, status, "other", "other:")
+
+    catalog.delete("example")
+
+    assert catalog.get("example") is None
+    assert catalog.list_loads("example") == []
+    assert [record.id for record in catalog.list_sources()] == ["other"]
+    assert len(catalog.list_loads("other")) == 1
+
+
+def test_deleted_source_id_and_prefix_can_be_used_again(engine):
+    catalog = make_catalog(engine)
+    add_with_status(catalog, "disabled")
+
+    catalog.delete("example")
+    record = catalog.add(rdf_entry())
+
+    assert record.status == "proposed"
+    assert catalog.list_loads("example") == []
+
+
+@pytest.mark.parametrize("status", ["proposed", "approved", "loading", "active", "error"])
+def test_delete_is_refused_in_other_statuses(engine, status):
+    catalog = make_catalog(engine)
+    add_with_status(catalog, status)
+
+    with pytest.raises(ValueError, match=f"cannot be deleted in status {status}"):
+        catalog.delete("example")
+
+    assert catalog.get("example").status == status
+    assert len(catalog.list_loads("example")) == 1
+
+
+def test_delete_unknown_source_raises_value_error(engine):
+    with pytest.raises(ValueError, match="Unknown source ID: missing"):
+        make_catalog(engine).delete("missing")
