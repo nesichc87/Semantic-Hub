@@ -26,7 +26,7 @@ python -m pytest
 
 The tests also run automatically on every push and pull request (GitHub Actions, `.github/workflows/tests.yml`).
 
-Note: Seed sources such as the QUDT units, the DPPO modules, the VEC ontology or the KBL schema are loaded from their location (e.g. qudt.org, liusemweb.github.io, ecad-wiki.prostep.org) once they are active in the catalog. Resolving these identifiers therefore requires network access at least once; afterwards they are read from the file cache. The seed sources are checked with real data only when `SEMANTIC_HUB_TEST_SOURCES_DIR` points to a folder with `qudt-unit.ttl`, the five DPPO modules (`dpp-odp.ttl`, `dpp-core.ttl`, `dpp-info.ttl`, `dpp-comp.ttl`, `dpp-prov.ttl`), `vec-2.2.0-ontology.ttl` or `kbl2.5-sr1.xsd`; otherwise these tests are skipped.
+Note: Seed sources such as the QUDT units, the DPPO modules, the VEC ontology or the KBL schema are loaded from their location (e.g. qudt.org, liusemweb.github.io, ecad-wiki.prostep.org) once they are active in the catalog. Resolving these identifiers therefore requires network access at least once; afterwards they are read from the file cache. The seed sources are checked with real data only when `SEMANTIC_HUB_TEST_SOURCES_DIR` points to a folder with `qudt-unit.ttl`, the five DPPO modules (`dpp-odp.ttl`, `dpp-core.ttl`, `dpp-info.ttl`, `dpp-comp.ttl`, `dpp-prov.ttl`), `vec-2.2.0-ontology.ttl`, `kbl2.5-sr1.xsd` or `si-units.ttl`; otherwise these tests are skipped.
 
 After one start with network access, active sources are read from the file cache, so later starts also work offline (see [Running the demo offline](#running-the-demo-offline)).
 
@@ -209,5 +209,6 @@ The Compose network has a fixed subnet since the frontend container was added. W
 |---|---|
 | `v0.1.0` | State presented at the AAS-Anwendertreffen 2026 |
 | `v0.1.1` | Docker packaging of `v0.1.0` |
+| `v0.2.0` | Source catalog with configurable sources, web frontend, user accounts and overlap report |
 
 To run a tagged state, check out the tag, e.g. `git checkout v0.1.0`.

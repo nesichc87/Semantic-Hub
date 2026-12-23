@@ -109,7 +109,7 @@ It resolves semantic identifiers, suggests matching semantic
 concepts and provides different representations of semantic
 information while preserving source provenance.
 """,
-    version="0.1.0",
+    version="0.2.0",
     docs_url=None,
     lifespan=lifespan,
 )
@@ -152,7 +152,7 @@ def swagger_ui() -> HTMLResponse:
 def root():
     return {
         "name": "Semantic Hub",
-        "version": "0.1.0",
+        "version": app.version,
         "status": "running",
     }
 
