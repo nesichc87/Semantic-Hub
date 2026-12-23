@@ -168,8 +168,10 @@ function TextField({ name, value }: { name: string; value: Value }) {
   )
 }
 
-/** The properties with their data type in the source and in IEC 61360. */
-function PropertyTable({ original, iec }: Resolved) {
+type PickId = (semanticId: string) => void
+
+/** The properties with their data type in the source and in IEC 61360; a click on an ID resolves it. */
+function PropertyTable({ original, iec, onPick }: Resolved & { onPick: PickId }) {
   const { t } = useText()
   if (original.properties.length === 0) {
     return null
@@ -189,7 +191,11 @@ function PropertyTable({ original, iec }: Resolved) {
       <tbody>
         {original.properties.map((property) => (
           <tr key={property.semantic_id}>
-            <td className="code">{property.semantic_id}</td>
+            <td className="code">
+              <button type="button" className="link" onClick={() => onPick(property.semantic_id)}>
+                {property.semantic_id}
+              </button>
+            </td>
             <Cell value={property.data_type} />
             <Cell value={iecTypes.get(property.semantic_id)} />
             <Cell value={property.unit} />
@@ -201,7 +207,7 @@ function PropertyTable({ original, iec }: Resolved) {
 }
 
 /** The resolved term in both formats, side by side. */
-function ResolvedView({ original, iec }: Resolved) {
+function ResolvedView({ original, iec, onPick }: Resolved & { onPick: PickId }) {
   const { t } = useText()
   return (
     <>
@@ -239,7 +245,7 @@ function ResolvedView({ original, iec }: Resolved) {
         </article>
       </div>
       <p>{t('search.nullHint')}</p>
-      <PropertyTable original={original} iec={iec} />
+      <PropertyTable original={original} iec={iec} onPick={onPick} />
     </>
   )
 }
@@ -252,7 +258,7 @@ function NotFoundView({
 }: {
   semanticId: string
   variant: string | null
-  onPick: (semanticId: string) => void
+  onPick: PickId
 }) {
   const { t } = useText()
   return (
@@ -511,7 +517,7 @@ function SearchPage() {
           {suggestions.ids.length > SUGGEST_LIMIT && <p>{t('search.more', { count: suggestions.ids.length - SUGGEST_LIMIT })}</p>}
         </div>
       )}
-      {outcome?.kind === 'found' && <ResolvedView original={outcome.original} iec={outcome.iec} />}
+      {outcome?.kind === 'found' && <ResolvedView original={outcome.original} iec={outcome.iec} onPick={pick} />}
       {outcome?.kind === 'not-found' && (
         <NotFoundView semanticId={outcome.semanticId} variant={outcome.variant} onPick={pick} />
       )}

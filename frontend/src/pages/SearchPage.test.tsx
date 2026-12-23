@@ -156,6 +156,65 @@ test('lists the properties with both data types', async () => {
   expect(cells).toEqual(['vec:enumLiteral', 'xs:string', 'STRING', 'null'])
 })
 
+// The answers for a property follow the values shown at vec:GrommetType.
+const LITERAL_ORIGINAL = {
+  semantic_id: 'vec:enumLiteral',
+  format: 'original',
+  result: {
+    semantic_id: 'vec:enumLiteral',
+    source: 'vec',
+    name: 'enumLiteral',
+    description: 'Defines the literal value of an enumeration as represented in the model.',
+    data_type: 'xs:string',
+    properties: [],
+    provenance: { ...VEC_PROVENANCE, source_reference: 'vec:enumLiteral' },
+    equivalents: [],
+    unit: null,
+  },
+}
+
+const LITERAL_IEC = {
+  semantic_id: 'vec:enumLiteral',
+  format: 'iec61360',
+  result: {
+    semantic_id: 'vec:enumLiteral',
+    preferred_name: 'enumLiteral',
+    definition: 'Defines the literal value of an enumeration as represented in the model.',
+    source_of_definition: 'vec',
+    properties: [],
+    data_type: 'STRING',
+    is_case_of: [],
+    unit: null,
+  },
+}
+
+test('resolves a property on click in the property table', async () => {
+  renderAt('/', {
+    ...FOUND,
+    '/api/resolve/vec%3AenumLiteral?format=original': () => jsonResponse(200, LITERAL_ORIGINAL),
+    '/api/resolve/vec%3AenumLiteral?format=iec61360': () => jsonResponse(200, LITERAL_IEC),
+  })
+  enter('vec:GrommetType')
+  clickResolve()
+  fireEvent.click(await screen.findByRole('button', { name: 'vec:enumLiteral' }))
+  expect(await screen.findByRole('heading', { level: 3, name: 'vec:enumLiteral' })).toBeDefined()
+  expect((screen.getByLabelText('Semantic ID') as HTMLInputElement).value).toBe('vec:enumLiteral')
+  expect(await valueIn('format=original', 'data_type')).toBe('xs:string')
+  expect(await valueIn('format=iec61360', 'data_type')).toBe('STRING')
+  expect(screen.queryByRole('table')).toBeNull()
+})
+
+test('explains null values', async () => {
+  renderAt('/', FOUND)
+  enter('vec:GrommetType')
+  clickResolve()
+  expect(
+    await screen.findByText(
+      'null: the source does not give this value, or it cannot be mapped unambiguously; the hub does not guess.',
+    ),
+  ).toBeDefined()
+})
+
 test('shows no property table when the term has none', async () => {
   const withoutProperties = (answer: { result: object }) => ({
     ...answer,
@@ -572,7 +631,11 @@ test('shows the search form and a resolved term in German', async () => {
   expect(await screen.findByRole('table', { name: 'Eigenschaften (1)' })).toBeDefined()
   expect(await valueIn('format=original', 'properties')).toBe('1 Eigenschaft')
   expect(screen.getByText('Quelle:')).toBeDefined()
-  expect(screen.getByText('null: Die Quelle liefert diesen Wert nicht; der Hub rät nicht.')).toBeDefined()
+  expect(
+    screen.getByText(
+      'null: Die Quelle liefert diesen Wert nicht, oder er lässt sich nicht eindeutig zuordnen; der Hub rät nicht.',
+    ),
+  ).toBeDefined()
   expect(screen.getByRole('columnheader', { name: 'data_type (Quelle)' })).toBeDefined()
 })
 
