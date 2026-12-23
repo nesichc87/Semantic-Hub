@@ -358,6 +358,95 @@ def test_properties_inherited_first_with_compacted_ids_and_types():
     assert properties[0].unit is None
     assert properties[0].provenance == {"source": "example", "source_reference": "ex:number"}
 
+
+PROPERTY_CONCEPTS_TTL = b"""
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix ex: <https://example.org/vocab/> .
+
+ex:Item a owl:Class ; rdfs:label "Item"@en .
+
+ex:number rdfs:domain ex:Item ; rdfs:range xsd:string ;
+    rdfs:comment "Number."@en .
+ex:plain a rdf:Property .
+ex:object a owl:ObjectProperty ; rdfs:range ex:Item .
+ex:datatype a owl:DatatypeProperty ; rdfs:range xsd:string .
+ex:annotation a owl:AnnotationProperty .
+ex:individual a ex:Item .
+"""
+
+PROPERTY_PREDICATES = {
+    "domain": "rdfs:domain",
+    "superclass": "rdfs:subClassOf",
+    "range": "rdfs:range",
+    "description": "rdfs:comment",
+}
+
+
+def property_source(**overrides):
+    return make_source(
+        FakeFetch(PROPERTY_CONCEPTS_TTL),
+        **{
+            "prefixes": {
+                "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+                "owl": "http://www.w3.org/2002/07/owl#",
+            },
+            "types": ["owl:Class"],
+            "compact": {"http://www.w3.org/2001/XMLSchema#": "xs:"},
+            "properties": PROPERTY_PREDICATES,
+            **overrides,
+        },
+    )
+
+
+def test_resolves_a_property_of_a_class_as_a_concept():
+    source = property_source()
+    [shown] = source.resolve("ex:Item").properties
+
+    concept = source.resolve(shown.semantic_id)
+
+    assert concept.semantic_id == "ex:number"
+    assert concept.source == "example"
+    assert concept.name == "number"
+    assert concept.description == "Number."
+    assert concept.data_type == "xs:string"
+    assert concept.properties == []
+    assert concept.unit is None
+    assert concept.provenance == {"source": "example", "source_reference": "ex:number"}
+
+
+@pytest.mark.parametrize(
+    ("semantic_id", "data_type"),
+    [
+        ("ex:plain", None),
+        ("ex:object", "ex:Item"),
+        ("ex:datatype", "xs:string"),
+        ("ex:annotation", None),
+    ],
+)
+def test_resolves_typed_properties_without_a_domain(semantic_id, data_type):
+    assert property_source().resolve(semantic_id).data_type == data_type
+
+
+def test_individuals_are_not_resolved_as_properties():
+    with pytest.raises(ValueError):
+        property_source().resolve("ex:individual")
+
+
+def test_properties_are_resolved_only_if_configured():
+    with pytest.raises(ValueError):
+        property_source(properties=None).resolve("ex:number")
+
+
+def test_properties_do_not_count_as_loaded_concepts():
+    source = property_source()
+
+    assert source.load() == 1
+    assert source.semantic_ids() == ["ex:Item"]
+
+
 LANGUAGE_TTL = b"""
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix ex: <https://example.org/vocab/> .

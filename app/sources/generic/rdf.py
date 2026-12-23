@@ -8,7 +8,7 @@ are evaluated as single predicates, never as SPARQL.
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from rdflib import RDF, Graph, Literal, URIRef
+from rdflib import OWL, RDF, Graph, Literal, URIRef
 
 from app.models.semantic import SemanticConcept, SemanticProperty, SemanticUnit
 from app.sources.base import SemanticSource
@@ -18,6 +18,9 @@ from app.sources.ranking import rank_scored
 
 Fetch = Callable[[str, str], bytes]
 """Returns the raw data for a location; arguments are location and format."""
+
+PROPERTY_TYPES = (RDF.Property, OWL.ObjectProperty, OWL.DatatypeProperty, OWL.AnnotationProperty)
+"""Standard types that mark a subject as a property."""
 
 
 @dataclass
@@ -35,6 +38,7 @@ class GenericRDFSource(SemanticSource):
         self._fetch = fetch
         self._graph: Graph | None = None
         self._entries: dict[str, _Entry] | None = None
+        self._property_iris: set[str] = set()
 
     # ---------- SemanticSource ----------
 
@@ -48,6 +52,8 @@ class GenericRDFSource(SemanticSource):
         iri = self._to_iri(semantic_id)
         entry = self._get_entries().get(iri)
         if entry is None:
+            if iri in self._property_iris:
+                return self._property_concept(iri)
             raise ValueError(f"Unknown semantic ID: {semantic_id}")
 
         return SemanticConcept(
@@ -146,9 +152,12 @@ class GenericRDFSource(SemanticSource):
             for location in self.config.locations:
                 data = self._fetch(location, self.config.format)
                 graph.parse(data=data, format=self.config.format)
+            entries = self._index(graph)
             # Assigned only after a successful load, so errors are not cached.
-            self._entries = self._index(graph)
+            # The entries come last: they mark the source as loaded.
             self._graph = graph
+            self._property_iris = self._index_properties(graph)
+            self._entries = entries
         return self._entries
 
     def _index(self, graph: Graph) -> dict[str, _Entry]:
@@ -221,6 +230,18 @@ class GenericRDFSource(SemanticSource):
 
         return entries
 
+    def _index_properties(self, graph: Graph) -> set[str]:
+        """IRIs of the own properties: typed as a property or with a domain.
+
+        Empty without ``properties`` in the configuration.
+        """
+        if self.config.properties is None:
+            return set()
+        subjects = set(graph.subjects(URIRef(self.config.expand(self.config.properties.domain))))
+        for property_type in PROPERTY_TYPES:
+            subjects.update(graph.subjects(RDF.type, property_type))
+        return {str(subject) for subject in subjects if self._in_namespace(subject)}
+
     # ---------- Identifiers ----------
 
     def _to_iri(self, semantic_id: str) -> str:
@@ -266,8 +287,6 @@ class GenericRDFSource(SemanticSource):
         graph = self._graph
         domain = URIRef(self.config.expand(cfg.domain))
         superclass = URIRef(self.config.expand(cfg.superclass))
-        range_predicate = URIRef(self.config.expand(cfg.range))
-        comment = URIRef(self.config.expand(cfg.description))
 
         # Most general class first; blank nodes (e.g. owl:Restriction) are ignored.
         ordered: list[URIRef] = []
@@ -294,29 +313,46 @@ class GenericRDFSource(SemanticSource):
                 if prop in seen or not isinstance(prop, URIRef):
                     continue
                 seen.add(prop)
-                ranges = sorted(
-                    str(r) for r in graph.objects(prop, range_predicate) if isinstance(r, URIRef)
-                )
-                comments = [
-                    (self._text(c), c.language)
-                    for c in graph.objects(prop, comment)
-                    if isinstance(c, Literal)
-                ]
-                semantic_id = self._compact(str(prop))
-                result.append(
-                    SemanticProperty(
-                        semantic_id=semantic_id,
-                        name=_last_segment(str(prop)),
-                        description=self._pick(comments),
-                        data_type=self._compact(ranges[0]) if ranges else None,
-                        unit=None,
-                        provenance={
-                            "source": self.config.id,
-                            "source_reference": semantic_id,
-                        },
-                    )
-                )
+                result.append(self._property(prop))
         return result
+
+    def _property(self, prop: URIRef) -> SemanticProperty:
+        cfg = self.config.properties
+        range_predicate = URIRef(self.config.expand(cfg.range))
+        comment = URIRef(self.config.expand(cfg.description))
+
+        ranges = sorted(
+            str(r) for r in self._graph.objects(prop, range_predicate) if isinstance(r, URIRef)
+        )
+        comments = [
+            (self._text(c), c.language)
+            for c in self._graph.objects(prop, comment)
+            if isinstance(c, Literal)
+        ]
+        semantic_id = self._compact(str(prop))
+        return SemanticProperty(
+            semantic_id=semantic_id,
+            name=_last_segment(str(prop)),
+            description=self._pick(comments),
+            data_type=self._compact(ranges[0]) if ranges else None,
+            unit=None,
+            provenance={
+                "source": self.config.id,
+                "source_reference": semantic_id,
+            },
+        )
+
+    def _property_concept(self, iri: str) -> SemanticConcept:
+        """A property as a concept of its own, with the same values as shown at its class."""
+        prop = self._property(URIRef(iri))
+        return SemanticConcept(
+            semantic_id=prop.semantic_id,
+            source=self.config.id,
+            name=prop.name,
+            description=prop.description,
+            provenance=prop.provenance,
+            data_type=prop.data_type,
+        )
 
     # ---------- Helpers ----------
 
