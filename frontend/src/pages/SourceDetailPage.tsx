@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react'
-import { useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { apiFetch } from '../api'
 import { useAuth, type AuthState } from '../auth-context'
 import { duplicatesIn, failureText, unreachableText } from '../failures'
@@ -124,6 +124,9 @@ const APPROVABLE = ['proposed', 'disabled']
 /** Status values in which a source can be loaded again or disabled (shown under "Maintenance"). */
 const RELOADABLE = ['active', 'error']
 const DISABLEABLE = ['approved', 'active', 'error']
+
+/** Status values in which a source can be deleted (DELETABLE_STATUSES in the API). */
+const DELETABLE = ['disabled', 'rejected']
 
 /** Why an action failed: the message, and the other sources with the same location if any. */
 interface ActionFailure {
@@ -338,7 +341,62 @@ function Maintenance({ source, onDone }: { source: SourceDetails; onDone: (messa
           onDone={onDone}
         />
       )}
+      {disable && <p>{t('source.deleteHint')}</p>}
     </>
+  )
+}
+
+/** Deleting a source for good, with a question before the request is sent. */
+function DeleteSource({ source, onDeleted }: { source: SourceDetails; onDeleted: () => void }) {
+  const { t } = useText()
+  const [asking, setAsking] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function send() {
+    setBusy(true)
+    setError(null)
+    try {
+      const response = await apiFetch(`/api/sources/${encodeURIComponent(source.id)}`, { method: 'DELETE' })
+      if (response.ok) {
+        onDeleted()
+        return
+      }
+      const subject = t('source.deleting')
+      setError(await failureText(response, subject, [404, 409, 500, 503], t('source.forbidden'), t))
+    } catch {
+      setError(unreachableText(t('source.deleting'), t))
+    }
+    setBusy(false)
+  }
+
+  return (
+    <section>
+      <h3>{t('source.delete')}</h3>
+      {asking ? (
+        <>
+          <p>{t('source.deleteAsk', { id: source.id })}</p>
+          <button type="button" disabled={busy} onClick={() => void send()}>
+            {t('source.deleteConfirm')}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setAsking(false)
+              setError(null)
+            }}
+          >
+            {t('source.deleteCancel')}
+          </button>
+        </>
+      ) : (
+        <button type="button" onClick={() => setAsking(true)}>
+          {t('source.delete')}
+        </button>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </section>
   )
 }
 
@@ -351,6 +409,8 @@ function SourceDetailPage() {
   // Counts the changes by admins; each one loads the source again.
   const [version, setVersion] = useState(0)
   const [message, setMessage] = useState<string | null>(null)
+  // The ID of the source that was deleted here; its details are not loaded again.
+  const [deletedId, setDeletedId] = useState<string | null>(null)
 
   useEffect(() => {
     // What the API shows depends on who is logged in, so wait until that
@@ -391,6 +451,18 @@ function SourceDetailPage() {
   // After a change, the old result stays visible until the new one arrives.
   const state: DetailState =
     loaded !== null && loaded.user === user && loaded.id === id ? loaded.result : { kind: 'loading' }
+
+  if (deletedId === id) {
+    return (
+      <section>
+        <h2>{t('source.title', { id })}</h2>
+        <p role="status">{t('source.deleted', { id })}</p>
+        <p>
+          <Link to="/sources">{t('source.toList')}</Link>
+        </p>
+      </section>
+    )
+  }
 
   return (
     <section>
@@ -433,6 +505,9 @@ function SourceDetailPage() {
             />
           )}
           {isAdmin && <Maintenance source={state.source} onDone={changed} />}
+          {isAdmin && DELETABLE.includes(state.source.status) && (
+            <DeleteSource source={state.source} onDeleted={() => setDeletedId(id)} />
+          )}
         </>
       )}
       {message && <p role="status">{message}</p>}
