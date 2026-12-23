@@ -121,7 +121,9 @@ class GenericRDFSource(SemanticSource):
 
         The labels in the configured languages, sorted and without
         duplicates; the short name if there is none or if ``name_from``
-        is ``local_name``. Loads the source if needed.
+        is ``local_name``. Properties are left out: their names repeat a
+        lot and would hide the overlaps of the concepts. Loads the source
+        if needed.
         """
         use_labels = self.config.name_from != "local_name"
         names = {}
@@ -135,7 +137,7 @@ class GenericRDFSource(SemanticSource):
         return names
 
     def find(self, reference: str) -> str | None:
-        """Semantic ID of the concept a full IRI or a semantic ID refers to, else None.
+        """Semantic ID of the concept or property a full IRI or a semantic ID refers to, else None.
 
         The comparison is exact, like ``resolve``. Loads the source if needed.
         """
@@ -145,7 +147,7 @@ class GenericRDFSource(SemanticSource):
             iri = self._to_iri(reference)
         else:
             return None
-        if iri not in self._get_entries():
+        if iri not in self._get_entries() and iri not in self._property_iris:
             return None
         return self._to_semantic_id(iri)
 

@@ -106,7 +106,8 @@ class GenericXSDSource(SemanticSource):
     def names(self) -> dict[str, list[str]]:
         """Name of each named type with a known prefix per semantic ID.
 
-        For comparing concepts across sources. Loads the schema if needed.
+        For comparing concepts across sources; properties are left out, like
+        for RDF sources. Loads the schema if needed.
         """
         names = {}
         for xsd_type in self._get_types().values():
@@ -116,7 +117,7 @@ class GenericXSDSource(SemanticSource):
         return names
 
     def find(self, reference: str) -> str | None:
-        """Semantic ID of the named type a semantic ID refers to, else None.
+        """Semantic ID of the named type or property a semantic ID refers to, else None.
 
         The comparison is exact, like ``resolve``. Full IRIs are never found,
         because XSD types have no IRI. Loads the schema if needed.
@@ -124,7 +125,7 @@ class GenericXSDSource(SemanticSource):
         if not self.can_resolve(reference):
             return None
         types = self._get_types()
-        if self._to_key(reference) not in types:
+        if self._to_key(reference) not in types and reference not in self._get_property_names():
             return None
         return reference
 
@@ -220,7 +221,7 @@ class GenericXSDSource(SemanticSource):
         return result
 
     def _get_property_names(self) -> dict[str, list[str]]:
-        """Name per property ID of all complex types, for suggestions; built once."""
+        """Name per property ID of all complex types, for suggestions and find; built once."""
         if self._property_names is None:
             names: dict[str, list[str]] = {}
             for xsd_type in self._get_types().values():
@@ -230,7 +231,7 @@ class GenericXSDSource(SemanticSource):
                 try:
                     properties = self._properties(xsd_type, type_id)
                 except ValueError:
-                    logger.warning("Skipped the properties of %s in suggestions", type_id, exc_info=True)
+                    logger.warning("Skipped the properties of %s in suggestions and find", type_id, exc_info=True)
                     continue
                 names.update({prop.semantic_id: [prop.name] for prop in properties})
             self._property_names = names

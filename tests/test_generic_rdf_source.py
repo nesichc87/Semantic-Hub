@@ -1,6 +1,7 @@
 import pytest
 
 from app.models.semantic import SemanticUnit
+from app.registry.overlaps import overlap_report
 from app.sources.generic.config_schema import RDFSourceConfig
 from app.sources.generic.rdf import GenericRDFSource
 from app.sources.ranking import EXACT, SUBSTRING
@@ -532,6 +533,52 @@ def test_suggest_ranked_reports_the_rank_of_each_suggestion():
 )
 def test_find_maps_iri_or_semantic_id_of_a_concept_to_its_semantic_id(reference, expected):
     assert make_source(FakeFetch(TTL)).find(reference) == expected
+
+
+@pytest.mark.parametrize(
+    ("reference", "expected"),
+    [
+        ("https://example.org/vocab/number", "ex:number"),
+        ("ex:number", "ex:number"),
+        ("ex:Number", None),
+        ("ex:individual", None),
+    ],
+)
+def test_find_maps_iri_or_semantic_id_of_a_property_to_its_semantic_id(reference, expected):
+    assert property_source().find(reference) == expected
+
+
+def test_names_do_not_contain_properties():
+    assert property_source().names() == {"ex:Item": ["Item"]}
+
+
+OTHER_TTL = b"""
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix ex: <https://example.org/vocab/> .
+@prefix o: <https://other.example/> .
+
+o:Count a owl:Class ; rdfs:label "count"@en ; owl:sameAs ex:number .
+o:Plain a owl:Class ; rdfs:label "plain"@en .
+"""
+
+
+def test_overlap_report_confirms_links_to_properties_but_lists_no_candidates_for_them():
+    other = property_source(
+        OTHER_TTL,
+        id="other",
+        prefix="o:",
+        namespace="https://other.example/",
+        equivalence=["owl:sameAs"],
+    )
+
+    report = overlap_report([("example", property_source()), ("other", other)])
+
+    assert report["confirmed"] == [
+        {"source_a": "example", "a": "ex:number", "source_b": "other", "b": "o:Count"}
+    ]
+    assert report["external"] == []
+    assert report["candidates"] == []  # "plain" is also the name of the property ex:plain
 
 
 def test_names_are_labels_in_configured_languages_else_short_name():

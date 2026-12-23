@@ -320,6 +320,23 @@ def test_find_maps_semantic_id_of_a_named_type_to_itself(reference, expected):
     assert make_source(FakeFetch({LOCATION: MAIN})).find(reference) == expected
 
 
+@pytest.mark.parametrize(
+    ("reference", "expected"),
+    [
+        ("m:Wire:Length", "m:Wire:Length"),
+        ("m:Wire:Id", "m:Wire:Id"),  # inherited from Base
+        ("m:Wire:length", None),
+        ("m:Missing:Id", None),
+    ],
+)
+def test_find_maps_semantic_id_of_a_property_to_itself(reference, expected):
+    assert make_source(FakeFetch({LOCATION: MAIN})).find(reference) == expected
+
+
+def test_find_does_not_fail_for_types_with_circular_inheritance():
+    assert make_source(FakeFetch({LOCATION: CIRCULAR})).find("m:Loop:Id") is None
+
+
 def test_names_are_the_type_names():
     source = make_source(FakeFetch({LOCATION: MAIN}))
 
